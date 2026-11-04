@@ -8,7 +8,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#080f24">
+    <meta name="theme-color" content="#F3F7FC">
     <title>{{ $loginTitle }} - TMTA POS</title>
     @include('partials.password-toggle-assets')
     <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v={{ filemtime(public_path('css/login-animation.css')) }}">
