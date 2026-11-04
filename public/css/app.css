@@ -81,3 +81,238 @@ body :is(.modal-content, .modal-box, .notification-dropdown, details[open] > :no
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 @media print { .ui-back { display: none; } body .ui-metric { box-shadow: none; break-inside: avoid; } }
+
+/* Light & Minimal dashboard theme shared by all roles.
+   Opt in on dashboard bodies only; module pages retain their existing styles. */
+.dashboard-theme .customer-dashboard-main {
+    max-width: 720px;
+    margin: 10vh auto;
+    padding: 24px;
+}
+
+.dashboard-theme :is(.main, .main-content) {
+    min-height: 100vh;
+}
+
+.dashboard-theme :is(.card, .large, .notification-dropdown) {
+    background: #fff;
+    color: #10213d;
+    border-color: #dce5f0;
+    box-shadow: var(--ui-shadow);
+}
+
+.dashboard-theme :is(.page-title h2, .section-title, .topbar .left h2, .card h2, .large h3, .large h4) {
+    color: #10213d;
+}
+
+.dashboard-theme :is(.page-title p, .note, .subtitle, .ui-metric-hint) {
+    color: #64748b;
+}
+
+.dashboard-theme :is(.datetime, .user, .user-pill) {
+    background: #fff;
+    color: #10213d;
+    box-shadow: inset 0 0 0 1px #dce5f0, var(--ui-shadow);
+}
+
+.dashboard-theme :is(.btn.primary, .btn.info, .actions .btn.success, .actions .btn.warning) {
+    background: #1683f5;
+    color: #fff;
+}
+
+.dashboard-theme :is(.btn.primary, .btn.info, .actions .btn.success, .actions .btn.warning):hover {
+    background: #096ed4;
+}
+
+.dashboard-theme .btn.danger {
+    background: #dc2626;
+    color: #fff;
+}
+
+.dashboard-theme .btn.danger:hover {
+    background: #b91c1c;
+}
+
+.dashboard-theme :is(.table th, .main th) {
+    background: #f3f7fc;
+    color: #64748b;
+    border-color: #dce5f0;
+}
+
+.dashboard-theme :is(.table td, .main td, .list li) {
+    border-color: #dce5f0;
+    color: #10213d;
+}
+
+body.dashboard-theme {
+    --accent: #1683f5;
+    --ink: #10213d;
+    --muted: #64748b;
+    --line: #dce5f0;
+    --ui-border: #dce5f0;
+    --ui-shadow: 0 3px 12px rgb(20 45 78 / 7%);
+    background: #f3f7fc;
+    color: var(--ink);
+}
+
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) {
+    position: relative;
+    isolation: isolate;
+    background: #f3f7fc;
+}
+
+/* Clipped SVG backgrounds cannot intercept clicks or extend the page width. */
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main)::before,
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main)::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    z-index: -1;
+    pointer-events: none;
+    width: min(75%, 850px);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+}
+
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main)::before {
+    top: 0;
+    height: 230px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 850 230' preserveAspectRatio='none'%3E%3Cpath fill='%23EAF5FF' d='M0 0H850V220C700 155 610 30 450 45S170 170 100 110S80 35 120 0Z'/%3E%3Cpath fill='%23D9EDFF' d='M160 0H850V105C690 90 620 0 470 22S240 135 180 95S130 35 160 0Z'/%3E%3C/svg%3E");
+}
+
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main)::after {
+    bottom: 0;
+    height: 440px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 850 440' preserveAspectRatio='none'%3E%3Cpath fill='%23EAF5FF' d='M0 440C130 270 340 330 500 190S700 40 850 35V440Z'/%3E%3Cpath fill='%23D9EDFF' d='M180 440C300 310 480 370 610 235S750 135 850 120V440Z'/%3E%3C/svg%3E");
+}
+
+.dashboard-theme .admin-sidebar {
+    background: #fff;
+    color: var(--ink);
+    border-right: 1px solid var(--line);
+}
+
+.dashboard-theme .admin-sidebar a,
+.dashboard-theme .admin-sidebar .admin-sidebar-name {
+    color: var(--ink);
+}
+
+.dashboard-theme .admin-sidebar a:hover {
+    background: #eaf5ff;
+}
+
+.dashboard-theme .admin-sidebar-menu .active a {
+    background: #dcebff;
+    color: #1683f5;
+}
+
+.dashboard-theme .admin-sidebar-brand,
+.dashboard-theme .admin-sidebar-logout {
+    border-color: var(--line);
+}
+
+.dashboard-theme .admin-sidebar-account span {
+    color: var(--muted);
+}
+
+.dashboard-theme .admin-sidebar-menu {
+    scrollbar-color: #b8cde5 #fff;
+}
+
+.dashboard-theme .admin-sidebar a:focus-visible,
+.dashboard-theme .admin-sidebar-logout button:focus-visible,
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) :focus-visible {
+    outline-color: #1683f5;
+}
+
+.dashboard-theme .workspace-clock {
+    background: #fff;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line), var(--ui-shadow);
+}
+
+body.dashboard-theme .ui-metric {
+    --metric-ink: #1683f5;
+    --metric-tint: #dcebff;
+    color: var(--ink);
+}
+
+body.dashboard-theme .ui-metric--success {
+    --metric-ink: #15803d;
+    --metric-tint: #dcf3e3;
+}
+
+body.dashboard-theme .ui-metric--warning {
+    --metric-ink: #a66b00;
+    --metric-tint: #fff1cc;
+}
+
+body.dashboard-theme .ui-metric--danger {
+    --metric-ink: #b42318;
+    --metric-tint: #fdecec;
+}
+
+body.dashboard-theme .ui-metric--neutral {
+    --metric-ink: #64748b;
+    --metric-tint: #f3f7fc;
+}
+
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) a {
+    color: #1683f5;
+}
+
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) .inventory-alert-product {
+    color: var(--ink);
+    text-decoration-color: var(--line);
+}
+
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) a:hover {
+    text-decoration-color: currentColor;
+}
+
+.dashboard-theme .workspace-heading .button {
+    background: #f4cf55;
+    color: #10213d;
+}
+
+.dashboard-theme .workspace-heading .button:hover {
+    background: #edc442;
+}
+
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) .workspace-table th {
+    background: #f3f7fc;
+    color: var(--muted);
+}
+
+.dashboard-theme .workspace-table tbody tr:hover {
+    background: #eaf5ff;
+}
+
+.dashboard-theme .inventory-alerts-count,
+.dashboard-theme .badge:not(.success):not(.warning):not(.danger):not(.info):not(.good):not(.low):not(.out) {
+    background: #f3f7fc;
+    color: var(--ink);
+    border-color: var(--line);
+}
+
+.dashboard-theme .inventory-alert-quantity {
+    color: var(--muted);
+}
+
+.dashboard-theme .inventory-alerts-list .inventory-alert-item,
+.dashboard-theme .inventory-alerts-footer {
+    border-color: var(--line);
+}
+
+.dashboard-theme .panel,
+.dashboard-theme .simple-list li > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media print {
+    .dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main)::before,
+    .dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main)::after {
+        display: none;
+    }
+}

@@ -1,5 +1,5 @@
 @extends('staff.layout')
-@section('workspace-theme', 'staff-dashboard-theme')
+@section('workspace-theme', 'dashboard-theme')
 @section('title', 'Staff Dashboard')
 @section('subtitle', 'Today’s store activity, orders, and inventory.')
 @section('actions')@moduleRoute('staff', 'pos')<a class="button" href="{{ route('pos') }}">New Sale</a>@endmoduleRoute
