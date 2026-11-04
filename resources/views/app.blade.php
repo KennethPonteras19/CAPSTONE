@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/style.css') }}">
     @include('partials.admin-sidebar-assets')
 </head>
-<body class="admin-workspace">
+<body class="admin-workspace dashboard-theme">
 
 @include('partials.admin-sidebar')
 

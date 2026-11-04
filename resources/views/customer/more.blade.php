@@ -11,7 +11,7 @@
 
 
 </head>
-<body>
+<body class="dashboard-theme customer-theme">
 
 <div class="app">
 
