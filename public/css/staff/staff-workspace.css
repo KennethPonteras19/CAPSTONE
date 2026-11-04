@@ -6,6 +6,181 @@
     --line: #e7e4e9;
 }
 
+/* Dashboard preview theme. Other Staff pages retain the shared workspace theme.
+   Specificity keeps this palette above the shared assets loaded afterward. */
+body.staff-dashboard-theme {
+    --accent: #1683f5;
+    --ink: #10213d;
+    --muted: #64748b;
+    --line: #dce5f0;
+    --ui-border: #dce5f0;
+    --ui-shadow: 0 3px 12px rgb(20 45 78 / 7%);
+    background: #f3f7fc;
+    color: var(--ink);
+}
+
+.staff-dashboard-theme .workspace-main {
+    position: relative;
+    isolation: isolate;
+    background: #f3f7fc;
+}
+
+/* Clipped SVG backgrounds cannot intercept clicks or extend the page width. */
+.staff-dashboard-theme .workspace-main::before,
+.staff-dashboard-theme .workspace-main::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    z-index: -1;
+    pointer-events: none;
+    width: min(75%, 850px);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+}
+
+.staff-dashboard-theme .workspace-main::before {
+    top: 0;
+    height: 230px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 850 230' preserveAspectRatio='none'%3E%3Cpath fill='%23EAF5FF' d='M0 0H850V220C700 155 610 30 450 45S170 170 100 110S80 35 120 0Z'/%3E%3Cpath fill='%23D9EDFF' d='M160 0H850V105C690 90 620 0 470 22S240 135 180 95S130 35 160 0Z'/%3E%3C/svg%3E");
+}
+
+.staff-dashboard-theme .workspace-main::after {
+    bottom: 0;
+    height: 440px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 850 440' preserveAspectRatio='none'%3E%3Cpath fill='%23EAF5FF' d='M0 440C130 270 340 330 500 190S700 40 850 35V440Z'/%3E%3Cpath fill='%23D9EDFF' d='M180 440C300 310 480 370 610 235S750 135 850 120V440Z'/%3E%3C/svg%3E");
+}
+
+.staff-dashboard-theme .admin-sidebar {
+    background: #fff;
+    color: var(--ink);
+    border-right: 1px solid var(--line);
+}
+
+.staff-dashboard-theme .admin-sidebar a,
+.staff-dashboard-theme .admin-sidebar .admin-sidebar-name {
+    color: var(--ink);
+}
+
+.staff-dashboard-theme .admin-sidebar a:hover {
+    background: #eaf5ff;
+}
+
+.staff-dashboard-theme .admin-sidebar-menu .active a {
+    background: #dcebff;
+    color: #1683f5;
+}
+
+.staff-dashboard-theme .admin-sidebar-brand,
+.staff-dashboard-theme .admin-sidebar-logout {
+    border-color: var(--line);
+}
+
+.staff-dashboard-theme .admin-sidebar-account span {
+    color: var(--muted);
+}
+
+.staff-dashboard-theme .admin-sidebar-menu {
+    scrollbar-color: #b8cde5 #fff;
+}
+
+.staff-dashboard-theme .admin-sidebar a:focus-visible,
+.staff-dashboard-theme .admin-sidebar-logout button:focus-visible,
+.staff-dashboard-theme .workspace-main :focus-visible {
+    outline-color: #1683f5;
+}
+
+.staff-dashboard-theme .workspace-clock {
+    background: #fff;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line), var(--ui-shadow);
+}
+
+body.staff-dashboard-theme .ui-metric {
+    --metric-ink: #1683f5;
+    --metric-tint: #dcebff;
+    color: var(--ink);
+}
+
+body.staff-dashboard-theme .ui-metric--success {
+    --metric-ink: #15803d;
+    --metric-tint: #dcf3e3;
+}
+
+body.staff-dashboard-theme .ui-metric--warning {
+    --metric-ink: #a66b00;
+    --metric-tint: #fff1cc;
+}
+
+body.staff-dashboard-theme .ui-metric--danger {
+    --metric-ink: #b42318;
+    --metric-tint: #fdecec;
+}
+
+body.staff-dashboard-theme .ui-metric--neutral {
+    --metric-ink: #64748b;
+    --metric-tint: #f3f7fc;
+}
+
+.staff-dashboard-theme .workspace-main a {
+    color: #1683f5;
+}
+
+.staff-dashboard-theme .workspace-main .inventory-alert-product {
+    color: var(--ink);
+    text-decoration-color: var(--line);
+}
+
+.staff-dashboard-theme .workspace-main a:hover {
+    text-decoration-color: currentColor;
+}
+
+.staff-dashboard-theme .workspace-heading .button {
+    background: #f4cf55;
+    color: #10213d;
+}
+
+.staff-dashboard-theme .workspace-heading .button:hover {
+    background: #edc442;
+}
+
+.staff-dashboard-theme .workspace-main .workspace-table th {
+    background: #f3f7fc;
+    color: var(--muted);
+}
+
+.staff-dashboard-theme .workspace-table tbody tr:hover {
+    background: #eaf5ff;
+}
+
+.staff-dashboard-theme .inventory-alerts-count,
+.staff-dashboard-theme .badge {
+    background: #f3f7fc;
+    color: var(--ink);
+    border-color: var(--line);
+}
+
+.staff-dashboard-theme .inventory-alert-quantity {
+    color: var(--muted);
+}
+
+.staff-dashboard-theme .inventory-alerts-list .inventory-alert-item,
+.staff-dashboard-theme .inventory-alerts-footer {
+    border-color: var(--line);
+}
+
+.staff-dashboard-theme .panel,
+.staff-dashboard-theme .simple-list li > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media print {
+    .staff-dashboard-theme .workspace-main::before,
+    .staff-dashboard-theme .workspace-main::after {
+        display: none;
+    }
+}
+
 /* =========================================
    SHARED WORKSPACE
    ========================================= */
