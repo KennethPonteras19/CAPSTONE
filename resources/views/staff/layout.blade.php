@@ -13,7 +13,7 @@
     @stack('styles')
     @include('partials.admin-sidebar-assets')
 </head>
-<body class="admin-workspace">
+<body class="admin-workspace @yield('workspace-theme')">
 <div class="dashboard-layout">
     @include('staff.partials.sidebar')
     <main class="workspace-main">
