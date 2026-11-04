@@ -878,3 +878,40 @@ a.inventory-alert-product:hover {
         justify-self: start;
     }
 }
+
+/* Customers: separate View and Edit actions */
+
+.customer-action-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.workspace-main .customer-action-buttons .customer-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 8px 12px;
+    border: 1px solid #d5d1da;
+    border-radius: 8px;
+    background: #fff;
+    color: #29242e;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.workspace-main .customer-action-buttons .customer-action:hover {
+    background: #f5f4f7;
+    border-color: #a9a3b1;
+}
+
+.workspace-main .customer-action-buttons .customer-action:focus-visible {
+    outline: 2px solid #8c691a;
+    outline-offset: 2px;
+}

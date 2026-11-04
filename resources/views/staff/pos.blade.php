@@ -63,18 +63,58 @@
             <section id="step-customer" class="pos-step" role="tabpanel" aria-labelledby="tab-customer" hidden>
                 <div class="panel pos-scroll" tabindex="0" aria-label="Customer and delivery information"><h2>Customer &amp; Delivery Details</h2>        <div class="form-grid">
 
-            <label for="customerId">Customer
-                <select id="customerId">
-                    <option value="">Walk-in customer</option>
-                    @foreach($customers as $customer)
-                        <option value="{{ $customer->id }}" @selected($draft?->customer_id === $customer->id)>{{ $customer->name }}</option>
-                    @endforeach
-                </select>
-            </label>
+            
+        <label class="full" for="customerType">
+            Customer Type
+            <select id="customerType">
+                <option value="walkin">Walk-in / New Customer</option>
+                <option value="existing">Existing Customer</option>
+            </select>
+        </label>
 
-            <label>Customer name<input id="customerName" value="Walk-in customer" readonly></label>
-            <label>Contact number<input id="customerPhone" value="" readonly placeholder="No saved contact number"></label>
-            <p class="sync-note full">Name and contact number use the selected customer's saved details.</p>
+        <label class="full" for="customerId" id="existingCustomerField" hidden>
+            Select Existing Customer
+            <select id="customerId">
+                <option value="">Select a customer</option>
+                @foreach($customers as $customer)
+                    <option
+                        value="{{ $customer->id }}"
+                        @selected($draft?->customer_id === $customer->id)
+                    >
+                        {{ $customer->name }}
+                    </option>
+                @endforeach
+            </select>
+        </label>
+
+        <label for="customerName">
+            Customer Name
+            <input
+                id="customerName"
+                name="customer_name"
+                type="text"
+                maxlength="255"
+                placeholder="Enter customer name"
+                value="Walk-in customer"
+            >
+        </label>
+
+        <label for="customerPhone">
+            Contact Number
+            <input
+                id="customerPhone"
+                name="customer_phone"
+                type="tel"
+                maxlength="40"
+                placeholder="Enter contact number (optional)"
+            >
+        </label>
+
+        <p class="sync-note full" id="customerHelpText">
+            Enter customer details manually or select an existing customer.
+        </p>
+
+
             <label class="full" for="orderType">Order Type
                 <select id="orderType" name="type" required>
                     <option value="Walk-in" @selected(($draft?->type ?? 'Walk-in') === 'Walk-in')>Walk-in</option>
