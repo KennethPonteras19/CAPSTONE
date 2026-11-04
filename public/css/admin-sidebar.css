@@ -20,8 +20,8 @@
     height: 100dvh;
     padding: 14px 14px 16px;
     overflow-y: auto;
-    background: #1f1f1f;
-    color: #fff;
+    background: #fce7f3;
+    color: #5b2942;
     font: 400 16px/20px Arial, Helvetica, sans-serif;
     letter-spacing: normal;
     text-align: left;
@@ -34,7 +34,7 @@
     padding: 10px 12px;
     border: 0;
     border-radius: 8px;
-    color: #fff;
+    color: #5b2942;
     background: transparent;
     font: inherit;
     text-decoration: none;
@@ -43,12 +43,12 @@
 
 .admin-sidebar a:hover,
 .admin-sidebar-menu .active a {
-    background: #444;
+    background: #f9c8df;
 }
 
 .admin-sidebar a:focus-visible,
 .admin-sidebar-logout button:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid #9d174d;
     outline-offset: -2px;
 }
 
@@ -56,7 +56,7 @@
     flex: 0 0 auto;
     margin: 0 0 10px;
     padding: 4px 4px 10px;
-    border-bottom: 1px solid #444;
+    border-bottom: 1px solid #efb8d1;
     text-align: center;
 }
 
@@ -75,7 +75,7 @@
 .admin-sidebar .admin-sidebar-name {
     margin: 0;
     padding: 0;
-    color: #fff;
+    color: #5b2942;
     font: 700 14px/20px Arial, Helvetica, sans-serif;
     letter-spacing: 1px;
     overflow-wrap: anywhere;
@@ -90,7 +90,7 @@
     overflow-y: auto;
     list-style: none;
     scrollbar-width: thin;
-    scrollbar-color: #555 #1f1f1f;
+    scrollbar-color: #d88bad #fce7f3;
 }
 
 .admin-sidebar-menu li {
@@ -116,7 +116,7 @@
     flex: 0 0 auto;
     margin-top: auto;
     padding-top: 10px;
-    border-top: 1px solid #333;
+    border-top: 1px solid #efb8d1;
 }
 
 .admin-sidebar-logout form {
@@ -133,7 +133,7 @@
 }
 
 .admin-sidebar-account span {
-    color: #ccc;
+    color: #795268;
     font-size: 12px;
 }
 
