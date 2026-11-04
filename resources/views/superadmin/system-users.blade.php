@@ -18,7 +18,7 @@
     @include('partials.password-toggle-assets')
     @include('partials.admin-sidebar-assets')
 </head>
-<body class="superadmin-workspace admin-workspace">
+<body class="superadmin-workspace dashboard-theme admin-workspace">
 
 @include('superadmin.partials.sidebar')
 

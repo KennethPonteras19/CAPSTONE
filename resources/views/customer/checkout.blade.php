@@ -17,7 +17,7 @@
     <script src="{{ asset('js/customer-checkout-map.js') . '?v=' . filemtime(public_path('js/customer-checkout-map.js')) }}" defer></script>
 </head>
 
-<body>
+<body class="dashboard-theme customer-theme">
 
     <!-- =========================
          SIDEBAR

@@ -82,8 +82,8 @@ body :is(.modal-content, .modal-box, .notification-dropdown, details[open] > :no
 }
 @media print { .ui-back { display: none; } body .ui-metric { box-shadow: none; break-inside: avoid; } }
 
-/* Light & Minimal dashboard theme shared by all roles.
-   Opt in on dashboard bodies only; module pages retain their existing styles. */
+/* Light & Minimal workspace theme shared by dashboards and module pages.
+   Authentication screens and printed documents keep their own presentation. */
 .dashboard-theme .customer-dashboard-main {
     max-width: 720px;
     margin: 10vh auto;
@@ -153,6 +153,125 @@ body.dashboard-theme {
     --ui-shadow: 0 3px 12px rgb(20 45 78 / 7%);
     background: #f3f7fc;
     color: var(--ink);
+}
+
+/* Shared surfaces and actions; semantic stock/payment/status colors stay local. */
+.dashboard-theme :is(.add-btn, .save-btn, .filter-btn, .print-btn, .new-po-btn,
+    .blue-btn, .add-item-btn) {
+    background: #1683f5;
+    border-color: #1683f5;
+    color: #fff;
+}
+
+.dashboard-theme :is(.add-btn, .save-btn, .filter-btn, .print-btn, .new-po-btn,
+    .blue-btn, .add-item-btn):hover {
+    background: #096ed4;
+    border-color: #096ed4;
+    color: #fff;
+}
+
+.dashboard-theme :is(.account-create-card, .table-container, .table-wrapper,
+    .library-panel, .template-card, .form-section, .report-section) {
+    background-color: #fff;
+    border-color: var(--line);
+    color: var(--ink);
+}
+
+.dashboard-theme .workspace-main :is(button, .button):not(.danger):not(.secondary):not(.remove-item) {
+    background: #1683f5;
+    color: #fff;
+}
+
+.dashboard-theme .workspace-main :is(button, .button):not(.danger):not(.secondary):not(.remove-item):hover {
+    background: #096ed4;
+}
+
+.dashboard-theme .workspace-main .workspace-heading .new-sale-action {
+    background: #f4cf55;
+    color: #10213d;
+}
+
+.dashboard-theme .workspace-main .workspace-heading .new-sale-action:hover {
+    background: #edc442;
+}
+
+.customer-theme {
+    --customer-ink: #10213d;
+    --customer-muted: #64748b;
+    --customer-line: #dce5f0;
+    --customer-accent: #1683f5;
+}
+
+.customer-theme .app {
+    background: #f3f7fc;
+}
+
+.customer-theme .sidebar {
+    background: #fff;
+    color: #10213d;
+    border-right: 1px solid #dce5f0;
+}
+
+.customer-theme :is(.brand, .customer-account) {
+    border-color: #dce5f0;
+}
+
+.customer-theme :is(.brand h2, .customer-details strong, .nav-item) {
+    color: #10213d;
+}
+
+.customer-theme :is(.brand p, .customer-details small, .sidebar-footer) {
+    color: #64748b;
+}
+
+.customer-theme .nav-item:hover {
+    background: #eaf5ff;
+}
+
+.customer-theme .nav-item.active,
+.customer-theme .customer-icon {
+    background: #dcebff;
+    color: #1683f5;
+}
+
+.customer-theme .nav-item.active .customer-nav-icon {
+    color: #1683f5;
+}
+
+.customer-theme .customer-logout {
+    background: #ff4d4d;
+    border-color: #ff4d4d;
+    color: #fff;
+}
+
+.customer-theme .customer-logout:hover {
+    background: #e53935;
+    border-color: #e53935;
+}
+
+.customer-theme :is(.add-product, .cart-button, .checkout-button,
+    .cart-checkout-button, .place-order-button, .empty-cart button, .slide-cta) {
+    background: #1683f5;
+    border-color: #1683f5;
+    color: #fff;
+}
+
+.customer-theme :is(.add-product, .cart-button, .checkout-button,
+    .cart-checkout-button, .place-order-button, .empty-cart button, .slide-cta):hover {
+    background: #096ed4;
+    border-color: #096ed4;
+    color: #fff;
+}
+
+.customer-theme .order-category.selected {
+    background: #dcebff;
+    border-color: #dce5f0;
+    color: #1683f5;
+}
+
+.customer-theme .category-icon {
+    background: #dcebff;
+    color: #1683f5;
 }
 
 .dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) {
@@ -257,7 +376,7 @@ body.dashboard-theme .ui-metric--neutral {
     --metric-tint: #f3f7fc;
 }
 
-.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) a {
+.dashboard-theme :is(.workspace-main, .main, .main-content, .customer-dashboard-main) a:not([class]) {
     color: #1683f5;
 }
 
@@ -270,12 +389,12 @@ body.dashboard-theme .ui-metric--neutral {
     text-decoration-color: currentColor;
 }
 
-.dashboard-theme .workspace-heading .button {
+.dashboard-theme .workspace-heading .new-sale-action {
     background: #f4cf55;
     color: #10213d;
 }
 
-.dashboard-theme .workspace-heading .button:hover {
+.dashboard-theme .workspace-heading .new-sale-action:hover {
     background: #edc442;
 }
 
@@ -289,7 +408,7 @@ body.dashboard-theme .ui-metric--neutral {
 }
 
 .dashboard-theme .inventory-alerts-count,
-.dashboard-theme .badge:not(.success):not(.warning):not(.danger):not(.info):not(.good):not(.low):not(.out) {
+.dashboard-theme .badge:not([class*=" "]) {
     background: #f3f7fc;
     color: var(--ink);
     border-color: var(--line);

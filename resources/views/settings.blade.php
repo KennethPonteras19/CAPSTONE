@@ -13,7 +13,7 @@
     @include('partials.admin-sidebar-assets')
 </head>
 
-<body class="admin-workspace">
+<body class="admin-workspace dashboard-theme">
 
     <!-- SIDEBAR -->
     @include('partials.admin-sidebar')
