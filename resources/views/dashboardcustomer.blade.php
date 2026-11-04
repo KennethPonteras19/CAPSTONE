@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Customer Dashboard</title>
     <link rel="stylesheet" href="{{ asset('css/superadmin.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 </head>
-<body>
-    <main style="max-width: 720px; margin: 10vh auto; padding: 24px;">
+<body class="dashboard-theme">
+    <main class="customer-dashboard-main">
         <section class="card">
             <h1>Customer Dashboard</h1>
             <p>Welcome, {{ auth('customer')->user()->name }}.</p>
@@ -21,7 +22,7 @@
             </ul>
             <form action="{{ route('logout') }}" method="POST">
                 @csrf
-                <button class="btn warning" type="submit">Logout</button>
+                <button class="btn danger" type="submit">Logout</button>
             </form>
         </section>
     </main>
