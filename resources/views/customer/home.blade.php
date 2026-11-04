@@ -7,7 +7,7 @@
     @include('customer.partials.assets')
 </head>
 
-<body class="dashboard-theme customer-theme">
+<body>
 
 <div class="app">
 

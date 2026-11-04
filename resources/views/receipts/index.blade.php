@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="{{ asset('css/receipts.css') }}?v={{ filemtime(public_path('css/receipts.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 </head>
-<body class="receipt-library dashboard-theme">
+<body class="receipt-library">
 <main class="library">
     <nav class="toolbar">
         @if($prefix === 'sales.receipts')

@@ -99,7 +99,7 @@
     </style>
 </head>
 
-<body class="admin-workspace dashboard-theme">
+<body class="admin-workspace">
 @include('partials.admin-sidebar')
 
 <div class="main">

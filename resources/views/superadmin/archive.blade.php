@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     @include('partials.admin-sidebar-assets')
 </head>
-<body class="superadmin-workspace dashboard-theme admin-workspace">
+<body class="superadmin-workspace admin-workspace">
 @include('superadmin.partials.sidebar')
 
 <main class="main-content">
