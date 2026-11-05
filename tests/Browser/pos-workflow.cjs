@@ -129,6 +129,7 @@ let socket;
         const capture = await send('Page.captureScreenshot', {format: 'png'});
         fs.writeFileSync(process.env.POS_SCREENSHOT, Buffer.from(capture.result.data, 'base64'));
     }
+    await evaluate(`document.getElementById('tab-order').click(); [...document.querySelectorAll('.catalog-card')].filter((_, i) => (i >= 1 && i <= 8) || i === 29).forEach(card => card.click());`);
     for (const [width, height] of [[1920,1080],[1440,900],[1366,768],[1024,768],[820,1180],[768,1024],[600,900],[430,932],[390,844],[375,667],[320,568],[932,430],[844,390],[667,375],[568,320]]) {
         await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: width < 600});
         await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
@@ -168,14 +169,41 @@ let socket;
                 const catalogBox = app.querySelector('.pos-catalog').getBoundingClientRect();
                 assert(Math.abs(cartBox.left - summaryBox.left) < 2 && summaryBox.top >= cartBox.bottom, 'Cart above summary in right column');
                 assert(catalogBox.right <= cartBox.left, 'Catalog in left column');
+                assert(cartBox.height >= 380, 'Cart has readable minimum height');
+                const cartList = byId('cartItems');
+                assert(cartList.scrollHeight > cartList.clientHeight, 'Populated cart scrolls independently');
+                cartList.scrollTop = cartList.scrollHeight;
+                assert(cartList.scrollTop > 0, 'Cart can scroll to later products');
+                cartList.scrollTop = 0;
+                const tabsHeight = app.querySelector('.pos-tabs').getBoundingClientRect().height;
+                assert(tabsHeight >= 48 && tabsHeight <= 54, 'Compact desktop step navigation');
+                assert(getComputedStyle(app).overflowY === 'visible', 'Workspace permits natural page growth');
+                assert(getComputedStyle(app.querySelector('.pos-summary')).overflowY === 'visible', 'Summary grows without nested scrolling');
+                if (${height} <= 900) assert(document.documentElement.scrollHeight > innerHeight, 'Page extends beyond viewport');
             }
+            const actions = [...app.querySelectorAll('.checkout-actions > *')];
+            // On mobile the actions are measured while their native dialog is open.
+            if (${width} < 1024) byId('openPosCart').click();
+            assert([...byId('cartItems').querySelectorAll('.cart-row')].every(row => {
+                const name = row.querySelector('strong').getBoundingClientRect();
+                const quantity = row.querySelector('.quantity-controls').getBoundingClientRect();
+                const separated = quantity.left >= name.right - 1 || quantity.top >= name.bottom - 1;
+                return separated && row.scrollWidth <= row.clientWidth + 1;
+            }), 'Cart names and quantity controls fit without overlap');
+            const visibleHeights = actions.map(node => node.getBoundingClientRect().height);
+            assert(Math.min(...visibleHeights) >= 48 && Math.max(...visibleHeights) - Math.min(...visibleHeights) < 1, 'Summary action heights match');
+            assert(actions.every(node => node.scrollWidth <= node.clientWidth + 1), 'Summary button labels fit');
+            actions.at(-1).scrollIntoView({block: 'end'});
+            assert(actions.at(-1).getBoundingClientRect().bottom <= innerHeight + 1, 'Summary actions reachable by scrolling');
+            if (${width} < 1024) byId('closePosCart').click();
             for (const tab of ['tab-customer', 'tab-payment', 'tab-order']) {
                 byId(tab).click();
                 assert(byId(tab).getAttribute('aria-selected') === 'true', 'Step remains usable: ' + tab);
                 assert(document.documentElement.scrollWidth <= innerWidth + 1, 'Step horizontal overflow');
             }
             assert(!errors.length, errors.join('; '));
-            return 'PASS: ${width}x${height} layout, cart, navigation, three steps';
+            window.scrollTo(0, 0);
+            return 'PASS: ${width}x${height} layout, cart scrolling, summary actions, three steps';
         })()`));
         if (process.env.POS_SCREENSHOT) {
             const capture = await send('Page.captureScreenshot', {format: 'png'});
