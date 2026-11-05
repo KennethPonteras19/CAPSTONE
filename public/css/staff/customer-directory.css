@@ -1,0 +1,59 @@
+/* Only the customer directory: fit columns instead of scrolling sideways. */
+.workspace-main .customer-directory { container-type: inline-size; }
+.workspace-main .customer-directory .table-scroll {
+    overflow: visible;
+    max-height: none;
+    min-height: 0;
+}
+.workspace-main .customer-directory .workspace-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+}
+.customer-directory .workspace-table :is(th, td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}
+.customer-directory .workspace-table th:nth-child(1) { width: 34%; }
+.customer-directory .workspace-table th:nth-child(2) { width: 28%; }
+.customer-directory .workspace-table th:nth-child(3) { width: 38%; }
+.customer-directory .customer-action-buttons { flex-wrap: wrap; }
+.workspace-main .customer-directory .customer-action {
+    min-height: 44px;
+    justify-content: center;
+}
+/* Adapt to the panel width, including a narrow column on a laptop. */
+@container (max-width: 520px) {
+    .customer-directory .workspace-table,
+    .customer-directory .workspace-table tbody { display: block; }
+    .customer-directory .workspace-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .customer-directory .workspace-table tbody tr {
+        display: block;
+        padding: 14px 0;
+        border-bottom: 1px solid #dce5f0;
+    }
+    .customer-directory .workspace-table tbody td {
+        display: grid;
+        grid-template-columns: minmax(60px, 24%) minmax(0, 1fr);
+        gap: 12px;
+        width: 100%;
+        padding: 8px 10px;
+        border: 0;
+    }
+    .customer-directory .workspace-table td[data-label]::before {
+        content: attr(data-label);
+        color: #64748b;
+        font-size: 12px;
+        font-weight: 600;
+    }
+    .customer-directory .workspace-table td.empty-state { display: block; }
+    .customer-directory .customer-action-buttons { min-width: 0; gap: 8px; }
+}

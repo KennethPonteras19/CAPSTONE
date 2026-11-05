@@ -4,6 +4,10 @@
 @section('title', 'Customers')
 @section('subtitle', 'Manage customer contact details and access customer orders.')
 
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/staff/customer-directory.css') }}?v={{ filemtime(public_path('css/staff/customer-directory.css')) }}">
+@endpush
+
 @section('content')
 
 @if($selected)
@@ -40,11 +44,11 @@
 <div class="two-columns">
 
     {{-- CUSTOMER DIRECTORY --}}
-    <section class="panel">
+    <section class="panel customer-directory">
         <h2>Customer Directory</h2>
 
         <div class="table-scroll">
-            <table class="workspace-table">
+            <table class="workspace-table" role="table" aria-label="Customer Directory">
                 <thead>
                     <tr>
                         <th>Name</th>
@@ -53,10 +57,10 @@
                     </tr>
                 </thead>
 
-                <tbody>
+                <tbody role="rowgroup">
                     @forelse($customers as $customer)
-                        <tr>
-                            <td>
+                        <tr role="row">
+                            <td role="cell" data-label="Name">
                                 {{ $customer->name }}
 
                                 @if(!$customer->is_active)
@@ -64,9 +68,9 @@
                                 @endif
                             </td>
 
-                            <td>{{ $customer->phone ?? '—' }}</td>
+                            <td role="cell" data-label="Phone">{{ $customer->phone ?? '—' }}</td>
 
-                            <td>
+                            <td role="cell" data-label="Actions">
                                 <div class="customer-action-buttons">
 
                                     @moduleRoute('staff', 'orders')
