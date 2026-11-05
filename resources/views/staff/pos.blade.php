@@ -60,7 +60,6 @@
             <p class="notice error">Enable JavaScript to use Point of Sale.</p>
         </noscript>
 </section>
-                    <section class="panel pos-cart"><h2>Current Order</h2><div id="cartItems" class="pos-scroll" tabindex="0" aria-label="Cart items"></div><button type="button" class="danger" id="clearCart">Clear Cart</button></section>
                 </div>
                 <footer class="pos-step-actions"><button type="button" class="primary" data-step="1">Continue to Customer Details</button></footer>
             </section>
@@ -278,13 +277,14 @@
                 <footer class="pos-step-actions"><button type="button" class="secondary" data-step="1">Back to Customer Details</button><button type="button" class="primary" data-save="checkout">Complete Transaction</button></footer>
             </section>
         </div>
+        <div class="pos-order-rail">
+            <section class="panel pos-cart"><header class="pos-cart-heading"><h2>Current Order <small id="cartLineCount">(0 items)</small></h2><button type="button" class="danger" id="clearCart">Clear Cart</button></header><div id="cartItems" class="pos-scroll" tabindex="0" aria-label="Cart items"></div></section>
         <aside class="panel pos-summary" tabindex="0" aria-label="Order summary">
             <h2>Order Summary</h2>
             <p id="summaryCustomer">Walk-in customer</p><p class="sync-note" id="summaryOrderType">Walk-in</p>
             <details class="summary-products"><summary>Selected products</summary><div id="summaryItems" tabindex="0" aria-label="Selected products"></div></details>
                     <div class="summary-list">
-            <div><span>Items</span><strong id="itemCount">0</strong></div>
-            <div><span>Subtotal</span><strong id="subtotal">₱0.00</strong></div>
+            <div><span>Subtotal (<span id="itemCount">0</span> items)</span><strong id="subtotal">₱0.00</strong></div>
             <div><span>Discount</span><strong id="discountTotal">₱0.00</strong></div>
         </div>
 
@@ -307,6 +307,7 @@
         </div>
 
         </aside>
+        </div>
     </div>
     <dialog id="posCartDialog" class="pos-mobile-dialog" aria-labelledby="posCartTitle">
         <header><h2 id="posCartTitle">Cart &amp; Order Summary</h2><button type="button" class="secondary" id="closePosCart">Close</button></header>

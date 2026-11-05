@@ -72,6 +72,8 @@
         control.after(feedback);
     }
     function focusField(control) {
+        const details = control?.closest('details');
+        if (details) details.open = true;
         const panel = control?.closest('[role="tabpanel"]');
         if (panel) displayStep(panels.indexOf(panel), false);
         if (compact.matches && cartPanel.contains(control) && !cartDialog.open) cartDialog.showModal();
@@ -207,8 +209,11 @@
                 photo.addEventListener('error', () => photo.replaceWith(element('span', '▦')));
                 picture.replaceChildren(photo);
             }
+            const stock = element('small', product.stock > 0 ? 'In stock' : 'Out of stock', product.stock > 0 ? 'stock-badge in-stock' : 'stock-badge out-of-stock');
+            stock.title = `${product.stock} ${product.stock_unit || 'units'} available`;
+            card.classList.toggle('is-unavailable', product.stock <= 0);
             card.append(picture, element('strong', product.name), element('small', product.category),
-                element('span', money(cents(product.price)), 'price'), element('small', product.stock > 0 ? `${product.stock} ${product.stock_unit || 'units'} available` : 'Out of stock'));
+                element('span', money(cents(product.price)), 'price'), stock);
             card.addEventListener('click', () => {
                 const existing = cart.find(item => item.product_id === product.id);
                 if (existing && existing.quantity >= product.stock) { showError(`Only ${product.stock} ${product.name} available.`); return; }
@@ -230,6 +235,13 @@
             const product = productFor(item);
             const row = element('div', undefined, 'cart-row');
             const header = element('div', undefined, 'cart-row-header');
+            const picture = element('span', '▦', 'cart-product-picture');
+            if (product?.image_url) {
+                const photo = document.createElement('img');
+                photo.src = product.image_url; photo.alt = ''; photo.loading = 'lazy';
+                photo.addEventListener('error', () => photo.remove());
+                picture.replaceChildren(photo);
+            }
             const remove = element('button', '×', 'remove-item');
             remove.type = 'button';
             remove.setAttribute('aria-label', `Remove ${product?.name || item.name}`);
@@ -242,9 +254,29 @@
                 Object.assign(input, {type: 'number', min, max, step, value: item[key], required: true});
                 input.id = `cart-${item.product_id}-${key}`;
                 input.addEventListener('input', () => { if (!input.checkValidity()) return; item[key] = Number(input.value); changed = true; updateTotals(); });
-                wrapper.append(input); fields.append(wrapper);
+                if (key === 'quantity') {
+                    wrapper.classList.add('quantity-field');
+                    const controls = element('span', undefined, 'quantity-controls');
+                    const adjust = (amount) => {
+                        const next = Math.max(1, Math.min(product?.stock || 1000000, (Number(input.value) || 1) + amount));
+                        input.value = next;
+                        input.dispatchEvent(new Event('input', {bubbles: true}));
+                    };
+                    const minus = element('button', '−');
+                    const plus = element('button', '+');
+                    minus.type = plus.type = 'button';
+                    minus.setAttribute('aria-label', `Decrease quantity of ${product?.name || item.name}`);
+                    plus.setAttribute('aria-label', `Increase quantity of ${product?.name || item.name}`);
+                    minus.addEventListener('click', () => adjust(-1));
+                    plus.addEventListener('click', () => adjust(1));
+                    controls.append(minus, input, plus); wrapper.append(controls); fields.append(wrapper);
+                } else {
+                    wrapper.append(input);
+                    const details = element('details', undefined, 'item-discount');
+                    details.append(element('summary', 'Discount'), wrapper); fields.append(details);
+                }
             });
-            row.append(header, element('p', product ? `${money(cents(product.price))} each · ${product.stock} available` : 'Remove this item to continue.', 'sync-note'), fields);
+            row.append(picture, header, element('p', product ? `${money(cents(product.price))} / ${product.stock_unit || 'unit'}` : 'Remove this item to continue.', 'sync-note'), fields);
             const lineTotal = element('p', '', 'line-subtotal');
             lineTotal.dataset.productTotal = item.product_id;
             row.append(lineTotal);
@@ -274,6 +306,7 @@
         const tendered = isCharge ? 0 : cents(byId('amountTendered').value);
         byId('itemCount').textContent = cart.reduce((sum, item) => sum + item.quantity, 0);
         byId('mobileItemCount').textContent = byId('itemCount').textContent;
+        byId('cartLineCount').textContent = `(${cart.length} ${cart.length === 1 ? 'item' : 'items'})`;
         byId('subtotal').textContent = money(values.subtotal);
         byId('discountTotal').textContent = money(values.discount);
         byId('grandTotal').textContent = money(values.total);
