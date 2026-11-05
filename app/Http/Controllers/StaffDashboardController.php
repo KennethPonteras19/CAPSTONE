@@ -35,8 +35,6 @@ class StaffDashboardController extends Controller
                     ->distinct()
                     ->count('receipt_no'),
 
-                'Items Sold Today' => (clone $today)->sum('qty'),
-
                 'Pending Orders' => Order::whereIn('status', [
                     'Pending',
                     'Processing',
@@ -44,8 +42,8 @@ class StaffDashboardController extends Controller
                     'Out for Delivery',
                 ])->count(),
 
-                'Deliveries Completed Today' => Order::where('type', 'Delivery')
-                    ->whereDate('completed_at', today())
+                'Pending Deliveries' => Order::where('type', 'Delivery')
+                    ->whereIn('status', ['Pending', 'Processing', 'Ready', 'Out for Delivery'])
                     ->count(),
 
                 'Low Stock Items' => (clone $lowStockQuery)
@@ -73,8 +71,8 @@ class StaffDashboardController extends Controller
                 ->get(),
 
             'recentOrders' => Order::latest('id')
-                ->limit(5)
-                ->get(),
+                ->paginate(5, ['*'], 'recent_orders_page')
+                ->withQueryString(),
 
             'lowStockThreshold' => $lowStockThreshold,
         ]);

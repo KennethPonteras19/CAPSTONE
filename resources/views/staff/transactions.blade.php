@@ -12,7 +12,7 @@
     <label>From<input type="date" name="from" value="{{ request('from') }}"></label><label>To<input type="date" name="to" value="{{ request('to') }}"></label>
     <button>Filter</button>@moduleRoute('staff', 'transactions')<a href="{{ route('transactions') }}">Clear</a>@endmoduleRoute
 </form>
-<section class="panel"><h2>All Transactions</h2><div class="table-scroll"><table class="workspace-table">
+<section class="panel staff-all-transactions"><h2>All Transactions</h2><div class="table-scroll"><table class="workspace-table">
 <thead><tr><th>Receipt</th><th>Date / Time</th><th>Customer</th><th>Initial Method</th><th>Status</th><th>Total</th><th>Paid</th><th>Balance</th><th></th></tr></thead>
 <tbody>@forelse($receipts as $receipt)<tr>
 <td class="receipt-number">{{ $receipt->receipt_no }}</td><td>{{ \Carbon\Carbon::parse($receipt->sold_at)->format('M d, Y h:i A') }}</td><td>{{ $receipt->customer_name ?? 'Not recorded' }}</td><td>{{ $receipt->payment_method ?? 'Not recorded' }}</td>

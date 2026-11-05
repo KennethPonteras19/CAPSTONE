@@ -12,7 +12,7 @@
 @foreach(\App\Support\ModuleAccess::catalog($moduleRole) as $moduleKey => $definition)
     @module($moduleRole, $moduleKey)
         <li class="{{ request()->routeIs(...$definition['routes']) ? 'active' : '' }}">
-            <a href="{{ route($definition['route']) }}" @if(request()->routeIs(...$definition['routes'])) aria-current="page" @endif><i class="fa-solid {{ $moduleIcons[$moduleKey] ?? 'fa-layer-group' }}" aria-hidden="true"></i><span>{{ $definition['label'] }}</span></a>
+            <a href="{{ route($definition['route']) }}" title="{{ $definition['label'] }}" aria-label="{{ $definition['label'] }}" @if(request()->routeIs(...$definition['routes'])) aria-current="page" @endif><i class="fa-solid {{ $moduleIcons[$moduleKey] ?? 'fa-layer-group' }}" aria-hidden="true"></i><span>{{ $definition['label'] }}</span></a>
         </li>
     @endmodule
 @endforeach

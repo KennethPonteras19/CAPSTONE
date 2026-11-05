@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StaffCustomerRequest;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
@@ -564,6 +565,11 @@ class StaffWorkspaceController extends Controller
                         '%' . $request->search . '%'
                     )
                     ->orWhere(
+                        'backup_phone',
+                        'like',
+                        '%' . $request->search . '%'
+                    )
+                    ->orWhere(
                         'email',
                         'like',
                         '%' . $request->search . '%'
@@ -597,32 +603,10 @@ class StaffWorkspaceController extends Controller
     }
 
     public function saveCustomer(
-        Request $request,
+        StaffCustomerRequest $request,
         ?Customer $customer = null
     ) {
-        $data = $request->validate([
-            'name' => [
-                'required',
-                'string',
-                'max:255',
-            ],
-            'email' => [
-                'nullable',
-                'email',
-                'max:255',
-                Rule::unique('customers')->ignore($customer?->id),
-            ],
-            'phone' => [
-                'nullable',
-                'string',
-                'max:40',
-            ],
-            'address' => [
-                'nullable',
-                'string',
-                'max:2000',
-            ],
-        ]);
+        $data = $request->validated();
 
         $customer ??= new Customer;
 

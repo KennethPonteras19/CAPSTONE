@@ -10,7 +10,7 @@
 @endphp
 @foreach($superAdminLinks as [$landingRoute, $activeRoutes, $icon, $label])
     <li class="{{ request()->routeIs($activeRoutes) ? 'active' : '' }}">
-        <a href="{{ route($landingRoute) }}" @if(request()->routeIs($activeRoutes)) aria-current="page" @endif>
+        <a href="{{ route($landingRoute) }}" title="{{ $label }}" aria-label="{{ $label }}" @if(request()->routeIs($activeRoutes)) aria-current="page" @endif>
             <i class="fa-solid {{ $icon }}" aria-hidden="true"></i><span>{{ $label }}</span>
         </a>
     </li>

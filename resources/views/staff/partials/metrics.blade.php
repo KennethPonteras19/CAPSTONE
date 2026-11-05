@@ -5,7 +5,7 @@
                 [$tone, $icon] = match ($label) {
                     "Today's Sales", 'Sales Today' => ['success', 'fa-peso-sign'],
                     'Completed Orders', 'Deliveries Completed Today', 'Available Products' => ['success', 'fa-circle-check'],
-                    'Pending Orders', 'Outstanding Balance', 'Low Stock Products' => ['warning', 'fa-clock'],
+                    'Pending Orders', 'Pending Deliveries', 'Outstanding Balance', 'Low Stock Products' => ['warning', 'fa-clock'],
                     'Out of Stock Products' => ['danger', 'fa-circle-exclamation'],
                     'Saved Drafts' => ['neutral', 'fa-file-lines'],
                     'Ongoing Delivery' => ['info', 'fa-truck'],
