@@ -1,6 +1,7 @@
 // Browser regression checks using the real POS markup, scripts and styles.
 // Network/Leaflet fixtures isolate UI behavior; this does not replace Laravel tests.
 // Run: node tests/Browser/pos-workflow.cjs (Chrome installed, or CHROME_PATH set).
+// Without PHP 8.2/Composer, POS_STATIC_FIXTURE=1 checks client behavior only.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -8,14 +9,15 @@ const http = require('node:http');
 const {spawn, spawnSync} = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
-const render = spawnSync(process.env.PHP_PATH || 'php', ['tests/Browser/staff-delivery-map.php', '--render-only'], {cwd: root, encoding: 'utf8', windowsHide: true});
+const staticFixture = process.env.POS_STATIC_FIXTURE === '1';
+const render = staticFixture ? {status: 0, stdout: require('./pos-static-fixture.cjs')(read)} : spawnSync(process.env.PHP_PATH || 'php', ['tests/Browser/staff-delivery-map.php', '--render-only'], {cwd: root, encoding: 'utf8', windowsHide: true});
 if (render.status !== 0 || !render.stdout.includes('id="posApp"')) throw new Error(render.stderr || render.stdout || 'POS Blade render failed');
 const markup = render.stdout.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
     .replace(/data-checkout="[^"]*"/, 'data-checkout="/checkout"').replace(/data-catalog="[^"]*"/, 'data-catalog="/catalog"')
     .replace(/data-zone-url="[^"]*"/, 'data-zone-url="/zone"').replace(/data-reverse-url="[^"]*"/, 'data-reverse-url="https://fixture.test/reverse"');
 const fixture = `
 window.errors = []; addEventListener('error', e => errors.push(e.message));
-window.staffPosData = {products: Array.from({length: 30}, (_, i) => ({id: i + 1, name: 'Product ' + (i + 1), category: 'Materials', price: 100, stock: 10, stock_unit: 'bags'})), customers: [{id: 1, name: 'Buyer', phone: '09171234567', address: 'Silang, Cavite'}], draft: null};
+window.staffPosData = {products: Array.from({length: 30}, (_, i) => ({id: i + 1, name: 'Product ' + (i + 1) + (i === 29 ? ' Extra long construction material SuperLongUnbrokenProductNameForWrapping' : ''), category: 'Materials', price: 100, stock: 10, stock_unit: 'bags'})), customers: [{id: 1, name: 'Buyer', phone: '09171234567', address: 'Silang, Cavite'}], draft: null};
 if (location.search.includes('draft')) staffPosData.draft = {id: 12, version: 2, items: [{product_id: 1, name: 'Product 1', quantity: 2, discount_percent: 10}]};
 window.mapResizes = 0; window.mapEvents = {}; window.saves = []; window.saveErrors = null;
 const point = {lat: 14.2, lng: 120.9, wrap() {return this;}};
@@ -30,7 +32,7 @@ window.fetch = async (url, options = {}) => {
 };`;
 const html = markup.replace('</body>', `<script>${fixture}</script><script>${read('public/js/staff-delivery-map.js')}</script><script>${read('public/js/staff-pos.js')}</script></body>`);
 const mapFixturePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tmta-pos-fixture-')), 'delivery.html');
-const mapRender = spawnSync(process.env.PHP_PATH || 'php', ['tests/Browser/staff-delivery-map.php', mapFixturePath], {cwd: root, encoding: 'utf8', windowsHide: true});
+const mapRender = staticFixture ? {status: 0} : spawnSync(process.env.PHP_PATH || 'php', ['tests/Browser/staff-delivery-map.php', mapFixturePath], {cwd: root, encoding: 'utf8', windowsHide: true});
 if (mapRender.status !== 0) throw new Error(mapRender.stderr || mapRender.stdout);
 const server = http.createServer((req, res) => {res.setHeader('Content-Type', 'text/html'); res.end(req.url === '/delivery-check' ? fs.readFileSync(mapFixturePath) : html);});
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tmta-pos-browser-'));
@@ -123,9 +125,49 @@ let socket;
         const capture = await send('Page.captureScreenshot', {format: 'png'});
         fs.writeFileSync(process.env.POS_SCREENSHOT, Buffer.from(capture.result.data, 'base64'));
     }
-    for (const width of [1440, 1024, 768, 390]) {
-        await send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: width < 600});
-        console.log(await evaluate(`(() => {const app = document.getElementById('posApp'); const box = app.getBoundingClientRect(); if (box.height < 300 || box.width < 200 || app.scrollWidth > app.clientWidth + 1 || box.bottom > 901) throw new Error('Layout overflow or collapsed POS at ${width}'); return 'PASS: ${width}px layout';})()`));
+    for (const [width, height] of [[1920,1080],[1440,900],[1366,768],[1024,768],[820,1180],[768,1024],[600,900],[430,932],[390,844],[375,667],[320,568],[932,430],[844,390],[667,375],[568,320]]) {
+        await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: width < 600});
+        await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+        console.log(await evaluate(`(() => {
+            const assert = (value, message) => {if (!value) throw new Error('${width}x${height}: ' + message);};
+            const app = document.getElementById('posApp');
+            const byId = id => document.getElementById(id);
+            assert(document.documentElement.scrollWidth <= innerWidth + 1, 'Horizontal page overflow');
+            byId('tab-order').click();
+            assert(app.clientWidth >= 200 && app.scrollWidth <= app.clientWidth + 1, 'Workspace overflow');
+            const grid = byId('productGrid');
+            assert([...grid.children].every(card => card.scrollWidth <= card.clientWidth + 1), 'Product card text fits');
+            if (${width} < 1024) {
+                assert(getComputedStyle(grid).overflowY === 'visible', 'Catalog uses page scrolling');
+                byId('openPosCart').click();
+                assert(byId('posCartDialog').open && byId('posCartDialog').contains(byId('cartItems')), 'Mobile cart opens');
+                assert(byId('mobileItemCount').textContent === byId('itemCount').textContent, 'Cart badge stays synchronized');
+                assert(byId('posCartDialog').scrollWidth <= byId('posCartDialog').clientWidth + 1, 'Cart overflow');
+                byId('posCartDialog').scrollTop = byId('posCartDialog').scrollHeight;
+                assert(byId('posCartDialog').contains(byId('grandTotal')), 'Summary inside accessible cart');
+                byId('closePosCart').click();
+                byId('openPosNavigation').click();
+                assert(byId('posNavigationDialog').open && byId('posNavigationContent').querySelector('.admin-sidebar'), 'Navigation drawer');
+                byId('closePosNavigation').click();
+                const quantity = byId('cart-1-quantity');
+                const previousQuantity = quantity.value;
+                quantity.value = '0'; quantity.dispatchEvent(new Event('input', {bubbles: true}));
+                byId('tab-customer').click();
+                assert(byId('posCartDialog').open && document.activeElement === quantity, 'Invalid mobile quantity opens cart and focuses field');
+                quantity.value = previousQuantity; quantity.dispatchEvent(new Event('input', {bubbles: true}));
+                byId('closePosCart').click();
+            } else {
+                assert(getComputedStyle(grid).overflowY === 'auto' && grid.scrollHeight > grid.clientHeight, 'Independent catalog scrolling');
+                assert(!byId('posCartDialog').contains(byId('cartItems')), 'Desktop cart restored');
+            }
+            for (const tab of ['tab-customer', 'tab-payment', 'tab-order']) {
+                byId(tab).click();
+                assert(byId(tab).getAttribute('aria-selected') === 'true', 'Step remains usable: ' + tab);
+                assert(document.documentElement.scrollWidth <= innerWidth + 1, 'Step horizontal overflow');
+            }
+            assert(!errors.length, errors.join('; '));
+            return 'PASS: ${width}x${height} layout, cart, navigation, three steps';
+        })()`));
         if (process.env.POS_SCREENSHOT) {
             const capture = await send('Page.captureScreenshot', {format: 'png'});
             fs.writeFileSync(process.env.POS_SCREENSHOT.replace(/\.png$/, '-' + width + '.png'), Buffer.from(capture.result.data, 'base64'));
@@ -139,6 +181,7 @@ let socket;
     await navigate('?draft');
     console.log(await evaluate(`(() => {if (document.getElementById('itemCount').textContent !== '2' || !document.getElementById('discountTotal').textContent.includes('20.00')) throw new Error('Draft not restored'); return 'PASS: resumed draft and discount totals';})()`));
     await evaluate('window.confirm = () => true; document.getElementById("clearCart").click();');
+    if (staticFixture) { console.log('LIMITATION: static Blade fixture; Laravel rendering and live services not verified.'); return; }
     await send('Page.navigate', {url: 'http://127.0.0.1:' + server.address().port + '/delivery-check'});
     let deliveryResult;
     for (let attempt = 0; attempt < 150; attempt++) {

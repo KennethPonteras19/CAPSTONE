@@ -12,6 +12,40 @@
     const panels = [...app.querySelectorAll('[role="tabpanel"]')];
     const tabs = [...app.querySelectorAll('[role="tab"]')];
     const byId = id => document.getElementById(id);
+    // Move the same live controls between desktop and mobile; never clone cart state.
+    const compact = window.matchMedia('(max-width: 1023px)');
+    const cartPanel = app.querySelector('.pos-cart');
+    const summaryPanel = app.querySelector('.pos-summary');
+    const sidebar = document.querySelector('.admin-sidebar');
+    const homes = [cartPanel, summaryPanel, sidebar].filter(Boolean).map(node => {
+        const marker = document.createComment('POS responsive home');
+        node.before(marker);
+        return {node, marker};
+    });
+    const cartDialog = byId('posCartDialog');
+    const navigationDialog = byId('posNavigationDialog');
+    const syncLayout = () => {
+        cartDialog.close();
+        navigationDialog.close();
+        if (compact.matches) {
+            byId('posCartContent').append(cartPanel, summaryPanel);
+            if (sidebar) byId('posNavigationContent').append(sidebar);
+        } else {
+            homes.forEach(({node, marker}) => marker.after(node));
+        }
+    };
+    compact.addEventListener('change', syncLayout);
+    syncLayout();
+    byId('openPosCart').addEventListener('click', () => cartDialog.showModal());
+    byId('closePosCart').addEventListener('click', () => cartDialog.close());
+    byId('openPosNavigation').addEventListener('click', () => navigationDialog.showModal());
+    byId('closePosNavigation').addEventListener('click', () => navigationDialog.close());
+    [cartDialog, navigationDialog].forEach(dialog => dialog.addEventListener('click', event => {
+        if (event.target === dialog) {
+            const box = dialog.getBoundingClientRect();
+            if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+        }
+    }));
     const money = cents => new Intl.NumberFormat('en-PH', {style: 'currency', currency: 'PHP'}).format(cents / 100);
     const cents = value => Math.round((Number(value) || 0) * 100);
     const productFor = item => products.find(product => product.id === item.product_id);
@@ -19,6 +53,7 @@
     const showError = message => {
         errorBox.textContent = message;
         errorBox.hidden = !message;
+        if (message && cartDialog.open) cartDialog.close();
         if (message) errorBox.scrollIntoView({block: 'nearest'});
     };
     const element = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
@@ -39,6 +74,7 @@
     function focusField(control) {
         const panel = control?.closest('[role="tabpanel"]');
         if (panel) displayStep(panels.indexOf(panel), false);
+        if (compact.matches && cartPanel.contains(control) && !cartDialog.open) cartDialog.showModal();
         control?.focus();
     }
     function fieldErrors(errors = {}) {
@@ -53,6 +89,7 @@
         });
     }
     function displayStep(step, focus = true) {
+        cartDialog.close();
         activeStep = step;
         panels.forEach((panel, index) => { panel.hidden = index !== step; });
         tabs.forEach((tab, index) => {
@@ -80,7 +117,7 @@
 
     function validateOrder(stock = true) {
         if (!cart.length) return invalid(byId('productSearch'), 'Select at least one product to continue.');
-        if (!validFields(panels[0])) return false;
+        if (!validFields(panels[0]) || !validFields(cartPanel)) return false;
         for (const item of cart) {
             const product = productFor(item);
             if (!product) return invalid(byId('cartItems'), 'Remove unavailable products from the order.');
@@ -122,7 +159,7 @@
 
     function updateProgress() {
         const customer = byId('customerId').value;
-        tabs[0].querySelector('.step-check').hidden = !cart.length || cart.some(item => !productFor(item) || item.quantity > productFor(item).stock) || ![...panels[0].querySelectorAll('input')].every(input => input.checkValidity());
+        tabs[0].querySelector('.step-check').hidden = !cart.length || cart.some(item => !productFor(item) || item.quantity > productFor(item).stock) || ![...panels[0].querySelectorAll('input'), ...cartPanel.querySelectorAll('input')].every(input => input.checkValidity());
         tabs[1].querySelector('.step-check').hidden = !cart.length || ![...panels[1].querySelectorAll('input, textarea, select')].every(input => input.disabled || input.checkValidity()) || (byId('orderType').value === 'Delivery' && (!customer || !byId('deliveryAddress').value.trim() || locatingAddress || !deliveryMap.getSelectedZone()));
     }
 
@@ -236,6 +273,7 @@
         byId('amountTendered').disabled = isCharge || saving;
         const tendered = isCharge ? 0 : cents(byId('amountTendered').value);
         byId('itemCount').textContent = cart.reduce((sum, item) => sum + item.quantity, 0);
+        byId('mobileItemCount').textContent = byId('itemCount').textContent;
         byId('subtotal').textContent = money(values.subtotal);
         byId('discountTotal').textContent = money(values.discount);
         byId('grandTotal').textContent = money(values.total);
@@ -256,6 +294,8 @@
         byId('deliveryAddress').disabled = !delivery || saving;
         byId('deliveryAddress').required = delivery;
         byId('customerId').required = delivery || isCharge;
+        // Required customer selection must remain visible to validation and focus.
+        byId('existingCustomerField').hidden = !(byId('customerType').value === 'existing' || customer || delivery || isCharge);
         byId('paymentReference').required = ['Online', 'Cheque'].includes(byId('paymentMethod').value);
         byId('orderReview').textContent = `${customer?.name || 'Walk-in customer'} · ${byId('orderType').value} · ${byId('itemCount').textContent} items · ${money(values.total)} · ${byId('paymentMethod').value}${isCharge ? ' (Pay Later)' : ''}. Review the details before confirming.`;
         deliveryMap.setEnabled(delivery && !saving);
@@ -334,6 +374,10 @@
     byId('productSearch').addEventListener('input', renderCatalog);
     byId('categoryFilter').addEventListener('change', renderCatalog);
     byId('refreshCatalog').addEventListener('click', refreshCatalog);
+    byId('customerType').addEventListener('change', () => {
+        if (byId('customerType').value === 'walkin') byId('customerId').value = '';
+        updateTotals();
+    });
     ['orderType', 'deliveryFee', 'paymentMethod', 'amountTendered'].forEach(id => byId(id).addEventListener('input', () => { changed = true; updateTotals(); }));
     byId('customerId').addEventListener('change', () => {
         clearFieldError(byId('customerId'));

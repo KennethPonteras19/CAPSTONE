@@ -27,6 +27,10 @@
      data-catalog="{{ route('staff.catalog') }}"
      data-key="{{ (string) \Illuminate\Support\Str::uuid() }}">
 
+    <div class="pos-mobile-tools">
+        <button type="button" class="secondary" id="openPosNavigation" aria-haspopup="dialog" aria-controls="posNavigationDialog">☰ Menu</button>
+        <button type="button" class="primary" id="openPosCart" aria-haspopup="dialog" aria-controls="posCartDialog">Cart (<span id="mobileItemCount">0</span>) &amp; Summary</button>
+    </div>
     <nav class="pos-tabs" role="tablist" aria-label="Transaction steps">
         <button type="button" id="tab-order" role="tab" aria-selected="true" aria-controls="step-order" data-step="0"><span class="step-number">1</span> Order Details<span class="step-check" hidden aria-label="Completed">✓</span></button>
         <button type="button" id="tab-customer" role="tab" aria-selected="false" aria-controls="step-customer" tabindex="-1" data-step="1"><span class="step-number">2</span> Customer &amp; Delivery Details<span class="step-check" hidden aria-label="Completed">✓</span></button>
@@ -304,6 +308,14 @@
 
         </aside>
     </div>
+    <dialog id="posCartDialog" class="pos-mobile-dialog" aria-labelledby="posCartTitle">
+        <header><h2 id="posCartTitle">Cart &amp; Order Summary</h2><button type="button" class="secondary" id="closePosCart">Close</button></header>
+        <div id="posCartContent"></div>
+    </dialog>
+    <dialog id="posNavigationDialog" class="pos-mobile-dialog" aria-labelledby="posNavigationTitle">
+        <header><h2 id="posNavigationTitle">Navigation</h2><button type="button" class="secondary" id="closePosNavigation">Close</button></header>
+        <div id="posNavigationContent"></div>
+    </dialog>
     <dialog id="deliveryMapDialog" class="delivery-map-dialog" aria-labelledby="expandedMapTitle">
         <header class="delivery-dialog-header"><h2 id="expandedMapTitle">Delivery Location</h2><button type="button" class="secondary" id="closeDeliveryMap">Close map</button></header>
         <div id="expandedMapContent"></div>
