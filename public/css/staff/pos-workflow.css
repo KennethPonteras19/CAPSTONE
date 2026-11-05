@@ -1,36 +1,33 @@
-/* POS-only overrides: the shared workspace stylesheet also serves other modules. */
-.workspace-main:has(#posApp) { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.workspace-main:has(#posApp) .workspace-heading { flex-shrink: 0; margin-bottom: 16px; }
+/* POS-only styles. Page and summary grow naturally; only desktop lists scroll. */
+.workspace-main:has(#posApp) { height: auto; min-height: 100dvh; display: flex; flex-direction: column; overflow: visible; }
+.workspace-main:has(#posApp) .workspace-heading { flex-shrink: 0; margin-bottom: 10px; }
 .workspace-main:has(#posApp) > .workspace-topbar, .workspace-main:has(#posApp) > .ui-back { flex-shrink: 0; }
-.workspace-main:has(#posApp) #posError { flex-shrink: 0; max-height: 90px; overflow: auto; }
-#posApp.pos-workspace { --accent: #2563eb; --ink: #10213d; --muted: #52657d; --line: #d9e4f0; display: flex; flex-direction: column; flex: 1 1 0; height: 0; min-height: 0; gap: 14px; overflow: hidden; }
+.workspace-main:has(#posApp) #posError { flex-shrink: 0; max-height: none; overflow: visible; }
+#posApp.pos-workspace { --accent: #2563eb; --ink: #10213d; --muted: #52657d; --line: #d9e4f0; display: flex; flex-direction: column; flex: none; height: auto; min-height: 0; gap: 16px; overflow: visible; }
 #posApp [hidden] { display: none !important; }
-#posApp .pos-tabs { display: flex; flex: 0 0 auto; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-#posApp .pos-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 8px; background: transparent; color: var(--muted); border: 1px solid transparent; font-size: 13px; }
-#posApp .pos-tabs [aria-selected="true"] { background: #fff7db; border-color: var(--accent); color: var(--ink); }
-#posApp .step-number { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; flex-shrink: 0; font-size: 12px; }
+#posApp .pos-tabs { display: flex; flex: 0 0 auto; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+#posApp .pos-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 8px; background: transparent; color: var(--muted); border: 1px solid transparent; font-size: 13px; min-width: 0; min-height: 40px; line-height: 1.2; }
+#posApp .pos-tabs [aria-selected="true"] { background: #fff5cf; border-color: #f4cf55; color: #10213d; }
+#posApp .step-number { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid currentColor; border-radius: 50%; flex-shrink: 0; font-size: 11px; }
 #posApp .step-check { font-weight: 700; }
-#posApp .pos-stage { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; min-height: 0; }
-#posApp .pos-panels, #posApp .pos-step { min-width: 0; min-height: 0; height: 100%; }
-#posApp .pos-step { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
-#posApp .pos-order-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 36%); gap: 14px; flex: 1; min-height: 0; }
-#posApp .pos-catalog, #posApp .pos-cart { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
-#posApp .pos-cart { margin: 0; padding: 16px; }
-#posApp .pos-cart > button { flex-shrink: 0; margin-top: 12px; }
-#posApp .pos-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; }
-#posApp .pos-scroll.panel { margin: 0; padding: 20px; }
-#posApp .pos-scroll::-webkit-scrollbar, #posApp .pos-summary::-webkit-scrollbar { display: none; }
-#posApp #productGrid.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: max-content; align-content: start; flex: 1; height: 0; min-height: 0; overflow-y: auto; scrollbar-width: none; gap: 10px; }
-#posApp #productGrid::-webkit-scrollbar { display: none; }
-#posApp .workspace-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 0; }
-#posApp .workspace-toolbar input { flex: 1 1 160px; width: 0; }
-#posApp .workspace-toolbar select { flex: 1 1 120px; width: 0; }
+#posApp .pos-stage { flex: none; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr); gap: 20px; min-height: 0; align-items: start; }
+#posApp .pos-panels, #posApp .pos-step { min-width: 0; min-height: 0; height: auto; }
+#posApp .pos-step { display: flex; flex-direction: column; gap: 16px; overflow: visible; }
+#posApp .pos-order-grid { display: flex; gap: 14px; flex: none; min-height: 0; }
+#posApp .pos-catalog, #posApp .pos-cart { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: visible; }
+#posApp .pos-cart { margin: 0; padding: 18px; flex: none; min-height: 380px; }
+#posApp .pos-scroll { flex: none; min-height: 0; overflow: visible; }
+#posApp .pos-scroll.panel { margin: 0; padding: 20px; overflow: visible; }
+#posApp #productGrid.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); grid-auto-rows: max-content; align-content: start; flex: none; height: clamp(480px, 65vh, 780px); min-height: 0; overflow-y: auto; scrollbar-width: thin; gap: 10px; padding: 2px; overflow-x: hidden; scrollbar-gutter: stable; }
+#posApp .workspace-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 0; padding: 6px; }
+#posApp .workspace-toolbar input { flex: 1 1 140px; width: 0; }
+#posApp .workspace-toolbar select { flex: 1 1 115px; width: 0; }
 #posApp .pos-step-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 #posApp .pos-step-actions > :last-child { margin-left: auto; }
-#posApp .pos-summary { min-height: 0; min-width: 0; margin: 0; padding: 18px; overflow-y: auto; scrollbar-width: none; }
+#posApp .pos-summary { min-height: 0; min-width: 0; margin: 0; padding: 20px; flex: none; overflow: visible; }
 #posApp .pos-summary > p { overflow-wrap: anywhere; }
-#posApp .summary-list { margin: 14px 0; }
-#posApp .checkout-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+#posApp .summary-list { margin: 14px 0; gap: 14px; }
+#posApp .checkout-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 10px; grid-auto-rows: 1fr; margin-top: 18px; align-items: stretch; }
 #posApp .checkout-item { padding: 8px 0; margin: 0; border-bottom: 1px solid var(--line); }
 #posApp .summary-products { margin: 12px 0; }
 #posApp .summary-products > div { max-height: 150px; overflow: auto; scrollbar-width: none; font-size: 12px; }
@@ -43,35 +40,70 @@
 #posApp .delivery-map-dialog #deliveryMap { height: clamp(320px, 55dvh, 650px); }
 #posApp .delivery-map-dialog, #posApp .delivery-search-results { scrollbar-width: none; }
 #posApp .delivery-map-dialog::-webkit-scrollbar, #posApp .delivery-search-results::-webkit-scrollbar, #posApp .summary-products > div::-webkit-scrollbar { display: none; }
-#posApp .cart-row-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* Content-based breakpoints keep three desktop panels usable before stacking. */
-#posApp .pos-tabs [aria-selected="true"] { background: #eaf3ff; color: #153e75; }
-#posApp .catalog-card { background: #fff; color: var(--ink); }
+#posApp .cart-row-fields { grid-column: 3; grid-row: 1 / 4; display: flex; flex-direction: column; gap: 0; }
+#posApp .catalog-card { background: #fff; color: var(--ink); display: grid; grid-template-columns: 43% minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; align-content: start; align-items: start; min-height: 185px; padding: 12px; gap: 6px; border-color: #e0edff; box-shadow: 0 2px 4px #1683f512; }
 #posApp .catalog-card:hover { background: #eaf3ff; }
-#posApp .catalog-card .product-symbol { color: #2563eb; }
+#posApp .catalog-card .product-symbol { color: #2563eb; grid-column: 1; grid-row: 1 / 5; display: grid; place-items: center; align-self: start; min-width: 0; height: 90px; background: #f8fafc; border-radius: 8px; }
 #posApp .remove-item { min-width: 44px; }
 #posApp .pos-mobile-tools { display: none; }
-#posApp :is(button, input, select, summary, .ui-back) { min-height: 44px; }
+#posApp :where(button, input, select, summary, .ui-back) { min-height: 44px; }
 #posApp :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
 #posApp :is(.catalog-card, .cart-row, .checkout-item, .summary-list strong) { overflow-wrap: anywhere; min-width: 0; }
-#posApp .catalog-card strong { white-space: normal; }
-#posApp .catalog-product-photo { max-width: 100%; object-fit: contain; }
-#posApp .cart-row-header { flex-wrap: wrap; }
+#posApp .catalog-card strong { white-space: normal; font-size: 13px; line-height: 1.35; }
+#posApp .catalog-product-photo { max-width: 100%; object-fit: contain; width: 100%; height: 90px; }
+#posApp .cart-row-header { display: contents; }
 #posApp .cart-row-header > strong { min-width: 0; flex: 1 1 100px; }
-#posApp .pos-tabs button { min-width: 0; }
 #posApp .pos-mobile-dialog { width: min(560px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #f0f6ff; color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
 #posApp .pos-mobile-dialog::backdrop { background: #142d4e80; }
 #posApp .pos-mobile-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 #posApp .pos-mobile-dialog h2 { font-size: 18px; }
 body:has(.pos-mobile-dialog[open]) { overflow: hidden; }
+.workspace-main:has(#posApp) > .ui-back { align-self: flex-start; width: auto; margin-bottom: 14px; color: #10213d; border-color: #1683f5; background: #eaf5ff; }
+.workspace-main:has(#posApp) .workspace-heading .no-print { display: flex; gap: 10px; }
+#posApp .pos-catalog { width: 100%; }
+#posApp .pos-order-rail { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 20px; }
+#posApp .pos-cart-heading { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+#posApp .pos-cart-heading h2 { margin: 0; font-size: 17px; line-height: 1.5; }
+#posApp .pos-cart-heading small { font-size: 11px; white-space: nowrap; }
+#posApp .pos-cart-heading button { padding: 6px 8px; font-size: 12px; }
+#posApp .pos-summary h2 { font-size: 18px; margin-bottom: 16px; }
+#posApp .pos-summary > :is(#summaryCustomer, #summaryOrderType, .summary-products, #orderReview) { display: none; }
+#posApp .summary-list > div { font-size: 14px; margin: 0; align-items: baseline; }
+#posApp #discountTotal { color: #329b28; }
+#posApp .grand-total { background: #e3f0ff; border: 0; border-radius: 8px; padding: 14px 12px; align-items: center; }
+#posApp .grand-total strong { font-size: 24px; color: #10213d; }
+#posApp .checkout-actions .ui-back { grid-column: auto; background: #fffaf0; border-color: #f4cf55; }
+#posApp .workspace-toolbar button { padding: 8px 10px; }
+#posApp .catalog-card > :not(.product-symbol) { grid-column: 2; }
+#posApp .catalog-card small { font-size: 12px; }
+#posApp .catalog-card .price { margin: 0; font-size: 14px; font-weight: 700; }
+#posApp .stock-badge { border-radius: 9px; padding: 4px 6px; justify-self: start; align-self: start; font-weight: 600; }
+#posApp .stock-badge.in-stock { background: #dff8e5; color: #19732b; }
+#posApp .stock-badge.out-of-stock { background: #ffd9d9; color: #a41111; }
+#posApp .catalog-card.is-unavailable { opacity: 1; background: #fff6f6; }
+#posApp .cart-row { display: grid; position: relative; grid-template-columns: 48px minmax(0, 1fr) 132px; gap: 8px 12px; padding: 16px 44px 16px 0; }
+#posApp .cart-product-picture { grid-row: 1 / 4; display: grid; place-items: center; width: 48px; height: 64px; background: #f8fafc; border-radius: 6px; }
+#posApp .cart-product-picture img { width: 100%; height: 100%; object-fit: contain; }
+#posApp .cart-row-header strong { grid-column: 2; font-size: 13px; line-height: 1.5; }
+#posApp .cart-row .remove-item { position: absolute; right: 0; top: 12px; min-width: 44px; width: 44px; color: #e11d2e; }
+#posApp .cart-row > .sync-note { grid-column: 2; grid-row: 2; margin: 0; font-size: 12px; line-height: 1.5; }
+#posApp .quantity-field { font-size: 0; gap: 0; }
+#posApp .quantity-controls { display: flex; align-items: center; border: 1px solid #cfdef0; border-radius: 7px; overflow: hidden; }
+#posApp .quantity-controls input { width: 42px; padding: 4px 0; border: 0; border-radius: 0; text-align: center; appearance: textfield; font-size: 14px; min-width: 0; flex: 1 1 42px; }
+#posApp .quantity-controls input::-webkit-inner-spin-button { appearance: none; }
+#posApp .quantity-controls button { padding: 0; width: 44px; min-width: 0; background: #fff; color: #10213d; border: 0; border-radius: 0; flex: 0 0 44px; }
+#posApp .line-subtotal { grid-column: 2; font-size: 12px; font-weight: 600; margin: 0; line-height: 1.5; }
+#posApp .item-discount summary { font-size: 11px; color: #52657d; padding-top: 10px; }
+#posApp .item-discount label { font-size: 11px; }
+#posApp .item-discount input { width: 100%; }
+#posApp #cartItems { height: clamp(310px, 42vh, 500px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-gutter: stable; overscroll-behavior-y: auto; }
+#posApp .summary-list strong { text-align: right; font-variant-numeric: tabular-nums; }
+#posApp #summaryPayment { margin: 16px 0; line-height: 1.6; }
+#posApp .checkout-actions > :is(button, a) { display: flex; align-items: center; justify-content: center; min-height: 48px; height: 100%; width: 100%; padding: 12px; border-radius: 8px; line-height: 1.4; font-size: 13px; text-align: center; white-space: normal; margin: 0; }
 @media (min-width: 1920px) {
-    #posApp .pos-stage { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
-    #posApp .pos-order-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 32%); gap: 24px; }
     #posApp #productGrid.catalog-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
 }
 @media (min-width: 1024px) and (max-width: 1439px) {
-    #posApp .pos-stage { grid-template-columns: minmax(0, 1fr) 230px; gap: 10px; }
-    #posApp .pos-order-grid { grid-template-columns: minmax(0, 1fr) 220px; gap: 10px; }
     .workspace-main:has(#posApp) { padding: 16px; }
 }
 @media (max-width: 1023px) {
@@ -82,26 +114,23 @@ body:has(.pos-mobile-dialog[open]) { overflow: hidden; }
     .workspace-main:has(#posApp) .workspace-heading h1 { font-size: 24px; }
     .workspace-main:has(#posApp) .workspace-heading .no-print { display: flex; flex-wrap: wrap; gap: 8px; }
     .workspace-main:has(#posApp) > .ui-back { padding: 8px 12px; }
-    #posApp.pos-workspace { height: auto; flex: none; overflow: visible; }
     #posApp .pos-mobile-tools { display: flex; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 20; padding: 8px 0; background: #f1f4f8; }
     #posApp .pos-stage, #posApp .pos-order-grid { display: block; }
-    #posApp :is(.pos-panels, .pos-step) { height: auto; overflow: visible; }
-    #posApp .pos-catalog { overflow: visible; }
-    #posApp #productGrid.catalog-grid { height: auto; flex: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); }
-    #posApp .pos-scroll.panel { overflow: visible; }
+    #posApp #productGrid.catalog-grid { height: auto; flex: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
     #posApp .pos-step-actions { margin-top: 12px; }
-    #posApp .pos-summary { overflow: visible; margin-top: 12px; }
-    #posApp .pos-cart { overflow: visible; }
-    #posApp .pos-cart .pos-scroll { overflow: visible; flex: none; }
+    #posApp .pos-summary { overflow: visible; margin-top: 16px; }
     #posApp .summary-products > div { max-height: none; overflow: visible; }
     #posApp #posNavigationContent .admin-sidebar { position: static; inset: auto; display: flex; flex-direction: column; width: 100%; height: auto; min-height: 0; padding: 12px; overflow: visible; }
     #posApp #posNavigationContent .admin-sidebar-menu { flex: none; overflow: visible; }
     #posApp #posNavigationContent .admin-sidebar-menu a { min-height: 44px; }
     #posApp .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #posApp .pos-order-rail { display: none; }
+    #posApp #cartItems { height: auto; overflow: visible; scrollbar-gutter: auto; }
+    #posApp .pos-cart { min-height: 0; }
 }
 @media (max-width: 767px) {
     #posApp .pos-tabs { gap: 2px; padding: 4px; }
-    #posApp .pos-tabs button { flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 12px; }
+    #posApp .pos-tabs button { flex-direction: column; gap: 4px; padding: 6px 4px; font-size: 12px; min-height: 44px; }
     #posApp .step-check { display: none; }
     #posApp .workspace-toolbar { padding: 8px; }
     #posApp .form-grid { grid-template-columns: minmax(0, 1fr); }
@@ -110,104 +139,28 @@ body:has(.pos-mobile-dialog[open]) { overflow: hidden; }
     #posApp .delivery-dialog-header { flex-wrap: wrap; }
     #posApp .delivery-map-dialog #deliveryMap { height: min(55dvh, 400px); min-height: 180px; }
     #posApp :is(input, select, textarea) { font-size: 16px; }
-}
-@media (min-width: 360px) and (max-width: 599px) {
-    #posApp #productGrid.catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 359px) {
-    #posApp #productGrid.catalog-grid { grid-template-columns: minmax(0, 1fr); }
-    #posApp .pos-mobile-tools button { padding: 10px 8px; font-size: 13px; }
-}
-@media (min-width: 1024px) and (max-height: 650px) {
-    .workspace-main:has(#posApp) { height: auto; min-height: 100dvh; overflow: visible; }
-    #posApp.pos-workspace { flex: none; height: 650px; }
-}
-
-/* Reference layout: catalog at left, current order above summary at right. */
-.workspace-main:has(#posApp) > .ui-back { align-self: flex-start; width: auto; margin-bottom: 14px; color: #10213d; border-color: #1683f5; background: #eaf5ff; }
-.workspace-main:has(#posApp) .workspace-heading { margin-bottom: 10px; }
-.workspace-main:has(#posApp) .workspace-heading .no-print { display: flex; gap: 10px; }
-#posApp .pos-tabs [aria-selected="true"] { background: #fff5cf; border-color: #f4cf55; color: #10213d; }
-#posApp .pos-stage { grid-template-columns: minmax(0, 1.15fr) minmax(350px, 1fr); gap: 16px; }
-#posApp .pos-order-grid { display: flex; }
-#posApp .pos-catalog { width: 100%; }
-#posApp .pos-order-rail { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 14px; }
-#posApp .pos-cart { flex: 1 1 44%; padding: 12px; }
-#posApp .pos-summary { flex: 1 1 56%; padding: 14px; }
-#posApp .pos-cart-heading { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-#posApp .pos-cart-heading h2 { margin: 0; font-size: 17px; }
-#posApp .pos-cart-heading small { font-size: 11px; white-space: nowrap; }
-#posApp .pos-cart-heading button { padding: 6px 8px; font-size: 12px; }
-#posApp .pos-summary h2 { font-size: 18px; margin-bottom: 10px; }
-#posApp .pos-summary > :is(#summaryCustomer, #summaryOrderType, .summary-products, #orderReview) { display: none; }
-#posApp .summary-list { margin: 6px 0; gap: 8px; }
-#posApp .summary-list > div { font-size: 13px; margin: 0; }
-#posApp #discountTotal { color: #329b28; }
-#posApp .grand-total { background: #e3f0ff; border: 0; border-radius: 8px; padding: 10px; }
-#posApp .grand-total strong { font-size: 24px; color: #10213d; }
-#posApp .checkout-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-#posApp .checkout-actions .ui-back { grid-column: 1 / -1; background: #fffaf0; border-color: #f4cf55; }
-#posApp .checkout-actions button { font-size: 12px; padding: 8px; }
-#posApp .workspace-toolbar { padding: 6px; gap: 6px; }
-#posApp .workspace-toolbar input { flex-basis: 140px; }
-#posApp .workspace-toolbar select { flex-basis: 115px; }
-#posApp .workspace-toolbar button { padding: 8px 10px; }
-#posApp #productGrid.catalog-grid { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; padding: 2px; }
-#posApp .catalog-card { display: grid; grid-template-columns: 43% minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; align-content: start; align-items: start; min-height: 185px; padding: 12px; gap: 6px; border-color: #e0edff; box-shadow: 0 2px 4px #1683f512; }
-#posApp .catalog-card .product-symbol { grid-column: 1; grid-row: 1 / 5; display: grid; place-items: center; align-self: start; min-width: 0; height: 90px; background: #f8fafc; border-radius: 8px; }
-#posApp .catalog-product-photo { width: 100%; height: 90px; object-fit: contain; }
-#posApp .catalog-card > :not(.product-symbol) { grid-column: 2; }
-#posApp .catalog-card strong { font-size: 13px; line-height: 1.35; }
-#posApp .catalog-card small { font-size: 12px; }
-#posApp .catalog-card .price { margin: 0; font-size: 14px; font-weight: 700; }
-#posApp .stock-badge { border-radius: 9px; padding: 4px 6px; justify-self: start; align-self: start; font-weight: 600; }
-#posApp .stock-badge.in-stock { background: #dff8e5; color: #19732b; }
-#posApp .stock-badge.out-of-stock { background: #ffd9d9; color: #a41111; }
-#posApp .catalog-card.is-unavailable { opacity: 1; background: #fff6f6; }
-#posApp .cart-row { display: grid; position: relative; grid-template-columns: 44px minmax(0, 1fr) 116px; gap: 4px 10px; padding: 10px 38px 10px 0; }
-#posApp .cart-product-picture { grid-row: 1 / 4; display: grid; place-items: center; width: 44px; height: 54px; background: #f8fafc; border-radius: 6px; }
-#posApp .cart-product-picture img { width: 100%; height: 100%; object-fit: contain; }
-#posApp .cart-row-header { display: contents; }
-#posApp .cart-row-header strong { grid-column: 2; font-size: 12px; }
-#posApp .cart-row .remove-item { position: absolute; right: 0; top: 8px; min-width: 32px; width: 32px; color: #e11d2e; }
-#posApp .cart-row > .sync-note { grid-column: 2; grid-row: 2; margin: 0; font-size: 11px; }
-#posApp .cart-row-fields { grid-column: 3; grid-row: 1 / 4; display: flex; flex-direction: column; gap: 0; }
-#posApp .quantity-field { font-size: 0; gap: 0; }
-#posApp .quantity-controls { display: flex; align-items: center; border: 1px solid #cfdef0; border-radius: 7px; overflow: hidden; }
-#posApp .quantity-controls input { width: 42px; padding: 4px 0; border: 0; border-radius: 0; text-align: center; appearance: textfield; font-size: 14px; }
-#posApp .quantity-controls input::-webkit-inner-spin-button { appearance: none; }
-#posApp .quantity-controls button { padding: 0; width: 36px; min-width: 0; background: #fff; color: #10213d; border: 0; border-radius: 0; }
-#posApp .line-subtotal { grid-column: 2; font-size: 12px; font-weight: 600; margin: 0; }
-#posApp .item-discount summary { font-size: 11px; color: #52657d; padding-top: 10px; }
-#posApp .item-discount label { font-size: 11px; }
-#posApp .item-discount input { width: 100%; }
-@media (min-width: 1440px) {
-    #posApp .checkout-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    #posApp .checkout-actions .ui-back { grid-column: auto; font-size: 12px; padding: 8px; justify-content: center; }
+    #posApp .pos-summary { padding: 16px; }
 }
 @media (min-width: 1024px) and (max-width: 1199px) {
-    #posApp .pos-stage { grid-template-columns: minmax(0, 1fr) minmax(330px, 0.95fr); }
+    #posApp .pos-stage { grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr); gap: 16px; }
     #posApp #productGrid.catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #posApp .catalog-card { grid-template-columns: minmax(0, 1fr); }
     #posApp .catalog-card .product-symbol { grid-row: auto; }
     #posApp .catalog-card > :not(.product-symbol) { grid-column: 1; }
-}
-@media (max-width: 1023px) {
-    #posApp .pos-order-rail { display: none; }
-    #posApp .pos-stage { display: block; }
-    #posApp .pos-cart, #posApp .pos-summary { flex: none; }
-    #posApp #productGrid.catalog-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+    #posApp .cart-row { grid-template-columns: 44px minmax(0, 1fr); }
+    #posApp .cart-row-fields { grid-column: 2; grid-row: auto; max-width: 150px; }
 }
 @media (max-width: 599px) {
     #posApp #productGrid.catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #posApp .catalog-card { grid-template-columns: minmax(0, 1fr); padding: 10px; }
     #posApp .catalog-card .product-symbol { grid-row: auto; width: 100%; height: 90px; }
     #posApp .catalog-card > :not(.product-symbol) { grid-column: 1; }
-    #posApp .cart-row { grid-template-columns: 38px minmax(0, 1fr); }
+    #posApp .cart-row { grid-template-columns: 38px minmax(0, 1fr); padding: 16px 40px 16px 0; gap: 8px; }
     #posApp .cart-product-picture { width: 38px; }
-    #posApp .cart-row-fields { grid-column: 2; grid-row: auto; max-width: 130px; }
+    #posApp .cart-row-fields { grid-column: 2; grid-row: auto; max-width: 150px; }
     #posApp .line-subtotal { grid-row: 3; }
 }
 @media (max-width: 359px) {
     #posApp #productGrid.catalog-grid { grid-template-columns: minmax(0, 1fr); }
+    #posApp .pos-mobile-tools button { padding: 10px 8px; font-size: 13px; }
 }
