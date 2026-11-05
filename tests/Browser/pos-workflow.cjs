@@ -79,6 +79,10 @@ let socket;
         click('#tab-payment'); assert(!byId('step-order').hidden && !byId('posError').hidden, 'Empty cart navigation validation');
         click('.catalog-card'); click('.catalog-card');
         assert(byId('itemCount').textContent === '2', 'Cart quantity');
+        click('[aria-label="Increase quantity of Product 1"]');
+        assert(byId('itemCount').textContent === '3', 'Quantity plus button');
+        click('[aria-label="Decrease quantity of Product 1"]');
+        assert(byId('itemCount').textContent === '2', 'Quantity minus button');
         edit('cart-1-quantity', '0'); click('#tab-customer');
         assert(!byId('step-order').hidden && byId('cart-1-quantityError').textContent && document.activeElement.id === 'cart-1-quantity', 'Invalid quantity stays visible with inline feedback');
         assert(byId('tab-order').querySelector('.step-check').hidden, 'Invalid quantity clears completed indicator');
@@ -159,6 +163,11 @@ let socket;
             } else {
                 assert(getComputedStyle(grid).overflowY === 'auto' && grid.scrollHeight > grid.clientHeight, 'Independent catalog scrolling');
                 assert(!byId('posCartDialog').contains(byId('cartItems')), 'Desktop cart restored');
+                const cartBox = app.querySelector('.pos-cart').getBoundingClientRect();
+                const summaryBox = app.querySelector('.pos-summary').getBoundingClientRect();
+                const catalogBox = app.querySelector('.pos-catalog').getBoundingClientRect();
+                assert(Math.abs(cartBox.left - summaryBox.left) < 2 && summaryBox.top >= cartBox.bottom, 'Cart above summary in right column');
+                assert(catalogBox.right <= cartBox.left, 'Catalog in left column');
             }
             for (const tab of ['tab-customer', 'tab-payment', 'tab-order']) {
                 byId(tab).click();
