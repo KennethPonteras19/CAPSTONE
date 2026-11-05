@@ -7,7 +7,7 @@ module.exports = read => {
         .replace(/<x-back-link[^>]*\/>/g, '<a class="ui-back" href="#">Back to Orders</a>')
         .replace(/@selected\([^\n]*?\)\)/g, '')
         .replace(/{{[\s\S]*?}}/g, '');
-    const styles = ['staff/staff-dashboard.css', 'staff/staff-workspace.css', 'staff/delivery-map.css', 'staff/pos-workflow.css', 'admin-sidebar.css', 'app.css']
+    const styles = ['staff/staff-dashboard.css', 'staff/staff-workspace.css', 'staff/delivery-map.css', 'staff/pos-workflow.css', 'admin-sidebar.css', 'app.css', 'workspace-shell.css']
         .map(file => '<style>' + read('public/css/' + file) + '</style>').join('');
     const sidebar = '<aside class="admin-sidebar" aria-label="Staff navigation"><div class="admin-sidebar-brand">TMTA POS</div><ul class="admin-sidebar-menu">' +
         Array.from({length: 16}, (_, i) => '<li><a href="#">Module ' + (i + 1) + '</a></li>').join('') +

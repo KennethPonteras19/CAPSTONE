@@ -68,7 +68,7 @@
                                 @endif
                             </td>
 
-                            <td role="cell" data-label="Phone">{{ $customer->phone ?? '—' }}</td>
+                            <td role="cell" data-label="Phone"><div>{{ $customer->phone ?? '—' }}</div>@if($customer->backup_phone)<div class="muted">Backup: {{ $customer->backup_phone }}</div>@endif</td>
 
                             <td role="cell" data-label="Actions">
                                 <div class="customer-action-buttons">
@@ -120,6 +120,7 @@
 
         <form
             method="POST"
+            data-customer-contact-form
             action="{{ $selected ? route('staff.customers.update', $selected) : route('staff.customers.store') }}"
         >
             @csrf
@@ -135,19 +136,34 @@
                         name="name"
                         value="{{ old('name', $selected?->name) }}"
                         required
+                        minlength="2"
+                        pattern="[\p{L}\p{M}][\p{L}\p{M}0-9\s.'’&\(\),\-]*"
                         maxlength="255"
                         autocomplete="name"
                     >
+                    @error('name')<span class="field-error">{{ $message }}</span>@enderror
                 </label>
 
                 <label>
-                    Phone
+                    Primary contact number (required)
                     <input
                         name="phone"
+                        type="tel"
+                        required
+                        minlength="7"
+                        pattern="\+?[0-9\(\)\s.\-]{7,40}"
                         value="{{ old('phone', $selected?->phone) }}"
                         maxlength="40"
                         autocomplete="tel"
                     >
+                    @error('phone')<span class="field-error">{{ $message }}</span>@enderror
+                </label>
+
+                <label>
+                    Backup contact number (required)
+                    <input type="tel" name="backup_phone" value="{{ old('backup_phone', $selected?->backup_phone) }}" required minlength="7" maxlength="40" pattern="\+?[0-9\(\)\s.\-]{7,40}" autocomplete="tel" aria-describedby="backupPhoneHelp">
+                    <small id="backupPhoneHelp">Enter a different number in case the primary contact cannot be reached.</small>
+                    @error('backup_phone')<span class="field-error">{{ $message }}</span>@enderror
                 </label>
 
                 <label>

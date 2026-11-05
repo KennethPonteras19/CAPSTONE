@@ -1,4 +1,5 @@
 <aside class="sidebar" aria-label="Customer navigation">
+    <x-sidebar-toggle />
     <div class="brand">
         <img class="customer-brand-logo"
              src="{{ $storeSetting?->logo ? asset('storage/'.$storeSetting->logo) : asset('images/logo.png') }}"

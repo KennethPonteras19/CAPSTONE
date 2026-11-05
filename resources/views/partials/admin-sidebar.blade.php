@@ -10,6 +10,7 @@
         : \App\Support\ModuleAccess::landingRoute($sidebarRole);
 @endphp
 <aside class="admin-sidebar" aria-label="{{ $sidebarLabel }} navigation">
+    <x-sidebar-toggle />
     <div class="admin-sidebar-brand">
         <a href="{{ route($sidebarLanding) }}">
             <img src="{{ $storeSetting?->logo ? asset('storage/'.$storeSetting->logo) : asset('images/logo.png') }}"
@@ -27,18 +28,6 @@
     </ul>
 
     <div class="admin-sidebar-logout">
-        @if($sidebarRole === 'staff')
-            <div class="admin-sidebar-account">
-                <strong>{{ Auth::guard('staff')->user()->name }}</strong>
-                <span>{{ Auth::guard('staff')->user()->role }}</span>
-            </div>
-        @endif
-        <form action="{{ route('logout') }}" method="POST">
-            @csrf
-            <button type="submit">
-                <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
-                <span>Logout</span>
-            </button>
-        </form>
+        <x-workspace-account :account="Auth::guard($sidebarRole)->user()" :label="$sidebarLabel" />
     </div>
 </aside>

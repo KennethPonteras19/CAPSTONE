@@ -20,6 +20,7 @@ class Customer extends Authenticatable
         'is_active',
         'permissions',
         'phone',
+        'backup_phone',
         'address',
     ];
 

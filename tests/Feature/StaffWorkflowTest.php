@@ -65,7 +65,7 @@ class StaffWorkflowTest extends TestCase
         $this->assertSame(8, $product->fresh()->stock);
         $this->assertDatabaseHas('sales', ['order_id' => $order->id, 'qty' => 2, 'total_amount' => 200.50, 'paid_amount' => 200.50]);
         $this->assertDatabaseHas('order_payments', ['order_id' => $order->id, 'amount' => 200.50, 'tendered' => 1000]);
-        $this->get('/dashboardstaff')->assertOk()->assertViewHas('metrics', fn ($metrics) => $metrics['Items Sold Today'] == 2 && $metrics['Transactions Today'] == 1);
+        $this->get('/dashboardstaff')->assertOk()->assertViewHas('metrics', fn ($metrics) => !array_key_exists('Items Sold Today', $metrics) && $metrics['Transactions Today'] == 1);
         $this->get('/transactions')->assertOk()->assertSee($order->number)->assertSee('200.50');
         $this->get('/staff/orders/'.$order->id)->assertOk()->assertSee('Cement')->assertSee('799.50');
         $this->get('/staff/inventory')->assertOk()->assertSee('Cement');
@@ -201,16 +201,54 @@ class StaffWorkflowTest extends TestCase
 
     public function test_customer_contact_creation_update_and_escaping(): void
     {
-        $this->post('/staff/customers', ['name' => '<script>alert(1)</script>', 'phone' => '09170000000', 'address' => 'Cavite'])->assertSessionHasNoErrors();
+        $this->post('/staff/customers', ['name' => "Buyer O'Neil", 'phone' => '09170000000', 'backup_phone' => '09170000001', 'address' => 'Cavite'])->assertSessionHasNoErrors();
         $customer = Customer::firstOrFail();
         $this->assertNull($customer->username);
         $this->assertNull($customer->password);
-        $this->get('/customers?customer='.$customer->id)->assertOk()->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)->assertDontSee('<script>alert(1)</script>', false);
-        $this->put('/staff/customers/'.$customer->id, ['name' => 'Updated Buyer', 'email' => 'buyer@example.test', 'phone' => '123', 'address' => 'Manila', 'password' => 'injected', 'is_active' => false])->assertSessionHasNoErrors();
+        $this->get('/customers?customer='.$customer->id)->assertOk()->assertSee("Buyer O&#039;Neil", false);
+        $this->put('/staff/customers/'.$customer->id, ['name' => 'Updated Buyer', 'email' => 'buyer@example.test', 'phone' => '09170000002', 'backup_phone' => '09170000003', 'address' => 'Manila', 'password' => 'injected', 'is_active' => false])->assertSessionHasNoErrors();
         $this->assertSame('Updated Buyer', $customer->fresh()->name);
         $this->assertNull($customer->fresh()->password);
         $this->assertTrue($customer->fresh()->is_active);
+        $this->assertSame('09170000003', $customer->fresh()->backup_phone);
         $this->get('/customers?search=Manila')->assertOk()->assertSee('Updated Buyer');
+    }
+
+    public function test_customer_requires_valid_name_and_two_distinct_contact_numbers(): void
+    {
+        $this->postJson('/staff/customers', [])->assertUnprocessable()
+            ->assertJsonValidationErrors(['name', 'phone', 'backup_phone']);
+        $valid = ['name' => 'José Dela Cruz', 'phone' => '09170000000', 'backup_phone' => '09170000001'];
+        foreach ([['name' => '<script>alert(1)</script>'], ['name' => '  '], ['phone' => 'abc'], ['phone' => '123'], ['backup_phone' => '+63 917 000 0000']] as $invalid) {
+            $this->postJson('/staff/customers', array_merge($valid, $invalid))->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('customers', 0);
+        $this->post('/staff/customers', $valid)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('customers', $valid);
+        $this->get('/customers?search=09170000001')->assertOk()->assertSee('José Dela Cruz');
+        $customer = Customer::firstOrFail();
+        $this->putJson('/staff/customers/'.$customer->id, array_merge($valid, ['backup_phone' => '']))
+            ->assertUnprocessable()->assertJsonValidationErrors('backup_phone');
+        $this->assertSame('09170000001', $customer->fresh()->backup_phone);
+    }
+
+    public function test_dashboard_counts_pending_deliveries_and_paginates_recent_orders(): void
+    {
+        $product = $this->product(['stock' => 100]);
+        for ($index = 0; $index < 7; $index++) {
+            $this->postJson('/pos/checkout', $this->payload($product))->assertOk();
+        }
+        $orders = Order::latest('id')->get();
+        foreach (['Pending', 'Processing', 'Ready', 'Out for Delivery', 'Completed', 'Cancelled', 'Held'] as $index => $status) {
+            $orders[$index]->update(['type' => 'Delivery', 'status' => $status]);
+        }
+        $this->get('/dashboardstaff')->assertOk()->assertDontSee('New Sale')
+            ->assertViewHas('metrics', fn ($metrics) => $metrics['Pending Deliveries'] === 4 && !isset($metrics['Items Sold Today']))
+            ->assertViewHas('recentOrders', fn ($orders) => $orders->total() === 7 && $orders->count() === 5);
+        $this->get('/dashboardstaff?recent_orders_page=2')->assertOk()
+            ->assertViewHas('recentOrders', fn ($orders) => $orders->currentPage() === 2 && $orders->count() === 2)
+            ->assertSee('aria-current="page"', false);
+        $this->get('/dashboardstaff?recent_orders_page=999')->assertOk();
     }
 
     public function test_legacy_sales_are_grouped_and_inventory_filters_use_actual_stock(): void
@@ -220,7 +258,7 @@ class StaffWorkflowTest extends TestCase
         }
         $this->get('/transactions')->assertOk()->assertViewHas('receipts', fn ($receipts) => $receipts->total() === 1 && $receipts->first()->total == 300);
         $this->get('/staff/receipt?receipt=OLD-1')->assertOk()->assertSee('300.00');
-        $this->get('/dashboardstaff')->assertViewHas('metrics', fn ($metrics) => $metrics['Transactions Today'] == 1 && $metrics['Items Sold Today'] == 5);
+        $this->get('/dashboardstaff')->assertViewHas('metrics', fn ($metrics) => $metrics['Transactions Today'] == 1 && !array_key_exists('Items Sold Today', $metrics));
         $this->product(['name' => 'Low Cement', 'stock' => 3]);
         $this->product(['name' => 'Abundant Steel', 'stock' => 20]);
         $this->get('/staff/inventory?stock=low')->assertOk()->assertSee('Low Cement')->assertDontSee('Abundant Steel');

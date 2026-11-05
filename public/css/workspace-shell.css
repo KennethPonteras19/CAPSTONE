@@ -1,0 +1,98 @@
+/* Shared workspace chrome. Permission-gated navigation remains server rendered. */
+body :is(.panel, .card, .account-create-card, .table-container, .table-wrapper, .form-section, .report-section, .customer-profile-card, .recent-purchases-card, .checkout-card, .checkout-summary, .cart-summary, .library-panel, .template-card) {
+    border-color: #bdcfe3;
+    box-shadow: 0 5px 18px rgb(25 61 105 / 10%);
+}
+body.admin-workspace .admin-sidebar,
+body.customer-theme .sidebar {
+    background: linear-gradient(150deg, rgb(222 240 255 / 87%), rgb(244 248 255 / 76%));
+    backdrop-filter: blur(18px);
+    border-right: 1px solid #bfd2e9;
+    box-shadow: 4px 0 18px #244c7610;
+}
+body .workspace-icon-button,
+body .admin-sidebar-logout .workspace-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 10px;
+    border: 1px solid #bfd0e4;
+    border-radius: 10px;
+    background: #ffffffa8;
+    color: #173958;
+    cursor: pointer;
+}
+body .workspace-icon-button svg { width: 22px; height: 22px; flex: none; }
+body .workspace-icon-button:hover { background: #dcecff; }
+body .workspace-icon-button:focus-visible { outline: 3px solid #1683f5; outline-offset: 2px; }
+body .admin-sidebar-logout .workspace-logout-icon,
+body .workspace-logout-icon { color: #b42335; background: #fff4f4; border-color: #efc7cd; }
+body .sidebar-toggle { align-self: flex-end; margin: 0 0 12px auto; }
+.workspace-account-row { display: flex; align-items: center; gap: 6px; width: 100%; }
+.workspace-account-name { min-width: 0; flex: 1; overflow-wrap: anywhere; font-size: 13px; }
+.workspace-account-name small { display: block; color: #52657d; font-size: 12px; margin-top: 4px; }
+.workspace-account-actions { display: flex; gap: 4px; flex: none; }
+.workspace-account-actions form { margin: 0; }
+#posApp .workspace-icon-button { background: #ffffffa8; color: #173958; }
+#posApp .workspace-logout-icon { background: #fff4f4; color: #b42335; }
+body.customer-theme .customer-account { display: block; padding: 12px 0; }
+body.customer-theme .sidebar .brand { min-width: 0; }
+.staff-workspace .workspace-pagination { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; margin: 22px 0 0; text-align: center; }
+.pagination-summary { margin: 0; color: #425972; font-size: 14px; }
+.pagination-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.pagination-pages :is(a, .pagination-current) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 8px 12px; border-radius: 8px; }
+.pagination-current { background: #1683f5; color: #fff; font-weight: 700; }
+body.staff-workspace :is(.staff-recent-orders, .staff-all-transactions) .workspace-table thead th { background: #cfdeef; color: #203f63; border-color: #adc4df; }
+.staff-workspace .field-error { color: #b42335; font-size: 12px; }
+@media (min-width: 769px) {
+    html[data-sidebar-collapsed="true"] body.admin-workspace { --admin-sidebar-width: 80px; }
+    html[data-sidebar-collapsed="true"] body.customer-theme { --customer-sidebar: 80px; }
+    html[data-sidebar-collapsed="true"] :is(.admin-sidebar, .customer-theme .sidebar) { padding-left: 10px; padding-right: 10px; }
+    html[data-sidebar-collapsed="true"] :is(.admin-sidebar-name, .admin-sidebar-menu a span, .workspace-account-name, .customer-theme .brand > div, .customer-theme .nav-item > span, .customer-theme .sidebar-footer) { display: none; }
+    html[data-sidebar-collapsed="true"] :is(.admin-sidebar-menu a, .customer-theme .nav-item) { justify-content: center; }
+    html[data-sidebar-collapsed="true"] .admin-sidebar-logo { width: 42px; height: 42px; }
+    html[data-sidebar-collapsed="true"] .admin-sidebar-brand a { padding: 0; justify-content: center; }
+    html[data-sidebar-collapsed="true"] :is(.workspace-account-row, .workspace-account-actions) { flex-direction: column; }
+}
+@media (max-width: 768px) {
+    body.customer-theme .sidebar { display: flex; flex-direction: column; }
+    body.customer-theme .customer-account { width: 100%; }
+    html[data-sidebar-collapsed="true"] :is(.admin-sidebar-menu, .admin-sidebar-brand, .customer-theme .sidebar > .navigation, .customer-theme .sidebar > .brand, .customer-theme .sidebar-footer) { display: none; }
+}
+/* A saved theme applies consistently across shared Admin, Staff and Customer pages. */
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="dark"] body { --ink: #e1eafb; --muted: #a9bad2; --line: #3b526d; --ui-border: #425d7b; --customer-ink: #e1eafb; --customer-muted: #a9bad2; --customer-line: #3b526d; background: #101a29; color: #e1eafb; }
+html[data-theme="dark"] body :is(.workspace-main, .main, .main-content, .app, .customer-dashboard-main) { background: #101a29; color: #e1eafb; }
+html[data-theme="dark"] :is(.workspace-main, .main, .main-content)::before,
+html[data-theme="dark"] :is(.workspace-main, .main, .main-content)::after { opacity: .06; }
+html[data-theme="dark"] body :is(.admin-sidebar, .customer-theme .sidebar) { background: linear-gradient(150deg, #193650ed, #17263be8); border-color: #425d7b; color: #e1eafb; }
+html[data-theme="dark"] body :is(.panel, .card, .table-container, .table-wrapper, .account-create-card, .form-section, .report-section, .workspace-toolbar, .ui-metric, .customer-profile-card, .recent-purchases-card, .library-panel, .modal-content, .modal-box, .checkout-card, .checkout-summary, .cart-summary, .template-card) { background: #1a293d; border-color: #425d7b; color: #e1eafb; box-shadow: 0 5px 18px #0003; }
+html[data-theme="dark"] body :is(h1, h2, h3, label, td, strong, .admin-sidebar-name, .workspace-account-name, .customer-details, .customer-theme .nav-item, .admin-sidebar a) { color: #e1eafb; }
+html[data-theme="dark"] body :is(.muted, .sync-note, .workspace-heading p, .workspace-account-name small, .pagination-summary) { color: #a9bad2; }
+html[data-theme="dark"] body :is(input, select, textarea, .workspace-clock) { background: #132236; color: #e1eafb; border-color: #536d8a; }
+html[data-theme="dark"] body input::placeholder,
+html[data-theme="dark"] body textarea::placeholder { color: #9eafc6; }
+html[data-theme="dark"] body :is(th, .workspace-table thead th),
+html[data-theme="dark"] body.staff-workspace :is(.staff-recent-orders, .staff-all-transactions) .workspace-table thead th { background: #29415e; color: #e1eafb; border-color: #536d8a; }
+html[data-theme="dark"] body :is(td, .table-scroll, .cart-row) { border-color: #3b526d; }
+html[data-theme="dark"] body tbody tr:nth-child(even) { background: #20344d; }
+html[data-theme="dark"] body .badge { background: #29415e; color: #e1eafb; }
+html[data-theme="dark"] body :is(a, .workspace-main a) { color: #8bc6ff; }
+html[data-theme="dark"] body :is(.secondary, .ui-back, .customer-action, .workspace-icon-button),
+html[data-theme="dark"] .admin-sidebar-logout .workspace-icon-button { background: #22364e; border-color: #536d8a; color: #e1eafb; }
+html[data-theme="dark"] body :is(.admin-sidebar-menu .active a, .customer-theme .nav-item.active) { background: #294b70; color: #a9d7ff; }
+html[data-theme="dark"] body :is(.admin-sidebar a:hover, .nav-item:hover, tbody tr:hover) { background: #233b55; }
+html[data-theme="dark"] #posApp { --ink: #e1eafb; --muted: #a9bad2; --line: #425d7b; }
+html[data-theme="dark"] #posApp :is(.catalog-card, .pos-tabs, .pos-step-actions, .pos-mobile-dialog, .delivery-map-dialog, .pos-mobile-tools, .quantity-controls button) { background: #1a293d; color: #e1eafb; border-color: #425d7b; }
+html[data-theme="dark"] #posApp :is(.product-symbol, .cart-product-picture, .grand-total) { background: #29415e; color: #e1eafb; }
+html[data-theme="dark"] #posApp .grand-total strong { color: #e1eafb; }
+html[data-theme="dark"] #posApp .workspace-icon-button { background: #22364e; color: #e1eafb; }
+html[data-theme="dark"] #posApp .pos-tabs [aria-selected="true"] { background: #69551e; border-color: #f4cf55; color: #fff3cc; }
+html[data-theme="dark"] #posApp .pos-tabs [aria-selected="true"] :is(span, strong) { color: inherit; }
+@media print {
+    .workspace-account-actions, .sidebar-toggle { display: none !important; }
+}

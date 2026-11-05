@@ -1,8 +1,6 @@
 @extends('staff.layout')
 @section('title', 'Staff Dashboard')
 @section('subtitle', 'Today’s store activity, orders, and inventory.')
-@section('actions')@moduleRoute('staff', 'pos')<a class="button new-sale-action" href="{{ route('pos') }}">New Sale</a>@endmoduleRoute
-@endsection
 @section('content')
 <div data-auto-refresh>
     @include('staff.partials.metrics')
@@ -81,7 +79,9 @@
     @endmoduleRoute
 </section>
     </div>
-    <section class="panel"><h2>Recent Orders</h2>@include('staff.partials.order-table', ['orders' => $recentOrders])</section>
+    <section class="panel staff-recent-orders"><h2>Recent Orders</h2>@include('staff.partials.order-table', ['orders' => $recentOrders])
+        @include('staff.partials.pagination', ['paginator' => $recentOrders])
+    </section>
     <p class="muted">Verify customer details before processing charge and delivery orders. This dashboard refreshes every minute.</p>
 </div>
 @endsection
