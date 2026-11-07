@@ -31,7 +31,30 @@ body .workspace-icon-button:hover { background: #dcecff; }
 body .workspace-icon-button:focus-visible { outline: 3px solid #1683f5; outline-offset: 2px; }
 body .admin-sidebar-logout .workspace-logout-icon,
 body .workspace-logout-icon { color: #b42335; background: #fff4f4; border-color: #efc7cd; }
-body .sidebar-toggle { align-self: flex-end; margin: 0 0 12px auto; }
+/* The handle straddles the edge; navigation lists keep their own scrolling. */
+body.admin-workspace .admin-sidebar,
+body.customer-theme .sidebar { overflow: visible; }
+body.customer-theme .sidebar .navigation { min-height: 0; overflow-y: auto; flex: 1 1 auto; }
+body .workspace-icon-button.sidebar-toggle {
+    position: absolute;
+    top: 74px;
+    right: -14px;
+    z-index: 3;
+    width: 28px;
+    height: 44px;
+    min-height: 44px;
+    padding: 4px;
+    margin: 0;
+    border: 2px solid #fff;
+    border-radius: 16px;
+    background: #f5f6fa;
+    color: #273244;
+    box-shadow: 0 2px 7px #18324e26;
+}
+body .workspace-icon-button.sidebar-toggle svg { width: 18px; height: 18px; }
+html[data-sidebar-collapsed="true"] .sidebar-toggle svg { transform: rotate(180deg); }
+body .workspace-icon-button.sidebar-toggle:hover { background: #e5edf7; }
+#posNavigationContent .workspace-icon-button.sidebar-toggle { position: static; align-self: flex-end; margin-left: auto; }
 .workspace-account-row { display: flex; align-items: center; gap: 6px; width: 100%; }
 .workspace-account-name { min-width: 0; flex: 1; overflow-wrap: anywhere; font-size: 13px; }
 .workspace-account-name small { display: block; color: #52657d; font-size: 12px; margin-top: 4px; }
@@ -59,9 +82,17 @@ body.staff-workspace :is(.staff-recent-orders, .staff-all-transactions) .workspa
     html[data-sidebar-collapsed="true"] :is(.workspace-account-row, .workspace-account-actions) { flex-direction: column; }
 }
 @media (max-width: 768px) {
+    body.admin-workspace .admin-sidebar,
+    body.customer-theme .sidebar { position: relative; padding-top: 64px; }
+    body .workspace-icon-button.sidebar-toggle { right: 12px; top: 12px; }
+    body .admin-sidebar-brand, body.customer-theme .sidebar .brand { padding-right: 36px; }
     body.customer-theme .sidebar { display: flex; flex-direction: column; }
     body.customer-theme .customer-account { width: 100%; }
     html[data-sidebar-collapsed="true"] :is(.admin-sidebar-menu, .admin-sidebar-brand, .customer-theme .sidebar > .navigation, .customer-theme .sidebar > .brand, .customer-theme .sidebar-footer) { display: none; }
+}
+@media (min-width: 769px) and (max-width: 850px) {
+    body.customer-theme .sidebar { position: relative; }
+    body.customer-theme .workspace-icon-button.sidebar-toggle { right: 12px; top: 12px; }
 }
 /* A saved theme applies consistently across shared Admin, Staff and Customer pages. */
 html[data-theme="dark"] { color-scheme: dark; }
@@ -84,6 +115,7 @@ html[data-theme="dark"] body .badge { background: #29415e; color: #e1eafb; }
 html[data-theme="dark"] body :is(a, .workspace-main a) { color: #8bc6ff; }
 html[data-theme="dark"] body :is(.secondary, .ui-back, .customer-action, .workspace-icon-button),
 html[data-theme="dark"] .admin-sidebar-logout .workspace-icon-button { background: #22364e; border-color: #536d8a; color: #e1eafb; }
+html[data-theme="dark"] body .workspace-icon-button.sidebar-toggle { background: #22364e; border-color: #425d7b; color: #e1eafb; }
 html[data-theme="dark"] body :is(.admin-sidebar-menu .active a, .customer-theme .nav-item.active) { background: #294b70; color: #a9d7ff; }
 html[data-theme="dark"] body :is(.admin-sidebar a:hover, .nav-item:hover, tbody tr:hover) { background: #233b55; }
 html[data-theme="dark"] #posApp { --ink: #e1eafb; --muted: #a9bad2; --line: #425d7b; }
