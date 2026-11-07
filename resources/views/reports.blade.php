@@ -189,7 +189,12 @@
                         <thead><tr><th scope="col">Product</th><th scope="col" class="numeric">Stock</th><th scope="col">Status</th></tr></thead>
                         <tbody>
                             @forelse($lowStock as $product)
-                                <tr><th scope="row">{{ $product->name }}</th><td class="numeric">{{ $product->stock }} {{ $product->stock_unit }}</td><td>{{ $product->stock <= 0 ? 'Out of stock' : 'Low stock' }}</td></tr>
+                                @php($isOutOfStock = $product->stock <= 0)
+                                <tr class="{{ $isOutOfStock ? 'stock-alert-out' : 'stock-alert-low' }}">
+                                    <th scope="row">{{ $product->name }}</th>
+                                    <td class="numeric">{{ $product->stock }} {{ $product->stock_unit }}</td>
+                                    <td><span class="stock-alert-status {{ $isOutOfStock ? 'out' : 'low' }}">{{ $isOutOfStock ? 'Out of stock' : 'Low stock' }}</span></td>
+                                </tr>
                             @empty
                                 <tr><td colspan="3">All products are above the low-stock threshold of 5.</td></tr>
                             @endforelse

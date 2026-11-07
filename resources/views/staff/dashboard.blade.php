@@ -20,7 +20,7 @@
         </div>
 
         <span class="inventory-alerts-count">
-            {{ $lowStock->count() }} {{ $lowStock->count() === 1 ? 'item' : 'items' }}
+            {{ $lowStock->total() }} {{ $lowStock->total() === 1 ? 'item' : 'items' }}
         </span>
     </div>
 
@@ -69,6 +69,7 @@
             </li>
         @endforelse
     </ul>
+    @include('staff.partials.pagination', ['paginator' => $lowStock])
 
     @moduleRoute('staff', 'inventory')
         <div class="inventory-alerts-footer">

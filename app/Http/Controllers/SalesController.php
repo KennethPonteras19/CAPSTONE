@@ -31,7 +31,18 @@ class SalesController extends Controller
             });
         }
 
-        $sales = $query->latest()->get();
+        $sales = (clone $query)
+            ->select('receipt_no')
+            ->selectRaw('MAX(created_at) as latest_created_at')
+            ->groupBy('receipt_no')
+            ->orderByDesc('latest_created_at')
+            ->paginate(15)
+            ->withQueryString();
+
+        $groupedSales = Sale::whereIn('receipt_no', $sales->getCollection()->pluck('receipt_no'))
+            ->orderByDesc('created_at')
+            ->get()
+            ->groupBy('receipt_no');
 
         $products = Product::where('stock', '>', 0)
             ->orderBy('name')
@@ -73,6 +84,7 @@ class SalesController extends Controller
 
         return view('sales', compact(
             'sales',
+            'groupedSales',
             'products',
             'todaySales',
             'todayOrders',

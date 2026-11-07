@@ -67,8 +67,8 @@ class StaffDashboardController extends Controller
             'lowStock' => $lowStockQuery
                 ->orderBy('stock')
                 ->orderBy('name')
-                ->limit(5)
-                ->get(),
+                ->paginate(5, ['*'], 'stock_alerts_page')
+                ->withQueryString(),
 
             'recentOrders' => Order::latest('id')
                 ->paginate(5, ['*'], 'recent_orders_page')

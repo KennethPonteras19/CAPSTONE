@@ -8,6 +8,7 @@
 
     <link rel="stylesheet" href="{{ asset('css/sales.css') }}">
     <link rel="stylesheet" href="{{ asset('css/inventory.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/table-pagination.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
     @include('partials.admin-sidebar-assets')
@@ -201,6 +202,7 @@
             </tbody>
         </table>
     </div>
+    @include('partials.table-pagination', ['paginator' => $products])
 
     <!-- CONSUMABLES SUMMARY -->
     <div class="consumable-section-header">
@@ -284,6 +286,7 @@
             </tbody>
         </table>
     </div>
+    @include('partials.table-pagination', ['paginator' => $stockIns])
 </div>
 
 <!-- RECEIVE STOCK MODAL -->

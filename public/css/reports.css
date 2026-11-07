@@ -364,6 +364,11 @@ button:focus-visible, select:focus-visible, .table-scroll:focus-visible { outlin
 .table-scroll thead th { background: #f8fafc; color: #475467; position: sticky; top: 0; z-index: 1; font-weight: 600; white-space: nowrap; }
 .table-scroll tbody th { font-weight: 500; min-width: 85px; }
 .table-scroll tbody tr:nth-child(even) { background: #fafbfc; }
+.table-scroll tbody tr.stock-alert-out { background: #fff1f0; color: #912018; }
+.table-scroll tbody tr.stock-alert-low { background: #fffaeb; color: #93370d; }
+.stock-alert-status { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.stock-alert-status.out { background: #fee4e2; color: #912018; }
+.stock-alert-status.low { background: #fef0c7; color: #93370d; }
 .table-scroll .numeric { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .table-scroll tfoot { background: #eef4fa; font-weight: 700; }
 .report-empty { background: #f8fafc; color: #667085; padding: 18px; font-size: 13px; line-height: 1.7; border-radius: 8px; }

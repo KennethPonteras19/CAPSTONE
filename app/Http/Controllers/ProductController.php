@@ -9,11 +9,80 @@ use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $products = Product::all();
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'category' => ['nullable', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'in:Available,Low Stock,Out of Stock'],
+        ]);
 
-        return response()->view('productmanagement', compact('products'))
+        $query = Product::query();
+
+        if (! empty($filters['search'])) {
+            $search = $filters['search'];
+            $query->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('category', 'like', "%{$search}%")
+                    ->orWhere('brand', 'like', "%{$search}%");
+            });
+        }
+
+        if (! empty($filters['category'])) {
+            $query->where('category', $filters['category']);
+        }
+
+        if (! empty($filters['brand'])) {
+            if ($filters['brand'] === 'N/A') {
+                $query->where(function ($query) {
+                    $query->whereNull('brand')->orWhere('brand', '');
+                });
+            } else {
+                $query->where('brand', $filters['brand']);
+            }
+        }
+
+        if (($filters['status'] ?? null) === 'Out of Stock') {
+            $query->where('stock', '<=', 0);
+        } elseif (($filters['status'] ?? null) === 'Low Stock') {
+            $query->where('stock', '>', 0)->where('stock', '<=', 5);
+        } elseif (($filters['status'] ?? null) === 'Available') {
+            $query->where('stock', '>', 5);
+        }
+
+        $products = $query->orderBy('name')
+            ->paginate(15)
+            ->withQueryString();
+
+        $filterCategories = Product::query()
+            ->whereNotNull('category')
+            ->where('category', '!=', '')
+            ->distinct()
+            ->orderBy('category')
+            ->pluck('category');
+        $filterBrands = Product::query()
+            ->whereNotNull('brand')
+            ->where('brand', '!=', '')
+            ->distinct()
+            ->orderBy('brand')
+            ->pluck('brand');
+
+        if (Product::whereNull('brand')->orWhere('brand', '')->exists()) {
+            $filterBrands->push('N/A');
+        }
+
+        return response()->view('productmanagement', [
+            'products' => $products,
+            'filterCategories' => collect(['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes'])
+                ->merge($filterCategories)
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values(),
+            'filterBrands' => $filterBrands->sort()->values(),
+            'totalProducts' => Product::count(),
+        ])
             ->header('Cache-Control', 'no-store, private');
     }
 
