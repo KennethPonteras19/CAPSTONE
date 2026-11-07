@@ -6,6 +6,7 @@
     <title>Product Management | TMTA POS</title>
 
     <link rel="stylesheet" href="{{ asset('css/productmanagement.css') }}?v={{ filemtime(public_path('css/productmanagement.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/table-pagination.css') }}">
 
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -13,12 +14,6 @@
 </head>
 
 <body class="admin-workspace dashboard-theme">
-
-@php
-    $productCategories = ['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes'];
-    $filterCategories = collect($productCategories)->merge($products->pluck('category'))->filter()->unique()->sort();
-    $filterBrands = $products->map(fn ($product) => $product->brand ?: 'N/A')->unique()->sort();
-@endphp
 
 <!-- ==================================================
      SIDEBAR
@@ -49,7 +44,7 @@
 
 
     <div class="product-toolbar">
-        <div class="product-total"><span>Total Products</span><strong id="totalProducts">{{ $products->count() }}</strong></div>
+        <div class="product-total"><span>Total Products</span><strong id="totalProducts">{{ $totalProducts }}</strong></div>
 
     <!-- ADD PRODUCT -->
     <button type="button"
@@ -64,11 +59,6 @@
     <div class="topbar">
         
 
-        <input type="search"
-               id="productSearch"
-               aria-label="Search products by name, category, or brand"
-               aria-controls="productTable"
-               placeholder="Search name, category or brand">
 <div class="right-section"> 
                 <!-- DATE AND TIME -->
                 <div id="datetime" class="datetime"></div>
@@ -86,34 +76,41 @@
 
     </div>
 
-    <div class="product-filters" role="group" aria-label="Filter products">
+    <form class="product-filters" method="GET" action="{{ route('product.management') }}" role="search" aria-label="Filter products">
+        <label for="productSearch">Search
+            <input type="search" name="search" id="productSearch" value="{{ request('search') }}"
+                   aria-controls="productTable" placeholder="Name, category or brand">
+        </label>
         <label for="categoryFilter">Category
-            <select id="categoryFilter" aria-controls="productTable">
+            <select name="category" id="categoryFilter" aria-controls="productTable">
                 <option value="">All categories</option>
                 @foreach($filterCategories as $filterCategory)
-                    <option value="{{ $filterCategory }}">{{ $filterCategory }}</option>
+                    <option value="{{ $filterCategory }}" @selected(request('category') === $filterCategory)>{{ $filterCategory }}</option>
                 @endforeach
             </select>
         </label>
         <label for="brandFilter">Brand
-            <select id="brandFilter" aria-controls="productTable">
+            <select name="brand" id="brandFilter" aria-controls="productTable">
                 <option value="">All brands</option>
                 @foreach($filterBrands as $filterBrand)
-                    <option value="{{ $filterBrand }}">{{ $filterBrand }}</option>
+                    <option value="{{ $filterBrand }}" @selected(request('brand') === $filterBrand)>{{ $filterBrand }}</option>
                 @endforeach
             </select>
         </label>
         <label for="statusFilter">Stock Status
-            <select id="statusFilter" aria-controls="productTable">
+            <select name="status" id="statusFilter" aria-controls="productTable">
                 <option value="">All statuses</option>
-                <option value="Available">Available</option>
-                <option value="Low Stock">Low Stock</option>
-                <option value="Out of Stock">Out of Stock</option>
+                @foreach(['Available', 'Low Stock', 'Out of Stock'] as $status)
+                    <option value="{{ $status }}" @selected(request('status') === $status)>{{ $status }}</option>
+                @endforeach
             </select>
         </label>
-        <button type="button" id="clearProductFilters">Clear filters</button>
-    </div>
-    <p id="productResultsCount" class="product-results-count" role="status" aria-live="polite">Showing {{ $products->count() }} of {{ $products->count() }} products</p>
+        <button type="submit">Filter</button>
+        <a href="{{ route('product.management') }}">Clear filters</a>
+    </form>
+    <p id="productResultsCount" class="product-results-count" role="status" aria-live="polite">
+        Showing {{ $products->count() }} of {{ $products->total() }} matching products
+    </p>
 
 
     <!-- ==================================================
@@ -150,7 +147,7 @@
 
             <tbody>
 
-                @foreach($products as $product)
+                @forelse($products as $product)
 
                     <tr data-product-row>
 
@@ -262,17 +259,16 @@
 
                     </tr>
 
-                @endforeach
-
-                <tr id="noProductResults" @if($products->isNotEmpty()) hidden @endif>
-                    <td colspan="7" class="product-empty-state">{{ $products->isEmpty() ? 'No products yet. Add a product to get started.' : 'No products match your search or filters.' }}</td>
-                </tr>
+                @empty
+                    <tr><td colspan="7" class="product-empty-state">No products match these filters.</td></tr>
+                @endforelse
 
             </tbody>
 
         </table>
 
     </div>
+    @include('partials.table-pagination', ['paginator' => $products])
 
 </div>
 
@@ -548,42 +544,6 @@
 const productTable = document.getElementById('productTable');
 const productSortButtons = productTable.querySelectorAll('.product-sort');
 const productCollator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
-const productSearch = document.getElementById('productSearch');
-const categoryFilter = document.getElementById('categoryFilter');
-const brandFilter = document.getElementById('brandFilter');
-const statusFilter = document.getElementById('statusFilter');
-const noProductResults = document.getElementById('noProductResults');
-const productRows = Array.from(productTable.querySelectorAll('[data-product-row]')).map(row => ({
-    row,
-    search: [0, 1, 2].map(index => row.cells[index].textContent.trim()).join(' ').toLocaleLowerCase(),
-    category: row.cells[1].textContent.trim(),
-    brand: row.cells[2].textContent.trim(),
-    status: row.cells[5].textContent.trim(),
-}));
-
-function filterProducts() {
-    const terms = productSearch.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    let visible = 0;
-    productRows.forEach(product => {
-        const matches = terms.every(term => product.search.includes(term))
-            && (!categoryFilter.value || product.category === categoryFilter.value)
-            && (!brandFilter.value || product.brand === brandFilter.value)
-            && (!statusFilter.value || product.status === statusFilter.value);
-        product.row.hidden = !matches;
-        if (matches) visible++;
-    });
-    noProductResults.hidden = visible > 0;
-    document.getElementById('productResultsCount').textContent = `Showing ${visible} of ${productRows.length} products`;
-}
-
-productSearch.addEventListener('input', filterProducts);
-[categoryFilter, brandFilter, statusFilter].forEach(select => select.addEventListener('change', filterProducts));
-document.getElementById('clearProductFilters').addEventListener('click', () => {
-    productSearch.value = '';
-    [categoryFilter, brandFilter, statusFilter].forEach(select => { select.value = ''; });
-    filterProducts();
-});
-filterProducts();
 
 productSortButtons.forEach(button => {
     button.addEventListener('click', () => {
@@ -601,7 +561,7 @@ productSortButtons.forEach(button => {
                 : productCollator.compare(leftCell.textContent.trim(), rightCell.textContent.trim());
             return direction === 'ascending' ? comparison : -comparison;
         });
-        rows.forEach(row => body.insertBefore(row, noProductResults));
+        rows.forEach(row => body.appendChild(row));
 
         productSortButtons.forEach(sortButton => {
             sortButton.closest('th').setAttribute('aria-sort', 'none');

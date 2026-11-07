@@ -210,12 +210,11 @@ h2 {
 .product-total strong { font-size: 26px; color: #1f1f1f; }
 .product-filters { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
 .product-filters label { display: flex; flex-direction: column; gap: 7px; flex: 1 1 160px; min-width: 0; font-size: 13px; font-weight: bold; }
-.product-filters select { width: 100%; padding: 10px 12px; border: 1px solid #ccd3dc; border-radius: 8px; background: #fff; font: 14px Arial, sans-serif; }
-#clearProductFilters { padding: 10px 16px; min-height: 39px; border: 1px solid #ccd3dc; border-radius: 8px; background: #fff; color: #333; font: 14px Arial, sans-serif; cursor: pointer; }
-#clearProductFilters:hover { background: #e9edf2; }
+.product-filters :is(input, select) { width: 100%; min-height: 39px; padding: 10px 12px; border: 1px solid #ccd3dc; border-radius: 8px; background: #fff; font: 14px Arial, sans-serif; }
+.product-filters button, .product-filters > a { display: inline-flex; align-items: center; padding: 10px 16px; min-height: 39px; border: 1px solid #ccd3dc; border-radius: 8px; background: #fff; color: #333; font: 14px Arial, sans-serif; cursor: pointer; text-decoration: none; }
+.product-filters button:hover, .product-filters > a:hover { background: #e9edf2; }
 .product-results-count { margin-bottom: 12px; font-size: 13px; color: #555; }
 .product-empty-state { padding: 36px 16px; text-align: center; color: #666; }
-#productTable tr[hidden] { display: none; }
 
 /* ==================================================
    TABLE

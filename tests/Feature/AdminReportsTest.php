@@ -150,11 +150,13 @@ class AdminReportsTest extends TestCase
         $this->actingAs($this->admin(['reports']), 'admin');
         $this->sale('2026-08-01');
         Product::create(['name' => 'Low stock sample', 'stock' => 3, 'price' => 100, 'category' => 'Materials', 'status' => 'Low Stock']);
+        Product::create(['name' => 'Out of stock sample', 'stock' => 0, 'price' => 100, 'category' => 'Materials', 'status' => 'Out of Stock']);
         foreach (array_keys(SalesForecastService::HISTORY_PERIODS) as $history) {
             foreach (array_keys(SalesForecastService::FORECAST_PERIODS) as $forecast) {
                 $this->get('/reports?history='.$history.'&forecast='.$forecast)->assertOk()
                     ->assertSee('Daily sales breakdown')->assertSee('Day-by-day forecast')
                     ->assertSee('How the forecast is calculated')->assertSee('Low stock sample')
+                    ->assertSee('Out of stock sample')->assertSee('stock-alert-status out', false)
                     ->assertViewHas('report', fn ($data) => $data['forecasting']['history']['period'] === $history
                         && $data['forecasting']['forecast']['period'] === $forecast);
             }

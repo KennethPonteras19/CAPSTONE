@@ -8,6 +8,7 @@
     <title>Sales Management | TMTA POS</title>
 
     <link rel="stylesheet" href="{{ asset('css/sales.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/table-pagination.css') }}">
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
@@ -104,10 +105,6 @@
                 </button>
             </form>
         </div>
-
-        @php
-            $groupedSales = $sales->groupBy('receipt_no');
-        @endphp
 
         <div class="sales-table-scroll">
             <table>
@@ -209,6 +206,7 @@
                 </tbody>
             </table>
         </div>
+        @include('partials.table-pagination', ['paginator' => $sales])
     </section>
 
 </main>

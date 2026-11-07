@@ -58,7 +58,7 @@ class PurchaseOrderController extends Controller
             );
         }
 
-        $purchaseOrders = $query->get();
+        $purchaseOrders = $query->paginate(15)->withQueryString();
 
         /*
          * STATISTICS

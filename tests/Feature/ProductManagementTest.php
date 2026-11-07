@@ -213,6 +213,22 @@ class ProductManagementTest extends AuthenticationTestCase
         $this->assertNull(app(CustomerOrderService::class)->product($product)['image_url']);
     }
 
+    public function test_product_management_paginates_filtered_results_and_keeps_filters_in_page_links(): void
+    {
+        foreach (range(1, 17) as $number) {
+            Product::create($this->productData(['name' => "Hammer {$number}"]));
+        }
+
+        $this->get(route('product.management', ['search' => 'Hammer', 'category' => 'Tools']))
+            ->assertOk()
+            ->assertSee('Showing 15 of 17 matching products')
+            ->assertSee('page=2')
+            ->assertViewHas('products', fn ($products) => $products->count() === 15
+                && $products->total() === 17
+                && str_contains($products->url(2), 'search=Hammer')
+                && str_contains($products->url(2), 'category=Tools'));
+    }
+
     public function test_deleting_a_product_removes_its_image(): void
     {
         $this->post(route('products.store'), $this->productData(['image' => $this->image('hammer.png')]));

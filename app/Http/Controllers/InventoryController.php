@@ -38,7 +38,8 @@ class InventoryController extends Controller
 
         $products = $query
             ->latest()
-            ->get();
+            ->paginate(15, ['*'], 'inventory_products_page')
+            ->withQueryString();
 
 
         /*
@@ -64,7 +65,8 @@ class InventoryController extends Controller
 
         $stockIns = StockIn::with('product')
             ->latest('received_at')
-            ->get();
+            ->paginate(15, ['*'], 'stock_ins_page')
+            ->withQueryString();
 
 
         /*
