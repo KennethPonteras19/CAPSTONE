@@ -1,5 +1,5 @@
 * { box-sizing: border-box; }
-.tmta-login { margin: 0; min-height: 100vh; min-height: 100svh; padding: 48px 24px; display: grid; place-items: center; background: #f3f7fc; color: #10213d; font-family: Arial, sans-serif; }
+.tmta-login { margin: 0; min-height: 100vh; min-height: 100svh; padding: 48px 24px; display: grid; place-items: center; background: radial-gradient(ellipse at 15% 12%, rgb(193 209 233 / 75%), transparent 48%), radial-gradient(ellipse at 85% 78%, rgb(151 177 214 / 65%), transparent 45%), radial-gradient(ellipse at 40% 90%, rgb(164 188 215 / 50%), transparent 42%), linear-gradient(135deg, #8193b0, #536580 58%, #3d4d69); color: #10213d; font-family: Arial, sans-serif; }
 [hidden] { display: none !important; }
 button, input { font: inherit; }
 a { color: #1683f5; }
