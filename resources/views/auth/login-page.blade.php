@@ -70,7 +70,7 @@
         </section>
 
         <aside class="login-brand" aria-label="TMTA Hardware">
-            <div class="brand-art" aria-hidden="true"><img src="{{ asset('images/logo.png') }}" alt=""></div>
+            <div class="brand-art" aria-hidden="true"><img src="{{ asset('images/tmta-front-store.jpeg') }}" alt=""></div>
             <div class="brand-copy">
                 <img class="brand-logo" src="{{ asset('images/logo.png') }}" alt="TMTA Hardware logo">
                 <p class="brand-eyebrow">TMTA HARDWARE</p>
