@@ -1,5 +1,5 @@
 * { box-sizing: border-box; }
-.tmta-login { margin: 0; min-height: 100vh; min-height: 100svh; padding: 48px 24px; display: grid; place-items: center; background: #f3f7fc; color: #10213d; font-family: Arial, sans-serif; }
+.tmta-login { margin: 0; min-height: 100vh; min-height: 100svh; padding: 48px 24px; display: grid; place-items: center; background: radial-gradient(ellipse at 15% 12%, rgb(193 209 233 / 75%), transparent 48%), radial-gradient(ellipse at 85% 78%, rgb(151 177 214 / 65%), transparent 45%), radial-gradient(ellipse at 40% 90%, rgb(164 188 215 / 50%), transparent 42%), linear-gradient(135deg, #8193b0, #536580 58%, #3d4d69); color: #10213d; font-family: Arial, sans-serif; }
 [hidden] { display: none !important; }
 button, input { font: inherit; }
 a { color: #1683f5; }
@@ -12,10 +12,18 @@ button, a, summary, input { -webkit-tap-highlight-color: transparent; }
 .role-caption { margin: 16px 0 -28px; font-size: 13px; color: #64748b; }
 .login-form { margin-top: 42px; }
 .input-group { margin-bottom: 24px; }
-.input-box { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #dce5f0; min-height: 47px; }
-.input-box:focus-within { border-color: #2566d9; box-shadow: 0 1px #2566d9; }
+.input-box { display: flex; align-items: center; gap: 12px; padding: 2px 12px; border: 1px solid #dce5f0; border-radius: 12px; min-height: 51px; background: #f8fafd; transition: border-color .2s, box-shadow .2s, background-color .2s; }
+.input-box:hover { border-color: #a8c6eb; }
+.input-box:has(input:not(:placeholder-shown)) { background: #fff; border-color: #b8cce4; }
+.input-box:focus-within { background: #fff; border-color: #1683f5; box-shadow: 0 0 0 4px rgb(22 131 245 / 10%); }
 .input-box input { width: 100%; min-width: 0; padding: 12px 0; border: 0; border-radius: 0; outline: none; background: transparent; color: #10213d; font-size: 16px; line-height: 22px; }
 .input-box input::placeholder { color: #64748b; opacity: 1; }
+.input-box input:autofill { box-shadow: 0 0 0 1000px #fff inset; color: #10213d; }
+.input-box input:-webkit-autofill,
+.input-box input:-webkit-autofill:hover,
+.input-box input:-webkit-autofill:focus { -webkit-box-shadow: 0 0 0 1000px #fff inset; -webkit-text-fill-color: #10213d; caret-color: #10213d; }
+.input-box:has(input:autofill) { background: #fff; }
+.input-box:focus-within .user-icon { color: #1683f5; }
 .user-icon { flex: 0 0 20px; width: 20px; height: 20px; color: #64748b; }
 .password-control > .password-toggle { right: 0; color: #64748b; }
 .password-control > .password-toggle:hover { background: #dcebff; }
@@ -30,6 +38,10 @@ button, a, summary, input { -webkit-tap-highlight-color: transparent; }
 .login-btn { width: 100%; min-height: 54px; padding: 15px 20px; border: 0; border-radius: 28px; background: #1683f5; color: #fff; font-family: Georgia, serif; font-size: 17px; font-weight: bold; box-shadow: 0 3px 12px rgb(20 45 78 / 7%); cursor: pointer; transition: transform .2s, box-shadow .2s; }
 .login-btn:hover { transform: translateY(-2px); background: #096ed4; box-shadow: 0 4px 14px rgb(20 45 78 / 10%); }
 .login-btn:disabled { opacity: .65; cursor: wait; transform: none; }
+.login-btn:active { transform: translateY(0); }
+.login-btn[aria-busy="true"] { display: flex; justify-content: center; align-items: center; gap: 10px; opacity: .85; }
+.login-btn[aria-busy="true"]::before { content: ""; width: 17px; height: 17px; border: 2px solid rgb(255 255 255 / 40%); border-top-color: #fff; border-radius: 50%; animation: login-spin .7s linear infinite; }
+@keyframes login-spin { to { transform: rotate(360deg); } }
 .error { color: #a52c2c; background: #fdecec; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
 .roles { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; font-size: 12px; }
 .roles a { text-decoration: none; padding: 4px 0; }
