@@ -1,4 +1,22 @@
 (() => {
+    const form = document.querySelector('.login-form');
+    const submit = form?.querySelector('[type="submit"]');
+    if (form && submit) {
+        form.addEventListener('submit', event => {
+            if (form.getAttribute('aria-busy') === 'true') {
+                event.preventDefault();
+                return;
+            }
+            // CAPTCHA listeners can cancel submission to request verification first.
+            queueMicrotask(() => {
+                if (event.defaultPrevented) return;
+                form.setAttribute('aria-busy', 'true');
+                submit.setAttribute('aria-busy', 'true');
+                submit.disabled = true;
+                submit.textContent = 'Signing in…';
+            });
+        });
+    }
     const intro = document.querySelector('[data-login-intro]');
     const content = document.querySelector('[data-login-content]');
     if (!intro || !content) return;
