@@ -2,6 +2,8 @@
     const form = document.querySelector('.login-form');
     const submit = form?.querySelector('[type="submit"]');
     if (form && submit) {
+        const status = form.querySelector('[data-login-status]');
+        let previousLabel = submit.textContent;
         form.addEventListener('submit', event => {
             if (form.getAttribute('aria-busy') === 'true') {
                 event.preventDefault();
@@ -10,11 +12,27 @@
             // CAPTCHA listeners can cancel submission to request verification first.
             queueMicrotask(() => {
                 if (event.defaultPrevented) return;
+                previousLabel = submit.textContent;
                 form.setAttribute('aria-busy', 'true');
                 submit.setAttribute('aria-busy', 'true');
                 submit.disabled = true;
                 submit.textContent = 'Signing in…';
+                if (status) status.textContent = 'Signing in. Please wait.';
             });
+        });
+        // Restore the form when the browser brings this page back from its cache.
+        window.addEventListener('pageshow', event => {
+            if (form.getAttribute('aria-busy') !== 'true') return;
+            if (event.persisted) {
+                // CAPTCHA widgets also keep private submission state in cached pages.
+                window.location.reload();
+                return;
+            }
+            form.removeAttribute('aria-busy');
+            submit.removeAttribute('aria-busy');
+            submit.disabled = false;
+            submit.textContent = previousLabel;
+            if (status) status.textContent = '';
         });
     }
     const intro = document.querySelector('[data-login-intro]');

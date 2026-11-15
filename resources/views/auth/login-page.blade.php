@@ -8,7 +8,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#F3F7FC">
+    <meta name="theme-color" content="#0b1930">
+    <meta name="color-scheme" content="light">
     <title>{{ $loginTitle }} - TMTA POS</title>
     @include('partials.password-toggle-assets')
     <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v={{ filemtime(public_path('css/login-animation.css')) }}">
@@ -54,6 +55,7 @@
                 </div>
                 @if($errors->any())<div class="error" role="alert">{{ $errors->first() }}</div>@endif
                 <button type="submit" class="login-btn">Sign in</button>
+                <p class="sr-only" data-login-status role="status" aria-live="polite"></p>
             </form>
 
             @if($role)
