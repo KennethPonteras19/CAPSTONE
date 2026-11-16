@@ -209,7 +209,7 @@
                 photo.addEventListener('error', () => photo.replaceWith(element('span', '▦')));
                 picture.replaceChildren(photo);
             }
-            const stock = element('small', product.stock > 0 ? 'In stock' : 'Out of stock', product.stock > 0 ? 'stock-badge in-stock' : 'stock-badge out-of-stock');
+            const stock = element('small', product.stock > 0 ? `${product.stock} ${product.stock_unit || 'units'} in stock` : 'Out of stock (0)', product.stock > 0 ? 'stock-badge in-stock' : 'stock-badge out-of-stock');
             stock.title = `${product.stock} ${product.stock_unit || 'units'} available`;
             card.classList.toggle('is-unavailable', product.stock <= 0);
             card.append(picture, element('strong', product.name), element('small', product.category),
