@@ -566,8 +566,9 @@ function loadProductsForPurchaseOrder() {
     remainingItems.forEach(item => {
         const option = document.createElement('option');
         option.value = String(item.product_id);
-        option.textContent =
-            item.name;
+        option.textContent = String(item.name || '')
+            .replace(/\s*[—|]\s*Remaining\s*:.*/i, '')
+            .trim();
 
         option.dataset.remaining = String(item.remaining);
         option.dataset.ordered = String(item.ordered);
