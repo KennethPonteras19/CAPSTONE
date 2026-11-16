@@ -24,7 +24,7 @@ class AdminSystemLogsController extends Controller
             'last_page' => $logs->lastPage(),
             'per_page' => $logs->perPage(),
             'total' => $logs->total(),
-            'html' => view('superadmin.partials.log-results', compact('logs'))->render(),
+            'html' => view('partials.system-logs.results', compact('logs'))->render(),
         ])->header('Cache-Control', 'no-store');
     }
 }

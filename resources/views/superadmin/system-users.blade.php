@@ -16,7 +16,7 @@
         .module-description { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; color: #586579; }
     </style>
     @include('partials.password-toggle-assets')
-    @include('partials.admin-sidebar-assets')
+    @include('partials.workspace.assets')
 </head>
 <body class="superadmin-workspace dashboard-theme admin-workspace">
 

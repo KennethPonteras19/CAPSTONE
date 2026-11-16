@@ -33,7 +33,7 @@ class SupplierController extends Controller
             ->latest()
             ->get();
 
-        return view('supplier', compact('suppliers'));
+        return view('admin.suppliers', compact('suppliers'));
     }
 
 

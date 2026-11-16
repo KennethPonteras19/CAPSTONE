@@ -18,29 +18,10 @@
     <main class="main-content order-content">
 
         <header class="customer-page-heading">
-            <h1>Order Products</h1>
+            <p class="storefront-eyebrow">TMTA / SHOP</p>
+            <h1>Supplies for your next project.</h1>
             <p>Find your supplies, choose a quantity, and add them to your cart.</p>
         </header>
-
-        <!-- SEARCH -->
-        <div class="order-top">
-
-            <div class="order-search">
-
-                <input
-                    type="text"
-                    id="searchInput"
-                    aria-label="Search products"
-                    placeholder="Search materials"
-                >
-
-                <span class="order-search-icon">
-                    ⌕
-                </span>
-
-            </div>
-
-        </div>
 
         <!-- CATEGORIES -->
         <div class="order-categories">
@@ -91,6 +72,15 @@
             class="order-products"
             id="productContainer">
         </section>
+
+        <nav class="dashboard-pagination" id="catalogPagination" aria-label="Product pages" hidden>
+            <p id="catalogPageSummary" role="status" aria-live="polite"></p>
+            <div class="dashboard-page-links">
+                <button type="button" class="dashboard-page" id="catalogPrevious">Previous</button>
+                <span class="dashboard-page-number" id="catalogPageNumber"></span>
+                <button type="button" class="dashboard-page" id="catalogNext">Next</button>
+            </div>
+        </nav>
 
         <!-- NO PRODUCTS -->
         <div
@@ -318,6 +308,23 @@ const urlParams =
 let currentCategory =
     urlParams.get("category") || "All";
 
+const productsPerPage = 6;
+let currentPage = Math.max(1, Number.parseInt(urlParams.get('page'), 10) || 1);
+searchInput.value = urlParams.get('search') || '';
+const catalogPagination = document.getElementById('catalogPagination');
+const catalogPrevious = document.getElementById('catalogPrevious');
+const catalogNext = document.getElementById('catalogNext');
+
+function saveCatalogLocation() {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries({category: currentCategory === 'All' ? '' : currentCategory,
+        search: searchInput.value.trim(), page: currentPage > 1 ? String(currentPage) : ''})) {
+        if (value) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
+    }
+    window.history.replaceState({}, '', url);
+}
+
 
 const validCategories = [
     "All",
@@ -392,6 +399,17 @@ function displayProducts() {
 
     productContainer.innerHTML = "";
 
+    const lastPage = Math.max(1, Math.ceil(filteredProducts.length / productsPerPage));
+    currentPage = Math.min(currentPage, lastPage);
+    const start = (currentPage - 1) * productsPerPage;
+    catalogPagination.hidden = filteredProducts.length === 0;
+    catalogPrevious.disabled = currentPage === 1;
+    catalogNext.disabled = currentPage === lastPage;
+    document.getElementById('catalogPageSummary').textContent =
+        `Showing ${start + 1}–${Math.min(start + productsPerPage, filteredProducts.length)} of ${filteredProducts.length}`;
+    document.getElementById('catalogPageNumber').textContent = `Page ${currentPage} of ${lastPage}`;
+    saveCatalogLocation();
+
 
     /* PRODUCT COUNT */
 
@@ -420,7 +438,7 @@ function displayProducts() {
 
     /* CREATE PRODUCT CARDS */
 
-    filteredProducts.forEach(product => {
+    filteredProducts.slice(start, start + productsPerPage).forEach(product => {
 
         const card =
             document.createElement("div");
@@ -467,7 +485,7 @@ function displayProducts() {
                     class="add-product"
                     onclick="addToOrder(${product.id})" ${product.stock <= 0 ? "disabled" : ""}>
 
-                    Add to Order
+                    ${product.stock <= 0 ? 'Out of stock' : 'Add to Order'}
 
                 </button>
 
@@ -494,6 +512,7 @@ categoryButtons.forEach(button => {
 
         currentCategory =
             button.dataset.category;
+        currentPage = 1;
 
 
         const newUrl =
@@ -527,8 +546,30 @@ categoryButtons.forEach(button => {
 
 searchInput.addEventListener(
     "input",
-    displayProducts
+    () => { currentPage = 1; displayProducts(); }
 );
+searchInput.closest('form').addEventListener('submit', event => {
+    event.preventDefault();
+    currentPage = 1;
+    displayProducts();
+    document.querySelector('.product-heading').scrollIntoView({block: 'start'});
+});
+
+function changeCatalogPage(change) {
+    currentPage += change;
+    displayProducts();
+    document.querySelector('.product-heading').scrollIntoView({block: 'start'});
+}
+catalogPrevious.addEventListener('click', () => changeCatalogPage(-1));
+catalogNext.addEventListener('click', () => changeCatalogPage(1));
+window.addEventListener('popstate', () => {
+    const params = new URLSearchParams(window.location.search);
+    currentCategory = validCategories.includes(params.get('category')) ? params.get('category') : 'All';
+    searchInput.value = params.get('search') || '';
+    currentPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
+    updateCategoryButtons();
+    displayProducts();
+});
 
 
 /* =====================================

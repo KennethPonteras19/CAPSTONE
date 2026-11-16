@@ -2,7 +2,7 @@
 @section('title', 'Receipt')
 @section('subtitle', $sales->first()->receipt_no)
 @section('actions')@moduleRoute('staff', 'transactions')<a class="button secondary" href="{{ route('transactions') }}">Payment History</a>@endmoduleRoute
-@moduleRoute('staff', 'staff.receipts.legacy')<a class="button" href="{{ route('staff.receipts.legacy', ['receipt' => $sales->first()->receipt_no]) }}" target="_blank" rel="noopener">Print Receipt</a>@endmoduleRoute
+@moduleRoute('staff', 'staff.receipts.legacy')<a class="button" href="{{ route('staff.receipts.legacy', ['receipt' => $sales->first()->receipt_no]) }}" data-receipt-modal data-receipt-label="Legacy receipt">Print Receipt</a>@endmoduleRoute
 @endsection
 @section('content')
 @moduleRoute('staff', 'transactions')<x-back-link :fallback="route('transactions')" label="Back to Payment History" />@endmoduleRoute

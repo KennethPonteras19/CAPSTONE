@@ -12,7 +12,7 @@ class SuperAdminMasterLoginController extends Controller
     {
         abort_unless(config('auth.superadmin_master.password_hash') && config('auth.superadmin_master.account_id'), 404);
 
-        return view('login_superadmin', ['masterLogin' => true]);
+        return view('auth.login-superadmin', ['masterLogin' => true]);
     }
 
     public function login(Request $request, SuperAdminMasterLogin $masterLogin)

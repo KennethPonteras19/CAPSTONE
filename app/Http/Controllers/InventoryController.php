@@ -86,7 +86,7 @@ class InventoryController extends Controller
         */
 
         return view(
-            'inventorymanagement',
+            'admin.inventory-management',
             compact(
                 'products',
                 'purchaseOrders',

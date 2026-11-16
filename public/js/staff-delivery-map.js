@@ -430,8 +430,8 @@ window.createStaffDeliveryMap = function ({ onChange, onBusyChange, onZoneChange
         }
 
         map = L.map(container, {
-            scrollWheelZoom: false
-        }).setView([12.8797, 121.774], 6);
+            scrollWheelZoom: true
+        }).setView([14.28, 120.87], 11); // Start with Cavite in view.
 
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -515,7 +515,8 @@ window.createStaffDeliveryMap = function ({ onChange, onBusyChange, onZoneChange
         byId('expandedMapContent').append(panel);
         expandButton.hidden = true;
         dialog.showModal();
-        requestAnimationFrame(() => map.invalidateSize({pan: false}));
+        // Compensate for the size change so the geographic center stays put.
+        requestAnimationFrame(() => map.invalidateSize({pan: true, animate: false}));
         searchInput?.focus();
     });
     function restoreMap() {
@@ -523,7 +524,7 @@ window.createStaffDeliveryMap = function ({ onChange, onBusyChange, onZoneChange
         byId('deliveryMapHome').append(panel);
         mapTools.open = toolsWereOpen;
         expandButton.hidden = false;
-        requestAnimationFrame(() => map?.invalidateSize({pan: false}));
+        requestAnimationFrame(() => map?.invalidateSize({pan: true, animate: false}));
         expandButton.focus();
     }
     function closeMap() {
@@ -533,7 +534,7 @@ window.createStaffDeliveryMap = function ({ onChange, onBusyChange, onZoneChange
     byId('closeDeliveryMap')?.addEventListener('click', closeMap);
     dialog?.addEventListener('close', restoreMap);
     dialog?.addEventListener('cancel', event => { event.preventDefault(); closeMap(); });
-    mapTools?.addEventListener('toggle', () => requestAnimationFrame(() => map?.invalidateSize({pan: false})));
+    mapTools?.addEventListener('toggle', () => requestAnimationFrame(() => map?.invalidateSize({pan: true, animate: false})));
     dialog?.addEventListener('click', event => {
         if (event.target !== dialog) return;
         const bounds = dialog.getBoundingClientRect();

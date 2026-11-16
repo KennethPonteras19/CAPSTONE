@@ -54,10 +54,10 @@ class RoleLoginTest extends TestCase
     {
         $user = $this->createAccount($guard);
         [$path, $view] = match ($guard) {
-            'admin' => ['/dashboard', 'dashboard'],
-            'superadmin' => ['/superadmin/dashboard', 'dashboardsuperadmin'],
+            'admin' => ['/dashboard', 'admin.dashboard'],
+            'superadmin' => ['/superadmin/dashboard', 'superadmin.dashboard'],
             'staff' => ['/dashboardstaff', 'staff.dashboard'],
-            'customer' => ['/customer/dashboard', 'dashboardcustomer'],
+            'customer' => ['/customer/dashboard', 'customer.dashboard'],
         };
 
         $this->postLogin($endpoint, [
@@ -129,7 +129,7 @@ class RoleLoginTest extends TestCase
     {
         $this->actingAs($this->createAccount('admin'), 'admin');
 
-        $this->get('/inventory')->assertOk()->assertViewIs('inventory');
+        $this->get('/inventory')->assertOk()->assertViewIs('admin.inventory');
         $this->get('/dashboardstaff')->assertRedirect('/login');
         $this->get('/superadmin/dashboard')->assertRedirect('/login');
     }

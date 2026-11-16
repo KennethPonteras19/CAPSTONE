@@ -18,7 +18,7 @@
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
     >
 
-    @include('partials.admin-sidebar-assets')
+    @include('partials.workspace.assets')
 </head>
 
 <body class="admin-workspace dashboard-theme">
@@ -28,7 +28,7 @@
      SIDEBAR
 ========================================================= --}}
 
-@include('partials.admin-sidebar')
+@include('partials.workspace.sidebar')
 
 
 
@@ -188,7 +188,7 @@
 
         <div id="logResults">
 
-            @include('superadmin.partials.log-results')
+            @include('partials.system-logs.results')
 
         </div>
 
@@ -237,4 +237,4 @@
 
 </body>
 
-</html>S
+</html>

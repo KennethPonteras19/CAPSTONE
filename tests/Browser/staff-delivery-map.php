@@ -40,13 +40,16 @@ const errors = [];
 window.addEventListener('error', event => errors.push(event.message));
 const point = {lat: 14.2, lng: 120.9, wrap() { return this; }};
 const mapEvents = {};
+const markerEvents = {};
+let markerPoint = point;
+let mapOptions;
 let resizeCount = 0;
 const fakeMap = {setView() { return this; }, on(name, handler) { mapEvents[name] = handler; }, invalidateSize() { resizeCount++; }, removeLayer() {}, getCenter() { return point; }};
 window.L = {
-    map: () => fakeMap,
+    map: (container, options) => { mapOptions = options; return fakeMap; },
     latLng: () => point,
     tileLayer: () => ({addTo() {}}),
-    marker: () => ({addTo() { return this; }, on() {}, setLatLng() {}, dragging: {enable() {}, disable() {}}}),
+    marker: () => ({addTo() { return this; }, on(name, handler) { markerEvents[name] = handler; }, getLatLng() { return markerPoint; }, setLatLng(value) { markerPoint = value; }, dragging: {enable() {}, disable() {}}}),
 };
 let slowResponse;
 let reverseResponse;
@@ -55,6 +58,8 @@ let captureReverse = false;
 let checkoutPayload;
 let checkoutResponse;
 let checkoutCount = 0;
+const mendezAddress = 'Indang–Mendez Road, Asis III, Panungyan II, Mendez, Cavite, 4121, Philippines';
+let reverseCoordinates;
 window.fetch = async (url, options = {}) => {
     if (String(url).includes('/pos/checkout')) {
         checkoutCount++;
@@ -64,11 +69,18 @@ window.fetch = async (url, options = {}) => {
     if (!options.body && String(url).includes('/api/')) return new Response(JSON.stringify({features: [{geometry: {coordinates: [120.9, 14.2]}, properties: {name: 'Selected landmark', city: 'Silang', state: 'Cavite'}}]}));
     if (!options.body && failReverse) throw new Error('Service unavailable');
     if (!options.body && captureReverse) return new Promise(resolve => { reverseResponse = resolve; });
+    if (!options.body) {
+        reverseCoordinates = new URL(url).searchParams;
+        if (reverseCoordinates.get('lat') === '14.1438296') {
+            return new Response(JSON.stringify({features: [{properties: {name: 'Indang–Mendez Road', locality: 'Asis III', district: 'Panungyan II', city: 'Mendez', state: 'Cavite', postcode: '4121', country: 'Philippines'}}]}));
+        }
+    }
     if (!options.body) return new Response(JSON.stringify({features: [{properties: {city: 'Imus', state: 'Cavite'}}]}));
     const address = JSON.parse(options.body).address;
     if (address === 'Slow address') return new Promise(resolve => { slowResponse = resolve; });
     const zone = address.includes('Silang') ? {zone_id: 'silang', zone_name: 'Silang', fee: 500}
-        : address.includes('Imus') ? {zone_id: 'imus', zone_name: 'Imus', fee: 900} : null;
+        : address.includes('Imus') ? {zone_id: 'imus', zone_name: 'Imus', fee: 900}
+        : address === mendezAddress ? {zone_id: 'mendez', zone_name: 'Mendez', fee: 700} : null;
     return new Response(JSON.stringify(zone ? {success: true, zone} : {success: false, message: 'Unknown delivery zone'}), {status: zone ? 200 : 422});
 };
 JS;
@@ -81,6 +93,7 @@ $checks = <<<'JS'
     const total = () => Number(byId('grandTotal').textContent.replace(/[^0-9.]/g, ''));
     try {
         assert(!errors.length, errors.join('; '));
+        assert(mapOptions.scrollWheelZoom === true, 'Scroll-wheel map zoom is enabled');
         assert(byId('deliveryFee').readOnly, 'Fee must be calculated automatically');
         document.querySelector('.catalog-card').click();
         byId('tab-customer').click();
@@ -108,8 +121,16 @@ $checks = <<<'JS'
 
         mapEvents.click({latlng: point});
         await wait();
-        assert(byId('deliveryZoneName').textContent === 'Imus', 'Pin reverse geocodes and detects zone');
+        assert(byId('deliveryZoneName').textContent === 'Imus', 'Pin reverse geocodes and detects zone: ' + byId('deliveryMapStatus').textContent);
         assert(total() === 1000 && Number(byId('deliveryFee').value) === 900, 'Pinned zone updates fee and total');
+
+        markerPoint = {...point, lat: 14.1438296, lng: 120.9034951};
+        markerEvents.dragend();
+        assert(total() === 100, 'Dragging clears the previous delivery fee');
+        await wait();
+        assert(reverseCoordinates.get('lat') === '14.1438296' && reverseCoordinates.get('lon') === '120.9034951', 'Dragging looks up the new pin coordinates');
+        assert(byId('deliveryAddress').value === mendezAddress, 'Dragging preserves the complete Mendez map address');
+        assert(byId('deliveryZoneName').textContent === 'Mendez' && total() === 800, 'Dragging updates the Mendez zone, fee and order total');
 
         byId('deliveryLocationSearch').value = 'Silang';
         byId('searchDeliveryLocation').click();

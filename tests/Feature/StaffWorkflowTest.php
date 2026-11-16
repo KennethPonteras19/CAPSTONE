@@ -154,7 +154,9 @@ class StaffWorkflowTest extends TestCase
         $this->assertDatabaseCount('order_payments', 2);
         $this->assertEquals(730, Sale::sum('paid_amount'));
         $this->assertSame('Paid', $order->fresh()->payment_status);
-        $this->get('/customers?customer='.$customer->id)->assertOk()->assertSee($order->number);
+        $this->get('/customers?customer='.$customer->id)->assertOk()
+            ->assertSee('href="'.route('orders', ['customer' => $customer->id]).'"', false);
+        $this->get(route('orders', ['customer' => $customer->id]))->assertOk()->assertSee($order->number);
         $this->get('/transactions?payment_status=Paid')->assertOk()->assertSee($order->number);
         $this->get('/transactions?payment_status=Partial')->assertOk()->assertDontSee($order->number);
     }

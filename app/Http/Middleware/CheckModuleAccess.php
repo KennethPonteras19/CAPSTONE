@@ -31,6 +31,6 @@ class CheckModuleAccess
             return response()->json(['message' => 'You do not have permission to access this module.'], 403);
         }
 
-        return response()->view('access-unavailable', ['role' => $role, 'denied' => true], 403);
+        return response()->view('errors.access-unavailable', ['role' => $role, 'denied' => true], 403);
     }
 }

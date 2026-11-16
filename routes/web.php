@@ -36,13 +36,13 @@ use App\Http\Controllers\Auth\AdminLoginController;
 use App\Http\Controllers\Auth\SuperAdminLoginController;
 use App\Http\Controllers\Auth\AutoLoginController;
 
-Route::get('/', fn () => redirect()->route('login'))->name('home');
+Route::get('/', fn () => redirect()->route(config('customer.evaluation_mode') ? 'customer.home' : 'login'))->name('home');
 
 Route::post('/login/captcha', [\App\Http\Controllers\Auth\CaptchaController::class, 'refresh'])
     ->middleware('throttle:captcha')
     ->name('login.captcha.refresh');
 
-Route::get('/login', fn () => view('login'))
+Route::get('/login', fn () => view('auth.login'))
     ->middleware(['guest:superadmin,admin,staff,customer', 'login.captcha'])
     ->name('login');
 
@@ -104,7 +104,7 @@ Route::middleware([
     'activity.logger'
 ])->group(function () {
 
-    Route::get('/admin/access', fn () => view('access-unavailable', [
+    Route::get('/admin/access', fn () => view('errors.access-unavailable', [
         'role' => 'admin'
     ]))->name('admin.access');
 
@@ -293,7 +293,7 @@ Route::post('/sales/receipt/{receipt}/receive-payment', [SalesController::class,
 
             $products = $query->latest()->get();
 
-            return view('inventory', compact('products'));
+            return view('admin.inventory', compact('products'));
 
         })->name('inventory');
         /*
@@ -401,13 +401,14 @@ Route::middleware([
 */
 
 Route::middleware([
+    'customer.evaluation',
     'auth:customer',
     'check.active',
     'module.access:customer',
     'activity.logger'
 ])->group(function () {
 
-    Route::get('/customer/access', fn () => view('access-unavailable', [
+    Route::get('/customer/access', fn () => view('errors.access-unavailable', [
         'role' => 'customer'
     ]))->name('customer.access');
 
@@ -416,7 +417,7 @@ Route::middleware([
     Route::get('/customer/dashboard', function () {
         return \App\Support\ModuleAccess::allows('customer', 'home')
             ? redirect()->route('customer.home')
-            : view('dashboardcustomer');
+            : view('customer.dashboard');
     })->name('customer.dashboard');
 
 
@@ -464,7 +465,7 @@ Route::middleware([
     'activity.logger'
 ])->group(function () {
 
-    Route::get('/staff/access', fn () => view('access-unavailable', [
+    Route::get('/staff/access', fn () => view('errors.access-unavailable', [
         'role' => 'staff'
     ]))->name('staff.access');
 
@@ -533,6 +534,9 @@ Route::middleware([
 
 Route::post('/logout', function (Request $request) {
 
+    $returnToLogin = config('customer.evaluation_mode')
+        && (Auth::guard('customer')->check() || $request->session()->has('customer_evaluation_id'));
+
     Auth::guard('superadmin')->logout();
     Auth::guard('admin')->logout();
     Auth::guard('staff')->logout();
@@ -540,6 +544,12 @@ Route::post('/logout', function (Request $request) {
 
     $request->session()->invalidate();
     $request->session()->regenerateToken();
+
+    if ($returnToLogin) {
+        $request->session()->put('customer_evaluation_logged_out', true);
+
+        return redirect()->route('login');
+    }
 
     return redirect('/');
 

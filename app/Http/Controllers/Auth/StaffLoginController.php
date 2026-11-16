@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Http\Requests\LoginRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
@@ -16,7 +16,7 @@ class StaffLoginController extends Controller
     */
     public function showLogin()
     {
-        return view('login_staff');
+        return view('auth.login-staff');
     }
 
 
@@ -25,13 +25,8 @@ class StaffLoginController extends Controller
     | Staff Login
     |--------------------------------------------------------------------------
     */
-    public function login(Request $request)
+    public function login(LoginRequest $request)
     {
-        $request->validate([
-            'username' => ['required'],
-            'password' => ['required'],
-        ]);
-
 
         /*
         |--------------------------------------------------------------------------
@@ -43,6 +38,8 @@ class StaffLoginController extends Controller
             'username' => $request->input('username'),
             'password' => $request->input('password'),
             'is_active' => true,
+            'archived_at' => null,
+            'role' => ['Staff', 'Cashier', 'Inventory Staff', 'Manager'],
         ];
 
 

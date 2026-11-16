@@ -22,8 +22,9 @@ class SuperAdminController extends Controller
     {
     }
 
-    public function dashboard()
+    public function dashboard(Request $request)
     {
+        $validated = $request->validate(['events_page' => ['sometimes', 'integer', 'min:1', 'max:2147483647']]);
         $admins = Admin::whereNull('archived_at')->get();
         $staff = Staff::whereNull('archived_at')->get();
         $customers = Customer::whereNull('archived_at')->get();
@@ -38,16 +39,21 @@ class SuperAdminController extends Controller
         $activeUsersCount = $allUsers->where('status', 'Active')->count();
         $inactiveUsersCount = $allUsers->where('status', 'Inactive')->count();
 
-        $logs = $this->logReader->readLogEntries(150);
+        $logs = $this->logReader->readLogEntries();
         $warningsToday = collect($logs)
             ->filter(function (array $log) {
                 return in_array($log['severity'], ['warning', 'error'], true)
                     && Str::contains($log['timestamp'], now()->toDateString());
             })->count();
 
-        $recentEvents = collect($logs)->take(5)->values();
+        $page = min((int) ($validated['events_page'] ?? 1), max(1, (int) ceil(count($logs) / 5)));
+        $recentEvents = new LengthAwarePaginator(array_slice($logs, ($page - 1) * 5, 5), count($logs), 5, $page, [
+            'path' => route('dashboard.superadmin'),
+            'pageName' => 'events_page',
+            'fragment' => 'recent-events',
+        ]);
 
-        return view('dashboardsuperadmin', [
+        return view('superadmin.dashboard', [
             'systemModules' => 4,
             'activeUsersCount' => $activeUsersCount,
             'inactiveUsersCount' => $inactiveUsersCount,
@@ -243,9 +249,8 @@ class SuperAdminController extends Controller
 
             DB::table('account_sessions')->where('account_key', hash('sha256', $modelClass.':'.$user->getAuthIdentifier()))->delete();
 
-            // Admin-created accounts also have a legacy users-table record.
-            // Keep it synchronized so the admin login fallback cannot accept
-            // the previous password after a reset.
+            // Older accounts may have a legacy users-table record. Keep its
+            // password synchronized and revoke any remaining legacy sessions.
             if (in_array($modelClass, [Admin::class, Staff::class], true)) {
                 $role = $modelClass === Admin::class ? 'Admin' : $user->role;
                 $mirrors = \App\Models\User::where('username', $user->username)->where('role', $role)->get();
@@ -279,7 +284,7 @@ class SuperAdminController extends Controller
             'last_page' => $logs->lastPage(),
             'per_page' => $logs->perPage(),
             'total' => $logs->total(),
-            'html' => view('superadmin.partials.log-results', compact('logs'))->render(),
+            'html' => view('partials.system-logs.results', compact('logs'))->render(),
         ])->header('Cache-Control', 'no-store');
     }
 

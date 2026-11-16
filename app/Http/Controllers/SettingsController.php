@@ -19,7 +19,7 @@ class SettingsController extends Controller
         $storeSettings = StoreSetting::first();
 
         return view(
-            'settings',
+            'admin.settings',
             compact('storeSettings')
         );
     }

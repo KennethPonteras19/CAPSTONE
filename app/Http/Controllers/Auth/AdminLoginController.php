@@ -3,10 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Http\Requests\LoginRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
 class AdminLoginController extends Controller
@@ -18,7 +17,7 @@ class AdminLoginController extends Controller
     */
     public function showLogin()
     {
-        return view('login_admin');
+        return view('auth.login-admin');
     }
 
 
@@ -27,13 +26,8 @@ class AdminLoginController extends Controller
     | Admin Login
     |--------------------------------------------------------------------------
     */
-    public function login(Request $request)
+    public function login(LoginRequest $request)
     {
-        $request->validate([
-            'username' => ['required'],
-            'password' => ['required'],
-        ]);
-
         $username = $request->input('username');
         $password = $request->input('password');
         $remember = $request->boolean('remember');
@@ -48,6 +42,8 @@ class AdminLoginController extends Controller
         if (Auth::guard('admin')->attempt([
             'username' => $username,
             'password' => $password,
+            'is_active' => true,
+            'archived_at' => null,
         ], $remember)) {
 
             $request->session()->regenerate();
@@ -91,58 +87,8 @@ class AdminLoginController extends Controller
         }
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | 2. CHECK NEW ACCOUNTS FROM USERS TABLE
-        |--------------------------------------------------------------------------
-        */
-
-        $user = User::where('username', $username)
-            ->where('role', 'Admin')
-            ->where('status', 'Active')
-            ->first();
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Check Password
-        |--------------------------------------------------------------------------
-        */
-
-        if ($user && Hash::check($password, $user->password)) {
-
-            /*
-            |--------------------------------------------------------------------------
-            | Login Using Admin Guard
-            |--------------------------------------------------------------------------
-            */
-
-            Auth::guard('admin')->login($user, $remember);
-
-            $request->session()->regenerate();
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Audit Log
-            |--------------------------------------------------------------------------
-            */
-
-            $adminIdentity =
-                $user->username
-                ?? $user->email
-                ?? $user->name
-                ?? ('id_' . $user->id);
-
-            Log::info(
-                "Admin logged in from users table ({$adminIdentity})"
-            );
-
-
-            return redirect()->route('dashboard');
-        }
-
-
+        // Never authenticate a users-table record through the admin provider:
+        // its numeric ID may resolve to an unrelated admin on the next request.
         /*
         |--------------------------------------------------------------------------
         | LOGIN FAILED

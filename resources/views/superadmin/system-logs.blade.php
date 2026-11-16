@@ -7,7 +7,7 @@
 
     <link rel="stylesheet" href="{{ asset('css/superadmin.css') . '?v=' . filemtime(public_path('css/superadmin.css')) }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    @include('partials.admin-sidebar-assets')
+    @include('partials.workspace.assets')
 </head>
 <body class="superadmin-workspace dashboard-theme admin-workspace">
 
@@ -41,7 +41,7 @@
         <h3 class="section-title"><i class="fa-solid fa-scroll"></i> Event Stream</h3>
         <p class="note">25 records per page, newest first. Search includes all available history. Live updates run every minute on page 1; older pages stay still while you read.</p>
         <div id="logResults">
-            @include('superadmin.partials.log-results')
+            @include('partials.system-logs.results')
         </div>
         <div class="actions">
             <a href="{{ route('superadmin.system.logs') }}" class="btn primary"><i class="fa-solid fa-filter-circle-xmark"></i> Clear Filter</a>

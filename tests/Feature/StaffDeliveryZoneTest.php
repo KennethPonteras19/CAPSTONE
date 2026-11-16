@@ -29,11 +29,28 @@ class StaffDeliveryZoneTest extends AuthenticationTestCase
                 ->assertJsonPath('zone.fee', $zone['fee']);
         }
 
-        foreach (['Outside the service area', 'Silang, Imus'] as $address) {
+        foreach (['Outside the service area', 'Silang, Imus', 'Indang-Mendez Road, Cavite'] as $address) {
             $this->postJson(route('delivery-zone.lookup'), compact('address'))
                 ->assertUnprocessable()->assertJsonPath('success', false);
         }
         $this->postJson(route('delivery-zone.lookup'), [])->assertUnprocessable();
+    }
+
+    public function test_map_addresses_prefer_the_town_over_names_in_roads_or_landmarks(): void
+    {
+        $addresses = [
+            'Indang–Mendez Road, Asis III, Panungyan II, Mendez, Cavite, 4121, Philippines' => 'mendez',
+            'Indang-Mendez Road, Mendez-Nuñez, Cavite' => 'mendez',
+            'Tagaytay–Mendez Road, Mendez, Cavite' => 'mendez',
+            'Indang-Mendez Road, Indang, Cavite' => 'indang',
+            'Silang Hardware, Unit 12, Imus, Cavite' => 'imus',
+        ];
+
+        foreach ($addresses as $address => $id) {
+            $this->postJson(route('delivery-zone.lookup'), compact('address'))
+                ->assertOk()->assertJsonPath('zone.zone_id', $id)
+                ->assertJsonPath('zone.fee', config("delivery.zones.$id.fee"));
+        }
     }
 
     public function test_checkout_recalculates_the_fee_and_total_from_the_verified_address(): void
@@ -47,7 +64,7 @@ class StaffDeliveryZoneTest extends AuthenticationTestCase
         ]);
         $payload = [
             'request_key' => (string) Str::uuid(), 'action' => 'checkout', 'type' => 'Delivery',
-            'customer_id' => $customer->id, 'address' => 'Unit 12, beside the school, Imus, Cavite',
+            'customer_id' => $customer->id, 'address' => 'Silang Hardware, Unit 12, Imus, Cavite',
             'delivery_fee' => 1, 'payment_method' => 'Cash', 'amount_tendered' => 1100,
             'items' => [['product_id' => $product->id, 'quantity' => 2]],
         ];

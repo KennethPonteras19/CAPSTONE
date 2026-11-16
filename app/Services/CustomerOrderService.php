@@ -22,9 +22,12 @@ class CustomerOrderService
 
     public function product(Product $product): array
     {
+        $cutout = config('product_images.customer_cutouts', [])[$product->image_path] ?? null;
+        $imageUrl = $cutout && is_file(public_path($cutout)) ? asset($cutout) : $product->image_url;
+
         return ['id' => $product->id, 'name' => $product->name, 'category' => $product->category,
             'price' => (float) $product->price, 'stock' => max(0, (int) $product->stock),
-            'unit' => $product->stock_unit ?: 'piece', 'image_url' => $product->image_url];
+            'unit' => $product->stock_unit ?: 'piece', 'image_url' => $imageUrl];
     }
 
     public function snapshot(CustomerCart $cart): array

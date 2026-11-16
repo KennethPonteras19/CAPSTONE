@@ -40,7 +40,8 @@ body :is(button, a, summary, input, select, textarea):focus-visible {
     outline: 3px solid #3979c6;
     outline-offset: 3px;
 }
-body :is(.sidebar, .sidebar-menu, nav) a:hover { text-decoration: underline; text-underline-offset: 4px; }
+/* Links use color, shape and focus outlines rather than text underlines. */
+body a, body a:is(:hover, :focus, :active, :visited) { text-decoration: none !important; }
 .ui-back, .workspace-main .customer-action {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     min-height: 40px; padding: 9px 14px; border: 1px solid #aab8c8;

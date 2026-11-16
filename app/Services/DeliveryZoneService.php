@@ -18,6 +18,8 @@ class DeliveryZoneService
         );
 
         $matches = [];
+        $componentMatches = [];
+        $components = array_map('trim', explode(',', $normalized));
 
         foreach (config('delivery.zones', []) as $id => $zone) {
             foreach (($zone['keywords'] ?? []) as $keyword) {
@@ -39,10 +41,17 @@ class DeliveryZoneService
                         'zone_name' => $zone['name'],
                         'fee' => (int) $zone['fee'],
                     ];
-
-                    break;
+                    // A town listed on its own takes precedence over town names
+                    // embedded in a road or landmark, e.g. Indang-Mendez Road.
+                    if (in_array($keyword, $components, true)) {
+                        $componentMatches[$id] = $matches[$id];
+                    }
                 }
             }
+        }
+
+        if ($componentMatches !== []) {
+            $matches = $componentMatches;
         }
 
         // Do not guess when no zone or multiple zones match.

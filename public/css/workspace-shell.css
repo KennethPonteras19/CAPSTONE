@@ -1,4 +1,19 @@
 /* Shared workspace chrome. Permission-gated navigation remains server rendered. */
+.dashboard-pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 14px; margin-top: 12px; border-top: 1px solid #dce5ef; color: #475467; font-size: 13px; }
+.dashboard-pagination[hidden] { display: none; }
+.dashboard-pagination p { margin: 0; }
+.dashboard-page-links { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dashboard-page { display: inline-flex; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f4f7fb; color: #142d4e; text-decoration: none; font: inherit; cursor: pointer; }
+.dashboard-page:hover { background: #e8eef6; }
+.dashboard-page:is([aria-disabled="true"], :disabled) { color: #64748b; background: transparent; cursor: default; }
+.dashboard-page-number { white-space: nowrap; }
+.dashboard-list-heading { cursor: pointer; }
+.dashboard-list-heading .section-title { display: inline; margin-right: 8px; }
+.superadmin-workspace .superadmin-dashboard-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.superadmin-dashboard-panels > .card { min-width: 0; }
+.recent-event-message { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.recent-event-time { display: block; color: #64748b; margin-top: 5px; }
+@media (max-width: 1000px) { .superadmin-workspace .superadmin-dashboard-panels { grid-template-columns: minmax(0, 1fr); } }
 body :is(.panel, .card, .account-create-card, .table-container, .table-wrapper, .form-section, .report-section, .customer-profile-card, .recent-purchases-card, .checkout-card, .checkout-summary, .cart-summary, .library-panel, .template-card) {
     border-color: #bdcfe3;
     box-shadow: 0 5px 18px rgb(25 61 105 / 10%);
@@ -111,7 +126,31 @@ html[data-theme="dark"] body :is(th, .workspace-table thead th),
 html[data-theme="dark"] body.staff-workspace :is(.staff-recent-orders, .staff-all-transactions) .workspace-table thead th { background: #29415e; color: #e1eafb; border-color: #536d8a; }
 html[data-theme="dark"] body :is(td, .table-scroll, .cart-row) { border-color: #3b526d; }
 html[data-theme="dark"] body tbody tr:nth-child(even) { background: #20344d; }
+/* System logs use a white table surface in the light stylesheet. Cover both row stripes. */
+html[data-theme="dark"] body #systemLogs .table { background: #1a293d; color: #e1eafb; }
+html[data-theme="dark"] body #systemLogs tbody tr:nth-child(odd) { background: #1a293d; }
+html[data-theme="dark"] body #systemLogs tbody tr:hover { background: #233b55; }
+html[data-theme="dark"] body :is(.page-title p, #systemLogs .note) { color: #a9bad2; }
+html[data-theme="dark"] body #systemLogs .log-pagination { border-color: #3b526d; }
+html[data-theme="dark"] body #systemLogs .log-page { background: #22364e; border-color: #536d8a; color: #e1eafb; }
+html[data-theme="dark"] body #systemLogs .log-page:hover { background: #294b70; }
+html[data-theme="dark"] body #systemLogs .log-page.current { background: #294b70; border-color: #8bc6ff; }
+html[data-theme="dark"] body #systemLogs .log-page.disabled { background: #132236; color: #a9bad2; }
+html[data-theme="dark"] body #systemLogs .badge.info { background: #294b70; color: #c3e3ff; }
+html[data-theme="dark"] body #systemLogs .badge.warning { background: #493c20; color: #ffdc89; }
+html[data-theme="dark"] body #systemLogs .badge.danger { background: #552b36; color: #ffb5bd; }
 html[data-theme="dark"] body .badge { background: #29415e; color: #e1eafb; }
+html[data-theme="dark"] body :is(.datetime, .user-pill, .dashboard-page) { background: #29415e; color: #e1eafb; border-color: #536d8a; }
+html[data-theme="dark"] body .dashboard-pagination { color: #a9bad2; border-color: #3b526d; }
+html[data-theme="dark"] body .dashboard-page:hover { background: #233b55; }
+html[data-theme="dark"] body .dashboard-page:is([aria-disabled="true"], :disabled) { color: #a9bad2; background: transparent; opacity: 1; }
+html[data-theme="dark"] body.superadmin-workspace :is(.note, .recent-event-time, .ui-metric-hint) { color: #a9bad2; }
+html[data-theme="dark"] body.superadmin-workspace .list li { color: #e1eafb; border-color: #3b526d; }
+html[data-theme="dark"] body.superadmin-workspace :is(.table, .modal-panel, .permission-cell, .module-link) { background: #1a293d; color: #e1eafb; border-color: #425d7b; }
+html[data-theme="dark"] body.superadmin-workspace .badge.success { background: #204535; color: #94e6b3; }
+html[data-theme="dark"] body.superadmin-workspace .badge.warning { background: #493c20; color: #ffdc89; }
+html[data-theme="dark"] body.superadmin-workspace .badge.danger { background: #552b36; color: #ffb5bd; }
+html[data-theme="dark"] body.superadmin-workspace .badge.info { background: #294b70; color: #c3e3ff; }
 html[data-theme="dark"] body :is(a, .workspace-main a) { color: #8bc6ff; }
 html[data-theme="dark"] body :is(.secondary, .ui-back, .customer-action, .workspace-icon-button),
 html[data-theme="dark"] .admin-sidebar-logout .workspace-icon-button { background: #22364e; border-color: #536d8a; color: #e1eafb; }
@@ -125,6 +164,35 @@ html[data-theme="dark"] #posApp .grand-total strong { color: #e1eafb; }
 html[data-theme="dark"] #posApp .workspace-icon-button { background: #22364e; color: #e1eafb; }
 html[data-theme="dark"] #posApp .pos-tabs [aria-selected="true"] { background: #69551e; border-color: #f4cf55; color: #fff3cc; }
 html[data-theme="dark"] #posApp .pos-tabs [aria-selected="true"] :is(span, strong) { color: inherit; }
+/* Staff components need enough specificity to override their light page styles. */
+@media screen {
+    html[data-theme="dark"] body.staff-workspace .workspace-main .workspace-table th { background: #29415e; color: #e1eafb; border-color: #536d8a; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main .workspace-table tbody tr:hover { background: #233b55; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :is(.customer-action, .secondary, .ui-back, .workspace-search) { background: #22364e; color: #e1eafb; border-color: #536d8a; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :is(.customer-action, .secondary, .ui-back):hover { background: #294b70; border-color: #8bc6ff; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :focus-visible { outline-color: #8bc6ff; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :is(.badge, .inventory-alerts-count) { background: #29415e; color: #e1eafb; border-color: #536d8a; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :is(.badge.good, .notice.success) { background: #204535; color: #94e6b3; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :is(.badge.low, .is-low-stock .inventory-alert-status) { background: #493c20; color: #ffdc89; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :is(.badge.out, .notice.error, button.danger, .is-out-of-stock .inventory-alert-status) { background: #552b36; color: #ffb5bd; border-color: #995563; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :is(.field-error, .is-out-of-stock .inventory-alert-icon) { color: #ffb5bd; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main .is-low-stock .inventory-alert-icon { color: #ffdc89; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main .inventory-alert-empty { color: #94e6b3; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main .inventory-alert-product { color: #e1eafb; text-decoration-color: #8bc6ff; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main .inventory-alert-quantity,
+    html[data-theme="dark"] body.staff-workspace .customer-directory .workspace-table td[data-label]::before { color: #a9bad2; }
+    html[data-theme="dark"] body.staff-workspace .workspace-main :is(.inventory-alert-item, .inventory-alerts-footer, .customer-directory tbody tr) { border-color: #3b526d; }
+    html[data-theme="dark"] #posApp .catalog-card:hover { background: #233b55; }
+    html[data-theme="dark"] #posApp .catalog-card.is-unavailable { background: #352b3b; }
+    html[data-theme="dark"] #posApp input[readonly] { background: #22364e; color: #a9bad2; }
+    html[data-theme="dark"] #posApp :is(.field-error, .cart-row .remove-item) { color: #ffb5bd; }
+    html[data-theme="dark"] #posApp [aria-invalid="true"] { border-color: #ffb5bd; }
+    html[data-theme="dark"] #posApp .stock-badge.in-stock { background: #204535; color: #94e6b3; }
+    html[data-theme="dark"] #posApp .stock-badge.out-of-stock { background: #552b36; color: #ffb5bd; }
+    html[data-theme="dark"] #posApp .item-discount summary { color: #a9bad2; }
+    html[data-theme="dark"] #posApp .checkout-actions .ui-back { background: #22364e; color: #e1eafb; border-color: #536d8a; }
+    html[data-theme="dark"] #posApp #discountTotal { color: #94e6b3; }
+}
 @media print {
     .workspace-account-actions, .sidebar-toggle { display: none !important; }
 }

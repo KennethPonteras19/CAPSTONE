@@ -106,7 +106,7 @@ class PurchaseOrderController extends Controller
          */
 
         return view(
-            'purchaseorder',
+            'admin.purchase-order',
             compact(
                 'purchaseOrders',
                 'products',

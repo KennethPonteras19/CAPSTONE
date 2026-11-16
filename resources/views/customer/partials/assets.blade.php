@@ -3,3 +3,10 @@
 <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/workspace-shell.css') }}?v={{ filemtime(public_path('css/workspace-shell.css')) }}">
 <script src="{{ asset('js/workspace-shell.js') }}?v={{ filemtime(public_path('js/workspace-shell.js')) }}"></script>
+<link rel="stylesheet" href="{{ asset('css/customer-storefront.css') }}?v={{ filemtime(public_path('css/customer-storefront.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/customer-motion.css') }}?v={{ filemtime(public_path('css/customer-motion.css')) }}">
+<script src="{{ asset('js/customer-motion.js') }}?v={{ filemtime(public_path('js/customer-motion.js')) }}" defer></script>
+@if(request()->is('customer/home'))
+<link rel="stylesheet" href="{{ asset('css/customer-home.css') }}?v={{ filemtime(public_path('css/customer-home.css')) }}">
+@endif
+<link rel="stylesheet" href="{{ asset('css/customer-brand.css') }}?v={{ filemtime(public_path('css/customer-brand.css')) }}">

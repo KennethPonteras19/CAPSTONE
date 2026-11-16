@@ -645,6 +645,35 @@ td {
    SALES FORECASTING
 ================================================== */
 
+html[data-theme="dark"] body :is(.forecast-panel, .notification-dropdown) {
+    background: #132236;
+    border-color: #425d7b;
+    color: #e1eafb;
+}
+html[data-theme="dark"] body :is(.forecast-panel-future, .forecast-empty, .notification-footer) {
+    background: #20344d;
+    border-color: #425d7b;
+}
+html[data-theme="dark"] body :is(.forecasting h4, .stock-alert-card .stock-alert-name, .no-notifications h4) { color: #e1eafb; }
+html[data-theme="dark"] body :is(.forecast-note, .forecast-method, .forecast-empty, .forecast-unavailable, .forecast-unavailable i, .topbar .left .subtitle, .dashboard-pagination, .stock-alert-arrow, .recent-orders-arrow, .notification-content p, .notification-content small, .notification-header span, .no-notifications) { color: #a9bad2; }
+html[data-theme="dark"] body :is(.forecast-badge, .stock-alert-count, .recent-orders-count, .datetime, .user, .notification-btn, .dashboard-page) {
+    background: #29415e;
+    color: #e1eafb;
+    border-color: #536d8a;
+}
+html[data-theme="dark"] body :is(.dashboard-pagination, .forecast-method, .stock-alert-card .alerts, .stock-alert-card .alerts li, .recent-orders-card .table-responsive, .notification-header, .notification-item) { border-color: #3b526d; }
+html[data-theme="dark"] body :is(.dashboard-page:hover, .notification-btn:hover, .notification-item:hover) { background: #233b55; }
+html[data-theme="dark"] body .dashboard-page[aria-disabled="true"] { background: transparent; color: #a9bad2; }
+html[data-theme="dark"] body .notification-header button { color: #8bc6ff; }
+html[data-theme="dark"] body .notification-badge { border-color: #29415e; }
+html[data-theme="dark"] body .stock-alert-card .out-of-stock { background: #552b36; color: #ffb5bd; }
+html[data-theme="dark"] body .stock-alert-card .low-stock { background: #493c20; color: #ffdc89; }
+html[data-theme="dark"] body .stock-alert-card :is(.in-stock, .no-stock-alert) { color: #94e6b3; }
+html[data-theme="dark"] body .stock-alert-card .in-stock { background: #204535; }
+html[data-theme="dark"] body .stock-alert-card .fa-circle-exclamation { color: #ff919e; }
+html[data-theme="dark"] body .stock-alert-card .fa-triangle-exclamation { color: #ffcf66; }
+html[data-theme="dark"] body .stock-alert-card .fa-circle-check { color: #94e6b3; }
+
 .forecasting {
     grid-column: 1 / -1;
     min-width: 0;

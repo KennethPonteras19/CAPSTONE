@@ -1,0 +1,41 @@
+.staff-receipt-dialog {
+    width: min(1080px, calc(100vw - 32px));
+    max-width: none;
+    max-height: min(92dvh, 940px);
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid #d7e2ef;
+    border-radius: 18px;
+    background: #f8fafc;
+    color: #10213d;
+    box-shadow: 0 28px 90px rgb(9 23 44 / 38%);
+}
+.staff-receipt-dialog::backdrop { background: rgb(8 20 38 / 68%); backdrop-filter: blur(3px); }
+.staff-receipt-dialog__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 20px;
+    border-bottom: 1px solid #dce5ef;
+    background: #fff;
+}
+.staff-receipt-dialog__header h2 { margin: 0; color: #10213d; font-size: 20px; }
+.staff-receipt-dialog__eyebrow { margin: 0 0 4px; color: #52657d; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+.staff-receipt-dialog__close { width: 40px; min-width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 25px; line-height: 1; }
+.staff-receipt-dialog__type { display: flex; align-items: center; gap: 12px; padding: 12px 20px; color: #30445e; font-size: 13px; font-weight: 700; }
+.staff-receipt-dialog__type select { min-width: min(280px, 65vw); min-height: 38px; padding: 7px 32px 7px 10px; border: 1px solid #cbd8e7; border-radius: 8px; background: #fff; color: #10213d; font: inherit; }
+.staff-receipt-dialog__status { margin: 0; padding: 14px 20px; color: #43536b; font-size: 13px; }
+.staff-receipt-dialog__preview { display: block; width: 100%; height: min(68dvh, 690px); border: 0; background: #e9eef5; }
+.staff-receipt-dialog__actions { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid #dce5ef; background: #fff; }
+.staff-receipt-dialog__actions button { min-height: 42px; padding: 9px 16px; border-radius: 8px; }
+.staff-receipt-dialog [hidden] { display: none !important; }
+@media (max-width: 640px) {
+    .staff-receipt-dialog { width: calc(100vw - 20px); max-height: 94dvh; border-radius: 14px; }
+    .staff-receipt-dialog__header { padding: 12px 14px; }
+    .staff-receipt-dialog__type { align-items: stretch; flex-direction: column; gap: 6px; padding: 10px 14px; }
+    .staff-receipt-dialog__type select { width: 100%; }
+    .staff-receipt-dialog__preview { height: 62dvh; }
+    .staff-receipt-dialog__actions { padding: 10px 14px; }
+    .staff-receipt-dialog__actions button { flex: 1; }
+}

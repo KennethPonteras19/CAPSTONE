@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Http\Requests\LoginRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
@@ -11,20 +11,16 @@ class SuperAdminLoginController extends Controller
 {
     public function showLogin()
     {
-        return view('login_superadmin');
+        return view('auth.login-superadmin');
     }
 
-    public function login(Request $request)
+    public function login(LoginRequest $request)
     {
-        $request->validate([
-            'username' => ['required'],
-            'password' => ['required'],
-        ]);
-
         $credentials = [
             'username' => $request->input('username'),
             'password' => $request->input('password'),
             'is_active' => true,
+            'archived_at' => null,
         ];
 
         if (Auth::guard('superadmin')->attempt($credentials, $request->boolean('remember'))) {

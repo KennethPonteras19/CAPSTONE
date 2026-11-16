@@ -17,7 +17,7 @@ class ReportsController extends Controller
             'forecast' => ['sometimes', 'string', Rule::in(array_keys(SalesForecastService::FORECAST_PERIODS))],
         ]);
 
-        return view('reports', [
+        return view('admin.reports', [
             'report' => $reports->build($filters['history'] ?? 'last_7_days', $filters['forecast'] ?? 'next_7_days'),
             'historyPeriods' => SalesForecastService::HISTORY_PERIODS,
             'forecastPeriods' => SalesForecastService::FORECAST_PERIODS,

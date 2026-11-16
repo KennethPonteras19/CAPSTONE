@@ -82,7 +82,7 @@ class SalesController extends Controller
             ->orderByDesc('total_sales')
             ->value('staff_name');
 
-        return view('sales', compact(
+        return view('admin.sales', compact(
             'sales',
             'groupedSales',
             'products',

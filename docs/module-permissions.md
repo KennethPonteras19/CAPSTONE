@@ -5,6 +5,11 @@ Super Admin's System User permission editor and account creation form use
 the same resolved catalog. Refresh System User after deploying a new module.
 Existing saved account selections are never expanded by discovery.
 
+When an Admin creates another Admin, the new account receives only the creator's
+currently allowed Admin modules. This prevents account creation from bypassing
+restrictions assigned by Super Admin. Existing accounts are unchanged. Super Admin
+can still select explicit permissions for new accounts or adjust them later.
+
 `config/modules.php` remains the canonical place to register modules, custom
 labels, stable permission keys, and related page/API/write routes. Its definitions
 take priority. Subfeatures belong to their parent module (for example, consumable

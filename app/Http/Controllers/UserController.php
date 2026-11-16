@@ -10,12 +10,12 @@ class UserController extends Controller
 {
     public function index()
     {
-        return view('addaccount');
+        return view('admin.accounts.create');
     }
 
     public function create()
     {
-        return view('addaccount');
+        return view('admin.accounts.create');
     }
 
     public function store(Request $request, SystemAccountCreator $accounts)

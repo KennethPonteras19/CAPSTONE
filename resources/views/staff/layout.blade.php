@@ -10,8 +10,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="{{ asset('css/staff/staff-dashboard.css') }}">
     <link rel="stylesheet" href="{{ asset('css/staff/staff-workspace.css') }}?v={{ filemtime(public_path('css/staff/staff-workspace.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/staff/receipt-modal.css') }}?v={{ filemtime(public_path('css/staff/receipt-modal.css')) }}">
     @stack('styles')
-    @include('partials.admin-sidebar-assets')
+    @include('partials.workspace.assets')
 </head>
 <body class="admin-workspace dashboard-theme staff-workspace @yield('workspace-theme')">
 <div class="dashboard-layout">
@@ -26,7 +27,21 @@
         @yield('content')
     </main>
 </div>
+<dialog class="staff-receipt-dialog" id="staffReceiptDialog" aria-labelledby="staffReceiptTitle">
+    <header class="staff-receipt-dialog__header">
+        <div><p class="staff-receipt-dialog__eyebrow">POS CHECKOUT</p><h2 id="staffReceiptTitle">Receipt preview</h2></div>
+        <button type="button" class="secondary staff-receipt-dialog__close" data-receipt-close aria-label="Close receipt preview">×</button>
+    </header>
+    <label class="staff-receipt-dialog__type" for="staffReceiptType">Receipt type<select id="staffReceiptType" data-receipt-type hidden></select></label>
+    <p class="staff-receipt-dialog__status" data-receipt-status role="status" aria-live="polite">Loading receipt preview…</p>
+    <iframe class="staff-receipt-dialog__preview" data-receipt-frame title="Receipt preview" src="about:blank"></iframe>
+    <footer class="staff-receipt-dialog__actions">
+        <button type="button" class="secondary" data-receipt-close>Cancel</button>
+        <button type="button" class="primary" data-receipt-print disabled>Print selected receipt</button>
+    </footer>
+</dialog>
 <script src="{{ asset('js/staff-workspace.js') }}?v={{ filemtime(public_path('js/staff-workspace.js')) }}" defer></script>
+<script src="{{ asset('js/staff-receipt-modal.js') }}?v={{ filemtime(public_path('js/staff-receipt-modal.js')) }}" defer></script>
 @stack('scripts')
 </body>
 </html>

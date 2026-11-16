@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -28,11 +29,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        RateLimiter::for(
-            'login',
-            fn (Request $request) =>
-                Limit::perMinute(30)->by('login:' . $request->ip())
-        );
+        RateLimiter::for('login', function (Request $request) {
+            $limits = [Limit::perMinute(30)->by('login:ip:'.$request->ip())];
+            $username = $request->input('username');
+            if (is_string($username) && trim($username) !== '') {
+                // All role forms share this budget. Hash identifiers instead of storing them in cache keys.
+                $key = hash('sha256', Str::lower(trim($username)).'|'.$request->ip());
+                $limits[] = Limit::perMinute(5)->by('login:account:'.$key);
+            }
+
+            return $limits;
+        });
 
         RateLimiter::for(
             'captcha',

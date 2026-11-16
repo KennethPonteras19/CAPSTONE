@@ -157,7 +157,7 @@
                 <summary id="deliveryMapLabel" class="delivery-map-label">Search or pin a delivery location</summary>
 
                 <p class="delivery-map-help" id="deliveryMapHelp">
-                    Search for an address or click the map to place a pin.
+                    Search for an address or click the map to place a pin. Drag the pin to update the delivery zone. Scroll over the map to zoom in or out.
                 </p>
 
                 <label for="deliveryLocationSearch">Search Location</label>

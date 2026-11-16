@@ -3,7 +3,7 @@
 @section('subtitle', $order->number)
 @section('actions')
 @moduleRoute('staff', 'orders')<a class="button secondary" href="{{ route('orders') }}">All Orders</a>@endmoduleRoute
-@moduleRoute('staff', 'staff.receipts.print')<a class="button" href="{{ route('staff.receipts.print', $order) }}" target="_blank" rel="noopener">Print Receipt</a>@endmoduleRoute
+@moduleRoute('staff', 'staff.receipts.print')<a class="button" href="{{ route('staff.receipts.print', $order) }}" data-receipt-modal data-receipt-label="{{ \App\Support\ReceiptTemplates::all()[\App\Support\ReceiptTemplates::defaultForOrder($order)]['label'] }}">Print Receipt</a>@endmoduleRoute
 @endsection
 @section('content')
 @moduleRoute('staff', 'orders')<x-back-link :fallback="route('orders')" label="Back to Orders" />@endmoduleRoute
@@ -34,7 +34,7 @@
 <section class="panel"><h2>Payments Received</h2><div class="table-scroll"><table class="workspace-table"><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>Received By</th><th>Applied</th><th>Tendered</th><th>Change</th><th class="no-print">Receipt</th></tr></thead><tbody>
 @foreach($order->payments as $payment)<tr><td>{{ $payment->created_at->format('M d, Y h:i A') }}</td><td>{{ $payment->method }}</td><td>{{ $payment->reference ?? '—' }}</td><td>{{ $payment->staff_name }}</td><td>₱{{ number_format($payment->amount, 2) }}</td><td>₱{{ number_format($payment->tendered, 2) }}</td><td>₱{{ number_format($payment->tendered - $payment->amount, 2) }}</td><td class="no-print">
 @if(isset(\App\Support\ReceiptTemplates::forOrder($order)['payment']))
-@moduleRoute('staff', 'staff.receipts.show')<a href="{{ route('staff.receipts.show', ['order' => $order, 'template' => 'payment', 'payment' => $payment->id, 'print' => 1]) }}" target="_blank" rel="noopener">Print Receipt</a>@endmoduleRoute
+@moduleRoute('staff', 'staff.receipts.show')<a href="{{ route('staff.receipts.show', ['order' => $order, 'template' => 'payment', 'payment' => $payment->id, 'print' => 1]) }}" data-receipt-modal data-receipt-label="Payment">Print Receipt</a>@endmoduleRoute
 @endif
 </td></tr>@endforeach
 </tbody></table></div></section>

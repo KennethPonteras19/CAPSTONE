@@ -16,6 +16,8 @@ class DashboardController extends Controller
         $filters = $request->validate([
             'history' => ['sometimes', 'string', Rule::in(array_keys(SalesForecastService::HISTORY_PERIODS))],
             'forecast' => ['sometimes', 'string', Rule::in(array_keys(SalesForecastService::FORECAST_PERIODS))],
+            'alerts_page' => ['sometimes', 'integer', 'min:1'],
+            'orders_page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $forecasting = $forecastService->dashboard(
             $filters['history'] ?? 'last_7_days',
@@ -37,7 +39,9 @@ class DashboardController extends Controller
         $lowStockCount = Product::where('stock', '<=', 5)->count();
 
         // 5. RECENT SALES
-        $recentSales = Sale::latest()->limit(5)->get();
+        $recentSales = Sale::latest()->orderByDesc('id')
+            ->paginate(5, ['*'], 'orders_page')->withQueryString()->fragment('recent-orders');
+        $notificationSales = Sale::latest()->orderByDesc('id')->limit(3)->get();
 
         // 7. INVENTORY ALERTS & NOTIFICATION DATA
         $outOfStockProducts = Product::where('stock', 0)->latest()->get();
@@ -46,17 +50,19 @@ class DashboardController extends Controller
             ->latest()
             ->get();
 
-        $stockAlertItems = Product::where('stock', '<=', 5)->get();
+        $stockAlertItems = Product::where('stock', '<=', 5)->orderBy('id')
+            ->paginate(5, ['*'], 'alerts_page')->withQueryString()->fragment('stock-alerts');
 
         // Count for notification badge
         $notificationCount = $outOfStockProducts->count() + $lowStockProducts->count();
 
-        return view('dashboard', compact(
+        return view('admin.dashboard', compact(
             'todaySales',
             'transactions',
             'products',
             'lowStockCount',
             'recentSales',
+            'notificationSales',
             'forecasting',
             'historyPeriods',
             'forecastPeriods',

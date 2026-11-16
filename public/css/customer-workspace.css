@@ -1,5 +1,38 @@
 /* Customer workspace: the same palette and spacing as the staff/admin screens.
    Loaded after the legacy kiosk styles so responsive rules have one owner. */
+/* Keep product browsing, cart and checkout on the shared dark workspace palette. */
+html[data-theme="dark"] body.customer-theme :is(.hero.featured-carousel, .category-card, .product-card, .order-search, .order-category, .cart-bar, .cart-items-section, .cart-item, .empty-cart, .order-modal, .fulfillment-option, .info-panel, .more-hero, .more-card, .service-info-dialog) {
+    background: #1a293d;
+    color: #e1eafb;
+    border-color: #425d7b;
+}
+html[data-theme="dark"] body.customer-theme :is(.product-slide-visual, .product-slide-placeholder, .product-image, .modal-product-image, .cart-item-image, .checkout-item, .checkout-pinned-location, .checkout-delivery-note, .visit-hours) {
+    background: #132236;
+    color: #a9bad2;
+    border-color: #3b526d;
+}
+html[data-theme="dark"] body.customer-theme :is(.product-category, .cart-item-category, .category-icon, .fulfillment-icon, .fulfillment-option.selected .fulfillment-icon) { background: #29415e; color: #c3e3ff; }
+html[data-theme="dark"] body.customer-theme :is(.product-slide-copy p, .slide-price span, .category-card p, .product-stock, .cart-stock, .cart-item-info p, .empty-cart p, .quantity-hint, .fulfillment-option span, .schedule-description, .checkout-item span, .summary-row, .checkout-summary-line, .contact-item p, .more-card p, .hero-text p, .hours-details p, .checkout-header p, .brand p, .sidebar-footer, #productCount) { color: #a9bad2; }
+html[data-theme="dark"] body.customer-theme :is(.slide-price, .product-price, .modal-product-info p, .subtotal-section, .cart-item-subtotal, .cart-item-quantity span, .summary-row span:last-child, .summary-total span, .checkout-total span, .checkout-summary-line span:last-child) { color: #e1eafb; }
+html[data-theme="dark"] body.customer-theme .product-slide-copy .slide-eyebrow { color: #ffdc89 !important; }
+html[data-theme="dark"] body.customer-theme :is(.carousel-arrows button, .quantity-button, .cart-item-quantity button, .cart-item-remove, .view-cart-button, .continue-shopping, .back-cart-button, .cancel-button, .modal-close) { background: #22364e; color: #e1eafb; border-color: #536d8a; }
+html[data-theme="dark"] body.customer-theme :is(.carousel-arrows button:hover, .category-card:hover, .order-category:hover, .quantity-button:hover, .cart-item-quantity button:hover, .cart-item-remove:hover, .continue-shopping:hover, .cancel-button:hover) { background: #233b55; }
+html[data-theme="dark"] body.customer-theme :is(.order-category.selected, .fulfillment-option.selected) { background: #294b70; color: #e1eafb; border-color: #8bc6ff; }
+html[data-theme="dark"] body.customer-theme .product-slide-copy .slide-cta { background: #294b70; color: #e1eafb; }
+html[data-theme="dark"] body.customer-theme .carousel-indicator { background: #536d8a; }
+html[data-theme="dark"] body.customer-theme .carousel-indicator.active { background: #8bc6ff; }
+html[data-theme="dark"] body.customer-theme :is(.summary-divider, .checkout-divider) { background: #3b526d; }
+html[data-theme="dark"] body.customer-theme :is(.modal-product, .quantity-section, .subtotal-section, .checkout-item, .cart-item, .services-grid, .service-dialog-header) { border-color: #3b526d; }
+/* More-page icons and secondary copy have their own legacy light-mode colors. */
+html[data-theme="dark"] body.customer-theme .more-main :is(.service-icon, .service-arrow, .services-heading-icon, .contact-icon, .hours-icon, .calendar-icon, .about-icon, .card-arrow, .hero-label) { color: #8bc6ff; }
+html[data-theme="dark"] body.customer-theme .more-main :is(.service-link small, .about-panel p, .faq-panel details p, .hours-status, .more-footer) { color: #a9bad2; }
+html[data-theme="dark"] body.customer-theme .more-main .faq-panel summary { color: #e1eafb; }
+html[data-theme="dark"] body.customer-theme .more-main :is(.service-link, .faq-panel details) { border-color: #3b526d; }
+html[data-theme="dark"] body.customer-theme .more-main :is(.service-link:hover, .service-dialog-close:hover) { background: #233b55; }
+html[data-theme="dark"] body.customer-theme .more-main :is(.service-link:focus-visible, .service-dialog-close:focus-visible) { outline-color: #8bc6ff; }
+html[data-theme="dark"] body.customer-theme .more-main .map-link { color: #8bc6ff !important; }
+html[data-theme="dark"] body.customer-theme .more-main .status-dot { background: #94e6b3; }
+html[data-theme="dark"] body.customer-theme .more-hero .hero-image { background: #132236; }
 :root {
     --customer-sidebar: 240px;
     --customer-ink: #211d25;
@@ -62,7 +95,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .order-category.selected { background: #211d25; border-color: #211d25; }
 .product-heading { margin: 24px 0 0; gap: 12px; flex-wrap: wrap; }
 .product-heading h2, .section-heading h2 { font-size: 20px; color: var(--customer-ink); }
-.order-products { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 20px; padding: 20px 0; }
+.order-products { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 20px 0; }
+@media (max-width: 1100px) { .order-products { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .product-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--customer-line); border-radius: 12px; overflow: hidden; }
 .product-image { height: 190px; flex-shrink: 0; background: #f1eff3; }
 .product-info { display: flex; flex-direction: column; align-items: flex-start; flex: 1; padding: 18px; }

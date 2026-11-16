@@ -3,6 +3,7 @@
 namespace App\Auth;
 
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -14,6 +15,13 @@ class SingleSessionGuard extends SessionGuard
 
     public function login(Authenticatable $user, $remember = false)
     {
+        if ($this->provider instanceof EloquentUserProvider) {
+            $model = $this->provider->getModel();
+            if (! $user instanceof $model) {
+                throw new \InvalidArgumentException('The account does not belong to this authentication provider.');
+            }
+        }
+
         if (! $this->claimSession($user)) {
             throw ValidationException::withMessages(['username' => self::ALREADY_LOGGED_IN]);
         }
@@ -29,7 +37,10 @@ class SingleSessionGuard extends SessionGuard
 
         $user = parent::user();
         $ownership = $this->session->get($this->ownershipKey());
-        $revoked = $user && $ownership && ! DB::table('account_sessions')->where($ownership)->exists();
+        $revoked = $user && $ownership && (
+            ($ownership['account_key'] ?? null) !== hash('sha256', get_class($user).':'.$user->getAuthIdentifier())
+            || ! DB::table('account_sessions')->where($ownership)->exists()
+        );
 
         // Check ownership and refresh inactivity once when loading this request's user.
         // This also enrolls sessions created before single-session login was enabled.

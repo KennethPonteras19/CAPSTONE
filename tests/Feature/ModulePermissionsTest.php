@@ -21,6 +21,30 @@ use Tests\AuthenticationTestCase;
 
 class ModulePermissionsTest extends AuthenticationTestCase
 {
+    public function test_restricted_admin_cannot_create_an_admin_with_broader_permissions(): void
+    {
+        $creator = $this->account('admin', ['accounts']);
+        $this->actingAs($creator, 'admin')->post('/users', [
+            'role' => 'Admin', 'name' => 'New Admin', 'username' => 'restricted.child',
+            'email' => 'child@example.test', 'password' => 'password123', 'password_confirmation' => 'password123',
+        ])->assertSessionHasNoErrors();
+        $created = Admin::where('username', 'restricted.child')->sole();
+        $this->assertSame(['accounts'], $created->permissions);
+        $this->assertSame(['accounts'], $creator->fresh()->permissions);
+        $this->actingAs($created, 'admin')->get('/add-account')->assertOk();
+        $this->get('/settings')->assertForbidden();
+        $this->postJson('/products/store', [])->assertForbidden();
+    }
+
+    public function test_admin_creation_preserves_full_access_when_the_creator_has_full_access(): void
+    {
+        $this->actingAs($this->account('admin'), 'admin')->post('/users', [
+            'role' => 'Admin', 'name' => 'New Admin', 'username' => 'full.child',
+            'email' => 'child@example.test', 'password' => 'password123', 'password_confirmation' => 'password123',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(array_keys(ModuleAccess::catalog('admin')), Admin::where('username', 'full.child')->sole()->permissions);
+    }
+
     public function test_receipt_templates_use_existing_permissions_for_library_samples_and_documents(): void
     {
         $order = Order::create(['number' => 'RECEIPT-PERM-1', 'request_key' => (string) Str::uuid(),
@@ -185,7 +209,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
     {
         $this->registerDiscoveredModule($role);
         $navigation = match ($role) {
-            'admin' => 'partials.admin-module-links',
+            'admin' => 'partials.workspace.module-links',
             'staff' => 'staff.partials.sidebar',
             'customer' => 'customer.partials.navigation',
         };
@@ -346,7 +370,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
     public function test_admin_sidebar_renders_every_enabled_module_including_suppliers(): void
     {
         $this->actingAs($this->account('admin'), 'admin');
-        $sidebar = $this->view('partials.admin-module-links');
+        $sidebar = $this->view('partials.workspace.module-links');
 
         foreach (ModuleAccess::catalog('admin') as $definition) {
             $sidebar->assertSee('href="'.route($definition['route']).'"', false)
@@ -354,7 +378,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
         }
         $sidebar->assertSee('fa-solid fa-truck', false);
         $this->get('/dashboard')->assertOk()->assertSee('Supplier Management');
-        $this->get('/suppliers')->assertOk()->assertViewIs('supplier')->assertSee('Supplier Management');
+        $this->get('/suppliers')->assertOk()->assertViewIs('admin.suppliers')->assertSee('Supplier Management');
     }
 
     public function test_new_admin_modules_without_an_icon_render_safely_and_respect_permissions(): void
@@ -367,12 +391,12 @@ class ModulePermissionsTest extends AuthenticationTestCase
         Route::getRoutes()->refreshNameLookups();
 
         $this->actingAs($this->account('admin', ['new_module']), 'admin');
-        $this->view('partials.admin-module-links')
+        $this->view('partials.workspace.module-links')
             ->assertSee('New Module')->assertSee('fa-solid fa-layer-group', false)
             ->assertDontSee('Supplier Management');
 
         $this->actingAs($this->account('admin', ['dashboard']), 'admin');
-        $this->view('partials.admin-module-links')->assertDontSee('New Module');
+        $this->view('partials.workspace.module-links')->assertDontSee('New Module');
         $this->get('/admin/new-module')->assertForbidden();
     }
 
@@ -557,7 +581,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $customer = $this->account('customer', ['dashboard']);
         $this->assertSame(['dashboard'], ModuleAccess::permissions($customer, 'customer'));
         $this->actingAs($customer, 'customer');
-        $this->get('/customer/dashboard')->assertOk()->assertViewIs('dashboardcustomer');
+        $this->get('/customer/dashboard')->assertOk()->assertViewIs('customer.dashboard');
         foreach (['home', 'order', 'more', 'cart', 'checkout'] as $module) {
             $this->get(route('customer.'.$module))->assertForbidden();
         }

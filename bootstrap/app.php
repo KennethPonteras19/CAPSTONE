@@ -13,6 +13,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        $middleware->prependToPriorityList(
+            \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            \App\Http\Middleware\CustomerEvaluationAccess::class,
+        );
+
         $middleware->redirectUsersTo(function () {
             foreach ([
                 'superadmin' => 'dashboard.superadmin',
@@ -31,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'activity.logger' => ActivityLogger::class,
             'check.active'    => CheckActiveStatus::class,
+            'customer.evaluation' => \App\Http\Middleware\CustomerEvaluationAccess::class,
             'module.access'   => \App\Http\Middleware\CheckModuleAccess::class,
             'login.captcha'   => \App\Http\Middleware\VerifyLoginCaptcha::class,
         ]);

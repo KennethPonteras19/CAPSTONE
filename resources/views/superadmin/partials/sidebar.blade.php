@@ -1,1 +1,1 @@
-@include('partials.admin-sidebar', ['sidebarRole' => 'superadmin'])
+@include('partials.workspace.sidebar', ['sidebarRole' => 'superadmin'])

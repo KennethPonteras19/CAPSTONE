@@ -229,6 +229,19 @@ class ProductManagementTest extends AuthenticationTestCase
                 && str_contains($products->url(2), 'category=Tools'));
     }
 
+    public function test_product_form_categories_include_defaults_and_existing_categories_even_when_filtered(): void
+    {
+        Product::create($this->productData(['category' => 'Building Materials']));
+        $response = $this->get(route('product.management', ['search' => 'No match']))->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $options = (new \DOMXPath($document))->query('//form[@id="productForm"]//select[@name="category"]/option');
+        $categories = array_map(fn ($option) => $option->getAttribute('value'), iterator_to_array($options));
+        foreach (['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes', 'Building Materials'] as $category) {
+            $this->assertContains($category, $categories);
+        }
+    }
+
     public function test_deleting_a_product_removes_its_image(): void
     {
         $this->post(route('products.store'), $this->productData(['image' => $this->image('hammer.png')]));

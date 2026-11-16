@@ -9,6 +9,7 @@ use App\Models\SuperAdmin;
 use App\Support\ModuleAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -53,12 +54,20 @@ class SystemAccountCreator
         }
         $validated = Validator::make($input, $rules)->validate();
 
+        $permissions = $bySuperAdmin ? ($validated['permissions'] ?? []) : array_keys(ModuleAccess::catalog($roleKey));
+        if (! $bySuperAdmin && $roleKey === 'admin') {
+            $creator = Auth::guard('admin')->user();
+            abort_unless($creator, 403);
+            // Creating a new admin must not bypass the creator's own module restrictions.
+            $permissions = ModuleAccess::permissions($creator, 'admin');
+        }
+
         $attributes = [
             'name' => $validated['name'],
             'username' => $validated['username'],
             'password' => Hash::make($validated['password']),
             'is_active' => true,
-            'permissions' => $bySuperAdmin ? ($validated['permissions'] ?? []) : array_keys(ModuleAccess::catalog($roleKey)),
+            'permissions' => $permissions,
         ];
         if ($modelClass === Staff::class) {
             $attributes['role'] = $validated['role'];

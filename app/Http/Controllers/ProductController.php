@@ -72,7 +72,7 @@ class ProductController extends Controller
             $filterBrands->push('N/A');
         }
 
-        return response()->view('productmanagement', [
+        return response()->view('admin.product-management', [
             'products' => $products,
             'filterCategories' => collect(['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes'])
                 ->merge($filterCategories)

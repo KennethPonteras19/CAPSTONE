@@ -72,6 +72,31 @@ class SuperAdminSystemLogsTest extends AuthenticationTestCase
             ->assertJsonPath('logs.24.event', 'Oldest unique event');
     }
 
+    public function test_dashboard_events_use_five_item_pages_and_include_older_history(): void
+    {
+        $this->seedHistory(163);
+        $this->actingAs($this->superAdmin, 'superadmin');
+        $this->get(route('dashboard.superadmin'))->assertOk()
+            ->assertSee('Showing 1–5 of 163')
+            ->assertViewHas('recentEvents', fn ($events) => $events->count() === 5 && $events->total() === 163);
+        $response = $this->get(route('dashboard.superadmin', ['events_page' => 33]))->assertOk()
+            ->assertSee('Oldest unique event')->assertSee('Showing 161–163 of 163')
+            ->assertViewHas('recentEvents', fn ($events) => $events->count() === 3 && $events->currentPage() === 33);
+        $this->assertStringContainsString('events_page=32', $response['recentEvents']->previousPageUrl());
+        $this->assertStringEndsWith('#recent-events', $response['recentEvents']->previousPageUrl());
+        $this->get(route('dashboard.superadmin', ['events_page' => 999]))->assertOk()
+            ->assertViewHas('recentEvents', fn ($events) => $events->currentPage() === 33);
+        $this->getJson(route('dashboard.superadmin', ['events_page' => -1]))
+            ->assertUnprocessable()->assertJsonValidationErrors('events_page');
+    }
+
+    public function test_dashboard_events_handle_empty_logs(): void
+    {
+        $this->actingAs($this->superAdmin, 'superadmin')->get(route('dashboard.superadmin'))->assertOk()
+            ->assertSee('No recent log events recorded.')
+            ->assertViewHas('recentEvents', fn ($events) => $events->total() === 0);
+    }
+
     public function test_search_and_severity_filter_the_entire_history_before_pagination(): void
     {
         $this->seedHistory();

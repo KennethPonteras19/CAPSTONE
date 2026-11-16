@@ -139,7 +139,7 @@ class LoginCaptchaTest extends AuthenticationTestCase
     public function test_login_attempts_are_rate_limited_across_role_endpoints(): void
     {
         for ($i = 0; $i < 30; $i++) {
-            $this->postJson('/login/perform', ['username' => 'captcha.test'])->assertUnprocessable();
+            $this->postJson('/login/perform', ['username' => 'captcha.test.'.$i])->assertUnprocessable();
         }
         $this->postJson('/login/staff/process', [])->assertStatus(429)->assertHeader('Retry-After');
     }

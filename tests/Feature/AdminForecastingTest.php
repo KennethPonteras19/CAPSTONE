@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Staff;
 use App\Services\SalesForecastService;
@@ -206,5 +207,56 @@ class AdminForecastingTest extends TestCase
         $admin = $this->admin();
         $admin->update(['permissions' => ['sales']]);
         $this->actingAs($admin, 'admin')->getJson('/dashboard')->assertForbidden();
+    }
+
+    public function test_dashboard_lists_paginate_independently_and_preserve_forecast_filters(): void
+    {
+        $this->actingAs($this->admin(), 'admin');
+        foreach (range(1, 12) as $number) {
+            Product::create(['name' => 'Alert '.$number, 'category' => 'Tools', 'stock' => $number % 6,
+                'stock_unit' => 'piece', 'price' => 100]);
+            $this->sale('2026-09-22 12:00:00', $number);
+        }
+        Product::create(['name' => 'Enough stock', 'category' => 'Tools', 'stock' => 20,
+            'stock_unit' => 'piece', 'price' => 100]);
+
+        $first = $this->get(route('dashboard'))->assertOk();
+        $this->assertCount(5, $first['stockAlertItems']);
+        $this->assertCount(5, $first['recentSales']);
+        $this->assertSame(12, $first['stockAlertItems']->total());
+        $this->assertSame(12, $first['recentSales']->total());
+
+        $response = $this->get(route('dashboard', ['alerts_page' => 2, 'orders_page' => 3,
+            'history' => 'last_month', 'forecast' => 'next_month']))->assertOk()
+            ->assertSee('Showing 6–10 of 12')->assertSee('Showing 11–12 of 12');
+        $this->assertSame([6, 7, 8, 9, 10], $response['stockAlertItems']->pluck('id')->all());
+        $this->assertSame([2, 1], $response['recentSales']->pluck('id')->all());
+        $this->assertSame([12, 11, 10], $response['notificationSales']->pluck('id')->all());
+        foreach (['stockAlertItems' => 'stock-alerts', 'recentSales' => 'recent-orders'] as $key => $anchor) {
+            $url = $response[$key]->url(1);
+            $this->assertStringContainsString('history=last_month', $url);
+            $this->assertStringContainsString('forecast=next_month', $url);
+            $this->assertStringEndsWith('#'.$anchor, $url);
+        }
+        $this->assertStringContainsString('orders_page=3', $response['stockAlertItems']->url(1));
+        $this->assertStringContainsString('alerts_page=2', $response['recentSales']->url(1));
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(2, $xpath->query('//details[@open]')->length);
+        $this->assertSame(5, $xpath->query('//details[@id="stock-alerts"]//li')->length);
+        $this->assertSame(2, $xpath->query('//details[@id="recent-orders"]//tbody/tr')->length);
+    }
+
+    public function test_dashboard_empty_lists_and_invalid_page_requests(): void
+    {
+        $this->actingAs($this->admin(), 'admin')->get(route('dashboard'))->assertOk()
+            ->assertSee('All products have sufficient stock.')->assertSee('No recent orders found.');
+        foreach (['alerts_page', 'orders_page'] as $parameter) {
+            foreach ([-1, 'invalid', ['2']] as $value) {
+                $this->getJson(route('dashboard', [$parameter => $value]))
+                    ->assertUnprocessable()->assertJsonValidationErrors($parameter);
+            }
+        }
     }
 }

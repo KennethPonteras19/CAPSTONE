@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\LoginRequest;
 use App\Services\SuperAdminMasterLogin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,16 +13,11 @@ class AutoLoginController extends Controller
 {
     public function showLogin()
     {
-        return view('login');
+        return view('auth.login');
     }
 
-    public function login(Request $request, SuperAdminMasterLogin $masterLogin)
+    public function login(LoginRequest $request, SuperAdminMasterLogin $masterLogin)
     {
-        $request->validate([
-            'username' => ['nullable', 'string'],
-            'password' => ['required', 'string'],
-        ]);
-
         if (! $request->filled('username')) {
             return $masterLogin->login($request);
         }
@@ -36,6 +32,7 @@ class AutoLoginController extends Controller
         foreach ($dashboards as $guard => $dashboard) {
             $credentials = $request->only('username', 'password');
             $credentials['is_active'] = true;
+            $credentials['archived_at'] = null;
 
             if ($guard === 'staff') {
                 $credentials['role'] = ['Staff', 'Cashier', 'Inventory Staff', 'Manager'];

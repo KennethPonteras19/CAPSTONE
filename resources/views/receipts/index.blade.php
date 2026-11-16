@@ -30,7 +30,7 @@
             <article class="template-card">
                 <h3>{{ $definition['label'] }}</h3>
                 @if($key === 'payment')
-                    <form action="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" method="GET" target="_blank">
+                    <form action="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" method="GET" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="Payment" @else target="_blank" @endif>
                         <label for="payment">Recorded payment</label>
                         <select id="payment" name="payment" required>
                             @foreach($order->payments->sortByDesc('id') as $payment)
@@ -41,7 +41,7 @@
                     </form>
                 @elseif($key === 'return')
                     <p>Select returned quantities from this sale. The slip remains pending approval; printing does not save a return, refund, or stock adjustment.</p>
-                    <form action="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" method="GET" target="_blank">
+                    <form action="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" method="GET" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="Return" @else target="_blank" @endif>
                         @foreach($order->items as $item)
                             <label for="returnQty{{ $item->id }}">{{ $item->name }} (sold: {{ $item->quantity }})</label>
                             <input class="return-quantity" id="returnQty{{ $item->id }}" name="quantities[{{ $item->id }}]" type="number" min="0" max="{{ $item->quantity }}" step="1" value="0" required>
@@ -50,10 +50,10 @@
                         <input id="returnReason" name="reason" maxlength="500" required>
                         <p><button>Prepare Return Slip</button></p>
                     </form>
-                    <a href="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" target="_blank" rel="noopener">Open blank return form</a>
+                    <a href="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="Blank return form" @else target="_blank" rel="noopener" @endif>Open blank return form</a>
                 @else
                     @if($key === 'invoice-preview')<p>Internal preview; not valid for invoice issuance.</p>@endif
-                    <a class="button" href="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" target="_blank" rel="noopener">Open Receipt</a>
+                    <a class="button" href="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="{{ $definition['label'] }}" @else target="_blank" rel="noopener" @endif>Open Receipt</a>
                 @endif
             </article>
         @endforeach
@@ -85,7 +85,7 @@
         <p>These are the supplied examples with sample names and amounts. Select an order above to print actual transaction data.</p>
         <div class="template-grid">
         @foreach($templates as $key => $definition)
-            <article class="template-card"><h3>{{ $definition['label'] }}</h3><a href="{{ route($prefix.'.sample', $key) }}" target="_blank" rel="noopener">Open sample PDF</a></article>
+            <article class="template-card"><h3>{{ $definition['label'] }}</h3><a href="{{ route($prefix.'.sample', $key) }}" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="{{ $definition['label'] }} sample" @else target="_blank" rel="noopener" @endif>Open sample PDF</a></article>
         @endforeach
         </div>
     </section>
