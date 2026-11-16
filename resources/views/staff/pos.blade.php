@@ -231,7 +231,7 @@
             </section>
             <section id="step-payment" class="pos-step" role="tabpanel" aria-labelledby="tab-payment" hidden>
                 <div class="panel pos-scroll" tabindex="0" aria-label="Payment information"><h2>Payment &amp; Checkout</h2>
-                    <h3>Selected products</h3><div id="checkoutItems"></div>        <div class="form-grid">
+                    <div class="form-grid">
             <label for="paymentMethod">Payment Method
                 <select id="paymentMethod">
                     <option>Cash</option>
