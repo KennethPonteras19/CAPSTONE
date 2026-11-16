@@ -164,34 +164,41 @@ try {
                 $settled = Get-LocalFiles
                 $stale = @($changes | Where-Object { (!$_.delete -and $settled[$_.path] -ne $_.hash) -or ($_.delete -and $settled.ContainsKey($_.path)) })
                 if ($stale.Count -gt 0) { continue }
-                if (@($changes | Where-Object delete).Count -gt 25) { throw 'More than 25 files were removed; review the local folder before syncing.' }
-                Set-SyncStatus 'uploading' ('Publishing ' + $changes.Count + ' saved file(s).')
-                $bundleName = [guid]::NewGuid().ToString('N') + '.zip'
-                $bundlePath = Join-Path $stateRoot $bundleName
-                $zip = [IO.Compression.ZipFile]::Open($bundlePath, 'Create')
-                try {
-                    $entry = $zip.CreateEntry('manifest.json')
-                    $writer = [IO.StreamWriter]::new($entry.Open(), [Text.UTF8Encoding]::new($false))
-                    $writer.Write((@{changes = $changes} | ConvertTo-Json -Depth 6 -Compress))
-                    $writer.Dispose()
-                    foreach ($change in $changes) {
-                        if (!$change.delete) {
-                            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $projectRoot $change.path), ('files/' + $change.path), 'Optimal') | Out-Null
+                $pendingChanges = @($changes)
+                while ($pendingChanges.Count -gt 0) {
+                    $pendingDeletes = @($pendingChanges | Where-Object delete)
+                    $batch = @($pendingChanges | Where-Object { !$_.delete })
+                    $batch += @($pendingDeletes | Select-Object -First 25)
+                    Set-SyncStatus 'uploading' ('Publishing ' + $batch.Count + ' saved file(s).')
+                    $bundleName = [guid]::NewGuid().ToString('N') + '.zip'
+                    $bundlePath = Join-Path $stateRoot $bundleName
+                    $zip = [IO.Compression.ZipFile]::Open($bundlePath, 'Create')
+                    try {
+                        $entry = $zip.CreateEntry('manifest.json')
+                        $writer = [IO.StreamWriter]::new($entry.Open(), [Text.UTF8Encoding]::new($false))
+                        $writer.Write((@{changes = $batch} | ConvertTo-Json -Depth 6 -Compress))
+                        $writer.Dispose()
+                        foreach ($change in $batch) {
+                            if (!$change.delete) {
+                                [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $projectRoot $change.path), ('files/' + $change.path), 'Optimal') | Out-Null
+                            }
                         }
+                    } finally { $zip.Dispose() }
+                    try {
+                        Invoke-Native 'scp.exe' ($sshOptions + @('-P', [string]$settings.port, $bundlePath, ($destination + ':' + $settings.remoteDirectory + '/' + $bundleName))) | Out-Null
+                        $result = Invoke-Receiver ('apply ' + $bundleName)
+                        foreach ($change in $batch) {
+                            if ($change.delete) { $state.files.Remove($change.path) }
+                            else { $state.files[$change.path] = $change.hash }
+                        }
+                        Save-SyncState
+                        Write-SyncLog ('Synced ' + $batch.Count + ' file(s): ' + (($batch | ForEach-Object path) -join ', '))
+                        foreach ($warning in $result.warnings) { Write-SyncLog ('ACTION NEEDED: ' + $warning) }
+                    } finally {
+                        if (Test-Path -LiteralPath $bundlePath) { Remove-Item -LiteralPath $bundlePath }
                     }
-                } finally { $zip.Dispose() }
-                try {
-                    Invoke-Native 'scp.exe' ($sshOptions + @('-P', [string]$settings.port, $bundlePath, ($destination + ':' + $settings.remoteDirectory + '/' + $bundleName))) | Out-Null
-                    $result = Invoke-Receiver ('apply ' + $bundleName)
-                    foreach ($change in $changes) {
-                        if ($change.delete) { $state.files.Remove($change.path) }
-                        else { $state.files[$change.path] = $change.hash }
-                    }
-                    Save-SyncState
-                    Write-SyncLog ('Synced ' + $changes.Count + ' file(s): ' + (($changes | ForEach-Object path) -join ', '))
-                    foreach ($warning in $result.warnings) { Write-SyncLog ('ACTION NEEDED: ' + $warning) }
-                } finally {
-                    if (Test-Path -LiteralPath $bundlePath) { Remove-Item -LiteralPath $bundlePath }
+                    $completedPaths = @($batch | ForEach-Object path)
+                    $pendingChanges = @($pendingChanges | Where-Object { $_.path -notin $completedPaths })
                 }
             }
             Set-SyncStatus 'watching' 'Saved code is in sync. Waiting for changes.'

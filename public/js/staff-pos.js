@@ -319,6 +319,7 @@
         byId('summaryCustomer').textContent = customer?.name || 'Select a customer';
         byId('summaryOrderType').textContent = byId('orderType').value;
         byId('summaryPayment').textContent = `${byId('paymentMethod').value} · Balance ${money(Math.max(0, values.total - tendered))} · Change ${money(isCash ? Math.max(0, tendered - values.total) : 0)}`;
+        byId('checkoutItems').replaceChildren(...cart.map(item => element('p', `${item.quantity} × ${productFor(item)?.name || item.name}`, 'checkout-item')));
         byId('summaryItems').replaceChildren(...cart.map(item => element('p', `${item.quantity} × ${productFor(item)?.name || item.name}`, 'checkout-item')));
         const delivery = byId('orderType').value === 'Delivery';
         byId('deliveryDetails').hidden = !delivery;
