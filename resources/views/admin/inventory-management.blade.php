@@ -494,7 +494,6 @@
                     'name' => $item->product->name ?? 'Unknown Product',
                     'ordered' => $ordered,
                     'received' => $received,
-                    'remaining' => max(0, $ordered - $received),
                     'stock' => (int) ($item->product->stock ?? 0),
                     'unit' => $item->product->stock_unit ?? '',
                 ];
@@ -566,7 +565,8 @@ function loadProductsForPurchaseOrder() {
     remainingItems.forEach(item => {
         const option = document.createElement('option');
         option.value = String(item.product_id);
-        option.textContent = String(item.name || '')
+        option.textContent =
+            String(item.name || '')
             .replace(/\s*[—|]\s*Remaining\s*:.*/i, '')
             .trim();
 
