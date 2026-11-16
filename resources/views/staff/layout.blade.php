@@ -38,6 +38,7 @@
     <footer class="staff-receipt-dialog__actions">
         <button type="button" class="secondary" data-receipt-close>Cancel</button>
         <button type="button" class="primary" data-receipt-print disabled>Print selected receipt</button>
+        <button type="button" class="primary" data-receipt-finish hidden>Return to POS</button>
     </footer>
 </dialog>
 <script src="{{ asset('js/staff-workspace.js') }}?v={{ filemtime(public_path('js/staff-workspace.js')) }}" defer></script>

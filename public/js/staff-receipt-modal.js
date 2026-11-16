@@ -6,6 +6,11 @@
     const typeSelect = dialog.querySelector('[data-receipt-type]');
     const status = dialog.querySelector('[data-receipt-status]');
     const printButton = dialog.querySelector('[data-receipt-print]');
+    const cancelButton = dialog.querySelector('[data-receipt-close]:not(.staff-receipt-dialog__close)');
+    const finishButton = dialog.querySelector('[data-receipt-finish]');
+    const title = dialog.querySelector('#staffReceiptTitle');
+    const eyebrow = dialog.querySelector('.staff-receipt-dialog__eyebrow');
+    let finishUrl = null;
     const choicesFromPage = () => [...document.querySelectorAll('a[data-receipt-modal][href]')]
         .map(link => ({url: link.href, label: link.dataset.receiptLabel || link.textContent.trim()}))
         .filter((choice, index, choices) => choices.findIndex(other => other.url === choice.url) === index);
@@ -17,8 +22,10 @@
         frame.src = url;
     }
 
-    function openReceipt(url, label) {
-        const choices = choicesFromPage();
+    function openReceipt(url, label, options = {}) {
+        const choices = Array.isArray(options.choices) && options.choices.length
+            ? options.choices
+            : choicesFromPage();
         if (!choices.some(choice => choice.url === url)) choices.unshift({url, label});
         typeSelect.replaceChildren(...choices.map(choice => {
             const option = new Option(choice.label, choice.url, false, choice.url === url);
@@ -26,10 +33,31 @@
         }));
         typeSelect.hidden = choices.length < 2;
         typeSelect.closest('.staff-receipt-dialog__type').hidden = choices.length < 2;
-        dialog.querySelector('#staffReceiptTitle').textContent = label || 'Receipt preview';
+        title.textContent = options.title || 'Receipt preview';
+        eyebrow.textContent = options.eyebrow || 'RECEIPT PREVIEW';
+        finishUrl = options.finishUrl || null;
+        cancelButton.hidden = Boolean(finishUrl);
+        finishButton.hidden = !finishUrl;
         if (!dialog.open) dialog.showModal();
         loadReceipt(url);
     }
+
+    function closeReceiptFlow() {
+        if (finishUrl) {
+            window.location.assign(finishUrl);
+            return;
+        }
+        dialog.close();
+    }
+
+    window.openStaffReceiptModal = options => {
+        if (!options?.url) return;
+        openReceipt(options.url, options.label, options);
+    };
+
+    document.addEventListener('staff:open-receipt', event => {
+        if (event.detail?.url) openReceipt(event.detail.url, event.detail.label, event.detail);
+    });
 
     document.addEventListener('click', event => {
         const link = event.target.closest('a[data-receipt-modal][href]');
@@ -63,14 +91,21 @@
             status.textContent = 'The preview could not be printed. Reload it and try again.';
         }
     });
-    dialog.querySelectorAll('[data-receipt-close]').forEach(button => button.addEventListener('click', () => dialog.close()));
+    dialog.querySelectorAll('[data-receipt-close]').forEach(button => button.addEventListener('click', closeReceiptFlow));
+    finishButton.addEventListener('click', closeReceiptFlow);
+    dialog.addEventListener('cancel', event => {
+        if (!finishUrl) return;
+        event.preventDefault();
+        closeReceiptFlow();
+    });
     dialog.addEventListener('click', event => {
-        if (event.target === dialog) dialog.close();
+        if (event.target === dialog && !finishUrl) dialog.close();
     });
     dialog.addEventListener('close', () => {
         frame.src = 'about:blank';
         printButton.disabled = true;
         status.hidden = false;
         status.textContent = 'Loading receipt preview…';
+        finishUrl = null;
     });
 })();

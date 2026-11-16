@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\StaffOrderService;
+use App\Support\ReceiptTemplates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -133,6 +134,35 @@ class StaffWorkspaceController extends Controller
         $order = $service->save($data, $request->user('staff'));
 
         if ($request->expectsJson()) {
+            if ($data['action'] === 'checkout') {
+                $order->load('payments');
+                $availableReceipts = ReceiptTemplates::forOrder($order);
+                unset($availableReceipts['payment']);
+                $receiptChoices = [];
+                foreach ($availableReceipts as $template => $definition) {
+                    $receiptChoices[] = [
+                        'url' => route('staff.receipts.show', ['order' => $order, 'template' => $template]),
+                        'label' => $definition['label'],
+                    ];
+                }
+                $defaultTemplate = ReceiptTemplates::defaultForOrder($order);
+                if (! isset($availableReceipts[$defaultTemplate])) {
+                    $defaultTemplate = array_key_first($availableReceipts) ?? 'invoice-preview';
+                }
+
+                return response()->json([
+                    'number' => $order->number,
+                    // Keep older POS tabs safe until they load the receipt modal script.
+                    'redirect' => route('pos'),
+                    'posUrl' => route('pos'),
+                    'receipt' => [
+                        'url' => route('staff.receipts.show', ['order' => $order, 'template' => $defaultTemplate]),
+                        'label' => $availableReceipts[$defaultTemplate]['label'],
+                        'choices' => $receiptChoices,
+                    ],
+                ]);
+            }
+
             return response()->json([
                 'redirect' => route('staff.orders.show', $order),
                 'number' => $order->number,

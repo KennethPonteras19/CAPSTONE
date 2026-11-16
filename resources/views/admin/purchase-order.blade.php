@@ -274,7 +274,7 @@
                             @endforeach
                         </select>
                         <input type="number" name="products[0][quantity]" placeholder="Qty" min="1" required>
-                        <input type="number" name="products[0][unit_price]" placeholder="Unit price" min="0" step="0.01" required>
+                        <input type="number" name="products[0][unit_price]" placeholder="Supplier Price" min="0" step="0.01" required>
                         <button type="button" class="remove-product-btn" onclick="removeProductRow(this)" title="Remove product">
                             <i class="fa-solid fa-xmark"></i>
                         </button>

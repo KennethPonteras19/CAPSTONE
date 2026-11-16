@@ -314,9 +314,9 @@
         byId('balanceDue').textContent = money(Math.max(0, values.total - tendered));
         byId('summaryDeliveryFee').textContent = money(byId('orderType').value === 'Delivery' ? cents(byId('deliveryFee').value) : 0);
         const customer = data.customers.find(customer => customer.id === Number(byId('customerId').value));
-        byId('customerName').value = customer?.name || 'Walk-in customer';
+        byId('customerName').value = customer?.name || '';
         byId('customerPhone').value = customer?.phone || '';
-        byId('summaryCustomer').textContent = customer?.name || 'Walk-in customer';
+        byId('summaryCustomer').textContent = customer?.name || 'Select a customer';
         byId('summaryOrderType').textContent = byId('orderType').value;
         byId('summaryPayment').textContent = `${byId('paymentMethod').value} · Balance ${money(Math.max(0, values.total - tendered))} · Change ${money(isCash ? Math.max(0, tendered - values.total) : 0)}`;
         byId('checkoutItems').replaceChildren(...cart.map(item => element('p', `${item.quantity} × ${productFor(item)?.name || item.name}`, 'checkout-item')));
@@ -326,11 +326,10 @@
         byId('deliveryFee').disabled = !delivery || saving;
         byId('deliveryAddress').disabled = !delivery || saving;
         byId('deliveryAddress').required = delivery;
-        byId('customerId').required = delivery || isCharge;
-        // Required customer selection must remain visible to validation and focus.
-        byId('existingCustomerField').hidden = !(byId('customerType').value === 'existing' || customer || delivery || isCharge);
+        byId('customerId').required = true;
+        byId('existingCustomerField').hidden = false;
         byId('paymentReference').required = ['Online', 'Cheque'].includes(byId('paymentMethod').value);
-        byId('orderReview').textContent = `${customer?.name || 'Walk-in customer'} · ${byId('orderType').value} · ${byId('itemCount').textContent} items · ${money(values.total)} · ${byId('paymentMethod').value}${isCharge ? ' (Pay Later)' : ''}. Review the details before confirming.`;
+        byId('orderReview').textContent = `${customer?.name || 'Select a customer'} · ${byId('orderType').value} · ${byId('itemCount').textContent} items · ${money(values.total)} · ${byId('paymentMethod').value}${isCharge ? ' (Pay Later)' : ''}. Review the details before confirming.`;
         deliveryMap.setEnabled(delivery && !saving);
         updateProgress();
         updateSaveButtons();
@@ -391,6 +390,19 @@
             if (!response.ok) fieldErrors(result.errors);
             if (!response.ok) throw new Error(result.errors ? Object.values(result.errors).flat().join(' ') : (result.message || 'Could not save this order.'));
             leaving = true;
+            if (action === 'checkout' && result.receipt) {
+                if (typeof window.openStaffReceiptModal === 'function') {
+                    window.openStaffReceiptModal({
+                        ...result.receipt,
+                        title: 'Select Receipt Type',
+                        eyebrow: `ORDER ${result.number} · COMPLETED`,
+                        finishUrl: result.posUrl,
+                    });
+                    return;
+                }
+                window.location.assign(result.redirect || result.posUrl);
+                return;
+            }
             window.location.assign(result.redirect);
         } catch (error) {
             showError(error.message || 'Could not save the order. Please try again.');
@@ -407,10 +419,6 @@
     byId('productSearch').addEventListener('input', renderCatalog);
     byId('categoryFilter').addEventListener('change', renderCatalog);
     byId('refreshCatalog').addEventListener('click', refreshCatalog);
-    byId('customerType').addEventListener('change', () => {
-        if (byId('customerType').value === 'walkin') byId('customerId').value = '';
-        updateTotals();
-    });
     ['orderType', 'deliveryFee', 'paymentMethod', 'amountTendered'].forEach(id => byId(id).addEventListener('input', () => { changed = true; updateTotals(); }));
     byId('customerId').addEventListener('change', () => {
         clearFieldError(byId('customerId'));

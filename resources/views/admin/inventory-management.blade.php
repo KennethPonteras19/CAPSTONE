@@ -555,7 +555,7 @@ function loadProductsForPurchaseOrder() {
     const remainingItems = items.filter(item => Number(item.remaining) > 0);
 
     if (remainingItems.length === 0) {
-        productSelect.innerHTML = '<option value="">No Remaining Products</option>';
+        productSelect.innerHTML = '<option value="">No available products</option>';
         productSelect.disabled = true;
         productInfo.textContent = 'All products in this purchase order have been received.';
         return;
@@ -620,11 +620,11 @@ function updateReceiveQuantityLimit() {
     quantityInput.min = '1';
     quantityInput.max = String(remaining);
     quantityInput.step = '1';
-    quantityInput.placeholder = `Enter 1 to ${remaining}`;
+    quantityInput.placeholder = 'Enter quantity';
 
     productInfo.textContent =
-        `Ordered: ${ordered} | Already received: ${received} | Remaining: ${remaining} | Current stock: ${stock} ${unit}`;
-    quantityInfo.textContent = `You can receive a maximum of ${remaining} more.`;
+        `Ordered: ${ordered} | Already received: ${received} | Current stock: ${stock} ${unit}`;
+    quantityInfo.textContent = '';
 }
 
 function closeReceiveModal() {
@@ -642,7 +642,7 @@ document.getElementById('receiveQuantity')
         const max = Number(this.max);
         const value = Number(this.value);
         this.setCustomValidity(max > 0 && value > max
-            ? `You can receive a maximum of ${max}.`
+            ? `Quantity exceeds the allowed amount.`
             : '');
     });
 
@@ -656,7 +656,7 @@ document.getElementById('receiveStockForm')
 
         if (!poId || !productId || quantity < 1 || quantity > max) {
             event.preventDefault();
-            alert('Select a purchase order and one of its products. The quantity must not exceed the remaining quantity.');
+            alert('Select a purchase order and one of its products. The quantity exceeds the allowed amount.');
         }
     });
 

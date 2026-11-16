@@ -67,17 +67,9 @@
                 <div class="panel pos-scroll" tabindex="0" aria-label="Customer and delivery information"><h2>Customer &amp; Delivery Details</h2>        <div class="form-grid">
 
             
-        <label class="full" for="customerType">
-            Customer Type
-            <select id="customerType">
-                <option value="walkin">Walk-in / New Customer</option>
-                <option value="existing">Existing Customer</option>
-            </select>
-        </label>
-
-        <label class="full" for="customerId" id="existingCustomerField" hidden>
+        <label class="full" for="customerId" id="existingCustomerField">
             Select Existing Customer
-            <select id="customerId">
+            <select id="customerId" required>
                 <option value="">Select a customer</option>
                 @foreach($customers as $customer)
                     <option
@@ -97,8 +89,9 @@
                 name="customer_name"
                 type="text"
                 maxlength="255"
-                placeholder="Enter customer name"
-                value="Walk-in customer"
+                placeholder="Select an existing customer"
+                value="{{ $draft?->customer_name }}"
+                readonly
             >
         </label>
 
@@ -114,13 +107,12 @@
         </label>
 
         <p class="sync-note full" id="customerHelpText">
-            Enter customer details manually or select an existing customer.
+            Select a saved customer to continue.
         </p>
 
 
             <label class="full" for="orderType">Order Type
                 <select id="orderType" name="type" required>
-                    <option value="Walk-in" @selected(($draft?->type ?? 'Walk-in') === 'Walk-in')>Walk-in</option>
                     <option value="Pickup" @selected(($draft?->type ?? '') === 'Pickup')>Pickup</option>
                     <option value="Delivery" @selected(($draft?->type ?? '') === 'Delivery')>Delivery</option>
                 </select>
@@ -281,7 +273,7 @@
             <section class="panel pos-cart"><header class="pos-cart-heading"><h2>Current Order <small id="cartLineCount">(0 items)</small></h2><button type="button" class="danger" id="clearCart">Clear Cart</button></header><div id="cartItems" class="pos-scroll" tabindex="0" aria-label="Cart items"></div></section>
         <aside class="panel pos-summary" tabindex="0" aria-label="Order summary">
             <h2>Order Summary</h2>
-            <p id="summaryCustomer">Walk-in customer</p><p class="sync-note" id="summaryOrderType">Walk-in</p>
+            <p id="summaryCustomer">Select a customer</p><p class="sync-note" id="summaryOrderType">Pickup</p>
             <details class="summary-products"><summary>Selected products</summary><div id="summaryItems" tabindex="0" aria-label="Selected products"></div></details>
                     <div class="summary-list">
             <div><span>Subtotal (<span id="itemCount">0</span> items)</span><strong id="subtotal">₱0.00</strong></div>
