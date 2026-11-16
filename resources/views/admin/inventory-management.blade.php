@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -568,7 +567,7 @@ function loadProductsForPurchaseOrder() {
         const option = document.createElement('option');
         option.value = String(item.product_id);
         option.textContent =
-            `${item.name} — Remaining: ${item.remaining} | Ordered: ${item.ordered} | Received: ${item.received} | Stock: ${item.stock} ${item.unit}`;
+            item.name;
 
         option.dataset.remaining = String(item.remaining);
         option.dataset.ordered = String(item.ordered);

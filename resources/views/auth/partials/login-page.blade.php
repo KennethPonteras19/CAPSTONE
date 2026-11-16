@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#F3F7FC">
     <title>{{ $loginTitle }} - TMTA POS</title>
     @include('partials.password-toggle-assets')
-    <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v=tmta-login-20261116-3">
+    <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v=tmta-login-20261116-5">
     <script src="{{ asset('js/login-animation.js') }}?v={{ filemtime(public_path('js/login-animation.js')) }}" defer></script>
 </head>
 <body class="tmta-login">
