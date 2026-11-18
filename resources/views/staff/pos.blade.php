@@ -67,9 +67,17 @@
                 <div class="panel pos-scroll" tabindex="0" aria-label="Customer and delivery information"><h2>Customer &amp; Delivery Details</h2>        <div class="form-grid">
 
             
-        <label class="full" for="customerId" id="existingCustomerField">
+        <label class="full" for="customerType">
+            Customer Type
+            <select id="customerType">
+                <option value="walkin" @selected(!$draft?->customer_id)>Walk-in / New Customer</option>
+                <option value="existing" @selected((bool) $draft?->customer_id)>Existing Customer</option>
+            </select>
+        </label>
+
+        <label class="full" for="customerId" id="existingCustomerField" @if(!$draft?->customer_id) hidden @endif>
             Select Existing Customer
-            <select id="customerId" required>
+            <select id="customerId">
                 <option value="">Select a customer</option>
                 @foreach($customers as $customer)
                     <option
@@ -89,9 +97,8 @@
                 name="customer_name"
                 type="text"
                 maxlength="255"
-                placeholder="Select an existing customer"
-                value="{{ $draft?->customer_name }}"
-                readonly
+                placeholder="Enter customer name"
+                value="{{ $draft?->customer_name ?? 'Walk-in' }}"
             >
         </label>
 
@@ -103,16 +110,18 @@
                 type="tel"
                 maxlength="40"
                 placeholder="Enter contact number (optional)"
+                value="{{ $draft?->phone }}"
             >
         </label>
 
         <p class="sync-note full" id="customerHelpText">
-            Select a saved customer to continue.
+            Enter customer details or select an existing customer.
         </p>
 
 
             <label class="full" for="orderType">Order Type
                 <select id="orderType" name="type" required>
+                    <option value="Walk-in" @selected(($draft?->type ?? 'Walk-in') === 'Walk-in')>Walk-in</option>
                     <option value="Pickup" @selected(($draft?->type ?? '') === 'Pickup')>Pickup</option>
                     <option value="Delivery" @selected(($draft?->type ?? '') === 'Delivery')>Delivery</option>
                 </select>

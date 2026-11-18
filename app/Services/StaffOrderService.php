@@ -78,6 +78,40 @@ class StaffOrderService
                 $this->fail('Select an active customer.');
             }
 
+            $customerName = trim((string) ($data['customer_name'] ?? ''));
+            $customerPhone = filled($data['customer_phone'] ?? null)
+                ? trim($data['customer_phone'])
+                : null;
+
+            if (
+                !$customer &&
+                $customerName !== '' &&
+                strcasecmp($customerName, 'Walk-in') !== 0
+            ) {
+                $customer = Customer::where('name', $customerName)
+                    ->where('is_active', true)
+                    ->first();
+
+                if (!$customer) {
+                    $customer = Customer::create([
+                        'name' => $customerName,
+                        'phone' => $customerPhone,
+                        'address' => $data['address'] ?? null,
+                        'is_active' => true,
+                    ]);
+                } elseif ($customerPhone) {
+                    $customer->phone = $customerPhone;
+                    $customer->save();
+                }
+            } elseif (
+                $customer &&
+                (filled($customerPhone) || filled($data['address'] ?? null))
+            ) {
+                $customer->phone = $customerPhone ?? $customer->phone;
+                $customer->address = $data['address'] ?? $customer->address;
+                $customer->save();
+            }
+
             $address = $data['address'] ?? (
                 $data['type'] === 'Delivery'
                     ? null
@@ -253,8 +287,8 @@ class StaffOrderService
                 'staff_id' => $staff->id,
                 'staff_name' => $staff->name,
                 'customer_id' => $customer?->id,
-                'customer_name' => $customer?->name ?? 'Walk-in',
-                'phone' => $customer?->phone,
+                'customer_name' => $customer?->name ?? ($customerName ?: 'Walk-in'),
+                'phone' => $customer?->phone ?? $customerPhone,
                 'address' => $address,
                 'delivery_zone' => $data['type'] === 'Delivery'
                     ? $deliveryZone

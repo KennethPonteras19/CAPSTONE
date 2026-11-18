@@ -134,4 +134,30 @@ class StaffDeliveryZoneTest extends AuthenticationTestCase
             ->assertJsonValidationErrors('order');
         $this->assertDatabaseCount('orders', 1);
     }
+
+    public function test_delivery_accepts_a_new_customer_with_a_manually_typed_zone(): void
+    {
+        $product = Product::create([
+            'name' => 'Cement', 'category' => 'Building Materials',
+            'stock' => 10, 'price' => 100, 'status' => 'Available',
+        ]);
+        $payload = [
+            'request_key' => (string) Str::uuid(), 'action' => 'checkout', 'type' => 'Delivery',
+            'customer_name' => 'New Delivery Buyer', 'customer_phone' => '09171234567',
+            'address' => 'Remote barangay, Cavite',
+            'delivery_zone' => 'Remote barangay', 'delivery_fee' => 350,
+            'payment_method' => 'Cash', 'amount_tendered' => 450,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        ];
+
+        $this->postJson(route('pos.checkout'), $payload)->assertOk();
+        $order = Order::firstOrFail();
+        $this->assertDatabaseHas('customers', [
+            'id' => $order->customer_id,
+            'name' => 'New Delivery Buyer',
+            'phone' => '09171234567',
+        ]);
+        $this->assertSame('Remote barangay', $order->delivery_zone);
+        $this->assertEquals(350, $order->delivery_fee);
+    }
 }

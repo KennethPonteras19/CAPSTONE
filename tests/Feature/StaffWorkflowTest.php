@@ -99,6 +99,28 @@ class StaffWorkflowTest extends TestCase
         $this->assertNotSame($first, $second);
     }
 
+    public function test_pos_can_create_a_named_customer_and_keep_anonymous_walk_ins(): void
+    {
+        $product = $this->product();
+        $this->postJson('/pos/checkout', $this->payload($product, [
+            'customer_name' => 'Maya Buyer',
+            'customer_phone' => '09171234567',
+        ]))->assertOk();
+
+        $order = Order::firstOrFail();
+        $this->assertDatabaseHas('customers', [
+            'id' => $order->customer_id,
+            'name' => 'Maya Buyer',
+            'phone' => '09171234567',
+        ]);
+        $this->assertSame('Maya Buyer', $order->customer_name);
+
+        $this->postJson('/pos/checkout', $this->payload($this->product()))->assertOk();
+        $walkIn = Order::where('id', '!=', $order->id)->firstOrFail();
+        $this->assertNull($walkIn->customer_id);
+        $this->assertSame('Walk-in', $walkIn->customer_name);
+    }
+
     public function test_duplicate_products_invalid_quantities_and_discounts_are_rejected(): void
     {
         $product = $this->product();
