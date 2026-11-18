@@ -137,7 +137,7 @@ class StaffWorkflowTest extends TestCase
         $product = $this->product(['price' => 100]);
         $second = $this->product(['name' => 'Steel', 'price' => 50]);
         $customer = $this->customer();
-        $data = $this->payload($product, ['type' => 'Delivery', 'customer_id' => $customer->id, 'delivery_fee' => 30, 'amount_tendered' => 100,
+        $data = $this->payload($product, ['type' => 'Delivery', 'customer_id' => $customer->id, 'address' => 'Silang, Cavite', 'delivery_zone' => 'Silang', 'delivery_fee' => 30, 'amount_tendered' => 100,
             'items' => [['product_id' => $product->id, 'quantity' => 2, 'discount_percent' => 10], ['product_id' => $second->id, 'quantity' => 1]]]);
         $this->postJson('/pos/checkout', $data)->assertOk();
         $order = Order::firstOrFail();
@@ -178,7 +178,7 @@ class StaffWorkflowTest extends TestCase
     public function test_paid_order_cannot_be_cancelled_and_fulfillment_follows_valid_transitions(): void
     {
         $product = $this->product();
-        $this->postJson('/pos/checkout', $this->payload($product, ['type' => 'Delivery', 'customer_id' => $this->customer()->id]))->assertOk();
+        $this->postJson('/pos/checkout', $this->payload($product, ['type' => 'Delivery', 'customer_id' => $this->customer()->id, 'address' => 'Silang, Cavite', 'delivery_zone' => 'Silang']))->assertOk();
         $order = Order::firstOrFail();
         $this->patchJson(route('staff.orders.status', $order), ['status' => 'Cancelled', 'version' => 1])->assertUnprocessable();
         $this->patchJson(route('staff.orders.status', $order), ['status' => 'Completed', 'version' => 1])->assertUnprocessable();

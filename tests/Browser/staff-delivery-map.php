@@ -94,16 +94,19 @@ $checks = <<<'JS'
     try {
         assert(!errors.length, errors.join('; '));
         assert(mapOptions.scrollWheelZoom === true, 'Scroll-wheel map zoom is enabled');
-        assert(byId('deliveryFee').readOnly, 'Fee must be calculated automatically');
+        assert(!byId('deliveryFee').readOnly, 'Fee can be entered manually');
         document.querySelector('.catalog-card').click();
         byId('tab-customer').click();
         byId('customerId').value = '1';
         byId('customerId').dispatchEvent(new Event('change'));
         byId('orderType').value = 'Delivery';
         byId('orderType').dispatchEvent(new Event('input'));
+        assert(byId('deliveryAddress').required, 'Delivery address is required');
+        assert(byId('deliveryZoneName').required && byId('deliveryZoneName').type === 'text', 'Delivery zone is a required free-text field');
+        assert(byId('deliveryFee').required, 'Delivery fee is required');
         assert(document.querySelector('[data-save]').disabled, 'Checkout blocked during lookup');
         await wait();
-        assert(byId('deliveryZoneName').textContent === 'Silang', 'Saved customer address gets a zone');
+        assert(byId('deliveryZoneName').value === 'Silang', 'Saved customer address gets a zone');
         assert(total() === 600 && Number(byId('deliveryFee').value) === 500, 'Saved address fee included in total');
         assert(!document.querySelector('[data-save]').disabled, 'Checkout enabled after lookup');
 
@@ -121,7 +124,7 @@ $checks = <<<'JS'
 
         mapEvents.click({latlng: point});
         await wait();
-        assert(byId('deliveryZoneName').textContent === 'Imus', 'Pin reverse geocodes and detects zone: ' + byId('deliveryMapStatus').textContent);
+        assert(byId('deliveryZoneName').value === 'Imus', 'Pin reverse geocodes and detects zone: ' + byId('deliveryMapStatus').textContent);
         assert(total() === 1000 && Number(byId('deliveryFee').value) === 900, 'Pinned zone updates fee and total');
 
         markerPoint = {...point, lat: 14.1438296, lng: 120.9034951};
@@ -130,7 +133,7 @@ $checks = <<<'JS'
         await wait();
         assert(reverseCoordinates.get('lat') === '14.1438296' && reverseCoordinates.get('lon') === '120.9034951', 'Dragging looks up the new pin coordinates');
         assert(byId('deliveryAddress').value === mendezAddress, 'Dragging preserves the complete Mendez map address');
-        assert(byId('deliveryZoneName').textContent === 'Mendez' && total() === 800, 'Dragging updates the Mendez zone, fee and order total');
+        assert(byId('deliveryZoneName').value === 'Mendez' && total() === 800, 'Dragging updates the Mendez zone, fee and order total');
 
         byId('deliveryLocationSearch').value = 'Silang';
         byId('searchDeliveryLocation').click();
@@ -166,7 +169,7 @@ $checks = <<<'JS'
         await wait();
         slowResponse(new Response(JSON.stringify({success: true, zone: {zone_name: 'Old zone', fee: 999}})));
         await wait();
-        assert(total() === 600 && byId('deliveryZoneName').textContent === 'Silang', 'Stale lookup cannot overwrite new address');
+        assert(total() === 600 && byId('deliveryZoneName').value === 'Silang', 'Stale lookup cannot overwrite new address');
 
         byId('orderType').value = 'Pickup';
         byId('orderType').dispatchEvent(new Event('input'));
@@ -178,11 +181,17 @@ $checks = <<<'JS'
         await wait();
         byId('amountTendered').value = '1000';
         byId('amountTendered').dispatchEvent(new Event('input'));
+        byId('deliveryZoneName').value = 'Remote barangay';
+        byId('deliveryZoneName').dispatchEvent(new Event('input'));
+        byId('deliveryFee').value = '123.45';
+        byId('deliveryFee').dispatchEvent(new Event('input'));
+        assert(total() === 223.45, 'Manual zone fee updates the total');
         byId('tab-payment').click();
         document.querySelector('[data-save="checkout"]').click();
         document.querySelector('[data-save="checkout"]').click();
         assert(checkoutCount === 1, 'Duplicate clicks send one request');
         assert(checkoutPayload.address === 'Unit 12, Silang, Cavite', 'Manual address is submitted exactly');
+        assert(checkoutPayload.delivery_zone === 'Remote barangay' && Number(checkoutPayload.delivery_fee) === 123.45, 'Manually typed zone and fee are submitted');
         assert(checkoutPayload.items[0].quantity === 1 && checkoutPayload.payment_method === 'Cash', 'Order payload retains product and payment');
         checkoutResponse(new Response(JSON.stringify({message: 'Test validation failure'}), {status: 422, headers: {'Content-Type': 'application/json'}}));
         await wait();

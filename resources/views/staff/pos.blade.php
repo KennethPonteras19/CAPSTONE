@@ -128,7 +128,7 @@
                 max="1000000"
                 step="0.01"
                 value="{{ $draft?->delivery_fee ?? 0 }}"
-                readonly
+                required
             >
         </label>
             <div class="full" id="deliveryMapHome"><div class="delivery-location" id="deliveryMapPanel">
@@ -208,12 +208,19 @@
                 </details>
                 <p id="deliveryMapStatus" class="delivery-map-help" role="status" aria-live="polite"></p>
 
-                <div id="deliveryZoneInfo" class="delivery-zone-info" aria-live="polite">
-                    <p>
-                        <strong>Delivery Zone:</strong>
-                        <span id="deliveryZoneName">Not selected</span>
-                    </p>
+                <label for="deliveryZoneName">Delivery Zone
+                    <input
+                        id="deliveryZoneName"
+                        type="text"
+                        maxlength="255"
+                        placeholder="Type a delivery zone"
+                        value="{{ $draft?->delivery_zone }}"
+                        required
+                    >
+                </label>
+                <p class="delivery-map-help">Configured zones fill in their fee automatically. For a custom zone, enter the delivery fee above.</p>
 
+                <div id="deliveryZoneInfo" class="delivery-zone-info" aria-live="polite">
                     <p>
                         <strong>Zone Fee:</strong>
                         <span id="deliveryZoneFee">Not calculated</span>

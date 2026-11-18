@@ -71,6 +71,7 @@ class StaffWorkspaceController extends Controller
             'type' => ['required', Rule::in(['Walk-in', 'Pickup', 'Delivery'])],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'address' => ['nullable', 'string', 'max:2000'],
+            'delivery_zone' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'delivery_fee' => [
                 'nullable',

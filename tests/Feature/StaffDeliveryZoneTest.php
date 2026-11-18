@@ -65,6 +65,7 @@ class StaffDeliveryZoneTest extends AuthenticationTestCase
         $payload = [
             'request_key' => (string) Str::uuid(), 'action' => 'checkout', 'type' => 'Delivery',
             'customer_id' => $customer->id, 'address' => 'Silang Hardware, Unit 12, Imus, Cavite',
+            'delivery_zone' => 'Imus',
             'delivery_fee' => 1, 'payment_method' => 'Cash', 'amount_tendered' => 1100,
             'items' => [['product_id' => $product->id, 'quantity' => 2]],
         ];
@@ -78,16 +79,59 @@ class StaffDeliveryZoneTest extends AuthenticationTestCase
         $this->assertSame(8, $product->fresh()->stock);
 
         $payload['request_key'] = (string) Str::uuid();
-        $payload['address'] = 'Outside the service area';
+        $payload['address'] = null;
         $this->postJson(route('pos.checkout'), $payload)->assertUnprocessable()
             ->assertJsonValidationErrors('order');
         $this->assertDatabaseCount('orders', 1);
         $this->assertSame(8, $product->fresh()->stock);
 
+        $payload['request_key'] = (string) Str::uuid();
         $payload['action'] = 'hold';
+        $payload['address'] = 'Outside the service area';
+        $payload['delivery_zone'] = 'Rural area';
+        $payload['delivery_fee'] = 250;
         $this->postJson(route('pos.checkout'), $payload)->assertOk();
         $draft = Order::where('status', 'Held')->firstOrFail();
-        $this->assertEquals(0, $draft->delivery_fee);
-        $this->assertEquals(200, $draft->total_amount);
+        $this->assertSame('Rural area', $draft->delivery_zone);
+        $this->assertEquals(250, $draft->delivery_fee);
+        $this->assertEquals(450, $draft->total_amount);
+    }
+
+    public function test_checkout_accepts_a_manually_typed_zone_and_fee(): void
+    {
+        $product = Product::create([
+            'name' => 'Cement', 'category' => 'Building Materials',
+            'stock' => 10, 'price' => 100, 'status' => 'Available',
+        ]);
+        $customer = Customer::create([
+            'name' => 'Manual Zone Buyer', 'address' => 'Saved address', 'is_active' => true,
+        ]);
+        $payload = [
+            'request_key' => (string) Str::uuid(), 'action' => 'checkout', 'type' => 'Delivery',
+            'customer_id' => $customer->id, 'address' => 'Entered delivery address',
+            'delivery_zone' => 'Remote barangay', 'delivery_fee' => 350,
+            'payment_method' => 'Cash', 'amount_tendered' => 450,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        ];
+
+        $this->postJson(route('pos.checkout'), $payload)->assertOk();
+        $order = Order::firstOrFail();
+        $this->assertSame('Entered delivery address', $order->address);
+        $this->assertSame('Remote barangay', $order->delivery_zone);
+        $this->assertEquals(350, $order->delivery_fee);
+        $this->assertEquals(450, $order->total_amount);
+
+        $payload['request_key'] = (string) Str::uuid();
+        $payload['address'] = null;
+        $this->postJson(route('pos.checkout'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('order');
+        $this->assertDatabaseCount('orders', 1);
+
+        $payload['request_key'] = (string) Str::uuid();
+        $payload['address'] = 'Entered delivery address';
+        unset($payload['delivery_fee']);
+        $this->postJson(route('pos.checkout'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('order');
+        $this->assertDatabaseCount('orders', 1);
     }
 }

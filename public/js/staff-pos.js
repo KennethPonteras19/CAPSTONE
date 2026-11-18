@@ -111,7 +111,7 @@
 
     function validFields(scope, draft = false) {
         for (const input of scope.querySelectorAll('input, textarea, select')) {
-            if (draft && ['customerId', 'deliveryAddress', 'paymentReference'].includes(input.id)) continue;
+            if (draft && ['customerId', 'deliveryAddress', 'deliveryZoneName', 'deliveryFee', 'paymentReference'].includes(input.id)) continue;
             if (!input.disabled && !input.checkValidity()) return invalid(input, input.validationMessage);
         }
         return true;
@@ -134,7 +134,8 @@
         if (!byId('customerId').value) return invalid(byId('customerId'), 'Select a saved customer for delivery.');
         if (!byId('deliveryAddress').value.trim()) return invalid(byId('deliveryAddress'), 'Enter a delivery address or select a location on the map.');
         if (locatingAddress) return invalid(byId('deliveryAddress'), 'Wait for the delivery zone lookup to finish.');
-        if (!deliveryMap.getSelectedZone()) return invalid(byId('deliveryAddress'), 'Check the delivery address: a supported delivery zone is required.');
+        if (!byId('deliveryZoneName').value.trim()) return invalid(byId('deliveryZoneName'), 'Enter a delivery zone.');
+        if (!byId('deliveryFee').checkValidity()) return invalid(byId('deliveryFee'), byId('deliveryFee').validationMessage);
         return true;
     }
 
@@ -162,7 +163,7 @@
     function updateProgress() {
         const customer = byId('customerId').value;
         tabs[0].querySelector('.step-check').hidden = !cart.length || cart.some(item => !productFor(item) || item.quantity > productFor(item).stock) || ![...panels[0].querySelectorAll('input'), ...cartPanel.querySelectorAll('input')].every(input => input.checkValidity());
-        tabs[1].querySelector('.step-check').hidden = !cart.length || ![...panels[1].querySelectorAll('input, textarea, select')].every(input => input.disabled || input.checkValidity()) || (byId('orderType').value === 'Delivery' && (!customer || !byId('deliveryAddress').value.trim() || locatingAddress || !deliveryMap.getSelectedZone()));
+        tabs[1].querySelector('.step-check').hidden = !cart.length || ![...panels[1].querySelectorAll('input, textarea, select')].every(input => input.disabled || input.checkValidity()) || (byId('orderType').value === 'Delivery' && (!customer || !byId('deliveryAddress').value.trim() || !byId('deliveryZoneName').value.trim() || locatingAddress));
     }
 
     app.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click', () => goToStep(Number(button.dataset.step))));
@@ -178,7 +179,20 @@
     const deliveryMap = window.createStaffDeliveryMap({
         onChange: () => { changed = true; },
         onZoneChange: zone => {
-            byId('deliveryFee').value = zone ? Number(zone.fee).toFixed(2) : '0.00';
+            const zoneInput = byId('deliveryZoneName');
+            const feeInput = byId('deliveryFee');
+            if (zone && zoneInput.dataset.manual !== 'true') {
+                zoneInput.value = zone.zone_name;
+                zoneInput.dataset.manual = 'false';
+            } else if (!zone && zoneInput.dataset.manual !== 'true') {
+                zoneInput.value = '';
+            }
+            if (zone && feeInput.dataset.manual !== 'true') {
+                feeInput.value = Number(zone.fee).toFixed(2);
+                feeInput.dataset.manual = 'false';
+            } else if (!zone && feeInput.dataset.manual !== 'true') {
+                feeInput.value = '0.00';
+            }
             updateTotals();
         },
         onBusyChange: busy => { locatingAddress = busy; updateSaveButtons(); updateProgress(); },
@@ -323,8 +337,11 @@
         const delivery = byId('orderType').value === 'Delivery';
         byId('deliveryDetails').hidden = !delivery;
         byId('deliveryFee').disabled = !delivery || saving;
+        byId('deliveryFee').required = delivery;
         byId('deliveryAddress').disabled = !delivery || saving;
         byId('deliveryAddress').required = delivery;
+        byId('deliveryZoneName').disabled = !delivery || saving;
+        byId('deliveryZoneName').required = delivery;
         byId('customerId').required = true;
         byId('existingCustomerField').hidden = false;
         byId('paymentReference').required = ['Online', 'Cheque'].includes(byId('paymentMethod').value);
@@ -368,7 +385,7 @@
         const payload = {
             request_key: app.dataset.key, order_id: data.draft?.id, version: data.draft?.version,
             action, type: byId('orderType').value, customer_id: byId('customerId').value || null,
-            address: byId('deliveryAddress').value || null, notes: byId('orderNotes').value || null,
+            address: byId('deliveryAddress').value || null, delivery_zone: byId('deliveryZoneName').value.trim() || null, notes: byId('orderNotes').value || null,
             delivery_fee: byId('deliveryFee').value || 0, payment_method: byId('paymentMethod').value,
             amount_tendered: byId('paymentMethod').value === 'Charge' ? 0 : (byId('amountTendered').value || 0),
             reference: byId('paymentReference').value || null,
@@ -425,11 +442,25 @@
         if (!byId('deliveryAddress').value.trim() || !byId('deliveryAddress').dataset.manual) {
             byId('deliveryAddress').value = customer?.address || '';
         }
+        byId('deliveryZoneName').value = '';
+        byId('deliveryZoneName').dataset.manual = 'false';
+        byId('deliveryFee').value = '0.00';
+        byId('deliveryFee').dataset.manual = 'false';
         deliveryMap.reset();
         updateTotals();
         changed = true;
     });
     byId('deliveryAddress').addEventListener('input', () => { byId('deliveryAddress').dataset.manual = 'true'; changed = true; });
+    byId('deliveryZoneName').dataset.manual = byId('deliveryZoneName').value ? 'true' : 'false';
+    byId('deliveryFee').dataset.manual = data.draft?.delivery_zone ? 'true' : 'false';
+    byId('deliveryZoneName').addEventListener('input', () => {
+        byId('deliveryZoneName').dataset.manual = 'true';
+        byId('deliveryFee').value = '';
+        byId('deliveryFee').dataset.manual = 'true';
+        updateTotals();
+        changed = true;
+    });
+    byId('deliveryFee').addEventListener('input', () => { byId('deliveryFee').dataset.manual = 'true'; changed = true; });
     byId('orderNotes').addEventListener('input', () => { changed = true; });
     byId('clearCart').addEventListener('click', () => { if (window.confirm('Clear the current cart? Saved orders will remain in Orders.')) { cart = []; changed = false; renderCart(); showError(''); } });
     document.querySelectorAll('[data-save]').forEach(button => button.addEventListener('click', () => save(button.dataset.save)));
