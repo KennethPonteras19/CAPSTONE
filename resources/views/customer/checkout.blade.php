@@ -632,7 +632,7 @@
                         </strong>
 
                         <span>
-                            ${quantity} × ₱${price.toFixed(2)}
+                            ${quantity} ${CustomerWorkspace.escape(item.unit)} × ₱${price.toFixed(2)}
                         </span>
 
                     </div>
@@ -1097,7 +1097,7 @@
                     address: fulfillmentMethod === 'delivery' ? deliveryAddress : null,
                     date: document.getElementById(fulfillmentMethod + 'Date').value,
                     time: '08:00',
-                    items: cart.map(item => ({product_id: item.id, quantity: item.quantity, expected_price: item.price}))
+                    items: cart.map(item => ({item_type: item.item_type, item_id: item.id, quantity: item.quantity, expected_price: item.price}))
                 });
                 alert('Order placed successfully! Order number: ' + result.number);
                 window.location.href = result.redirect;

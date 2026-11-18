@@ -2,6 +2,7 @@
 namespace App\Services;
 
 use App\Models\Admin;
+use App\Models\Consumable;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderPayment;
@@ -165,10 +166,35 @@ class StaffOrderService
                 $this->fail('Enter a delivery address.');
             }
 
+            $normalizedItems = [];
+            foreach ($data['items'] as $item) {
+                $type = $item['item_type'] ?? 'product';
+                $id = (int) ($item['item_id'] ?? $item['product_id'] ?? 0);
+                if (! in_array($type, ['product', 'consumable'], true) || $id < 1) {
+                    $this->fail('A selected item is invalid. Refresh the catalog and try again.');
+                }
+                $key = $type.':'.$id;
+                if (isset($normalizedItems[$key])) {
+                    $this->fail('Each item can appear only once in the order.');
+                }
+                $item['item_type'] = $type;
+                $item['item_id'] = $id;
+                $normalizedItems[$key] = $item;
+            }
+
             $products = Product::whereIn(
                 'id',
-                array_column($data['items'], 'product_id')
+                collect($normalizedItems)->where('item_type', 'product')->pluck('item_id')->all()
             )
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            $consumables = Consumable::whereIn(
+                'id',
+                collect($normalizedItems)->where('item_type', 'consumable')->pluck('item_id')->all()
+            )
+                ->where('is_active', true)
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
@@ -178,32 +204,32 @@ class StaffOrderService
             $subtotal = 0;
             $discount = 0;
 
-            foreach ($data['items'] as $item) {
-                $product = $products->get($item['product_id']);
+            foreach ($normalizedItems as $item) {
+                $stockItem = $item['item_type'] === 'product'
+                    ? $products->get($item['item_id'])
+                    : $consumables->get($item['item_id']);
 
-                if (!$product) {
-                    $this->fail(
-                        'A selected product is no longer available.'
-                    );
+                if (! $stockItem) {
+                    $this->fail('A selected item is no longer available.');
                 }
 
-                if (!$draft && $item['quantity'] > $product->stock) {
-                    $this->fail(
-                        "{$product->name}: only {$product->stock} available. " .
-                        'Refresh the catalog and adjust the quantity.'
-                    );
+                $quantity = round((float) $item['quantity'], 3);
+                if ($item['item_type'] === 'product' && $quantity !== (float) (int) $quantity) {
+                    $this->fail("{$stockItem->name} is sold in whole {$stockItem->stock_unit} units.");
                 }
 
-                $price = self::cents($product->price);
+                if (! $draft && $quantity > (float) $stockItem->stock) {
+                    $unit = $stockItem instanceof Consumable ? $stockItem->unit : $stockItem->stock_unit;
+                    $this->fail("{$stockItem->name}: only {$stockItem->stock} {$unit} available. Refresh the catalog and adjust the quantity.");
+                }
+
+                $price = self::cents($stockItem->price);
 
                 if (
                     isset($item['expected_price']) &&
                     self::cents($item['expected_price']) !== $price
                 ) {
-                    $this->fail(
-                        "{$product->name} has a new price. " .
-                        'Refresh the catalog and review the total before saving.'
-                    );
+                    $this->fail("{$stockItem->name} has a new price. Refresh the catalog and review the total before saving.");
                 }
 
                 if ($price < 0) {
@@ -214,7 +240,7 @@ class StaffOrderService
                 }
 
                 // Use integer cents to avoid rounding drift.
-                $gross = $price * $item['quantity'];
+                $gross = (int) round($price * $quantity);
                 $percent = $item['discount_percent'] ?? 0;
 
                 $lineDiscount = (int) round(
@@ -225,9 +251,11 @@ class StaffOrderService
                 $discount += $lineDiscount;
 
                 $lines[] = [
-                    'product_id' => $product->id,
-                    'name' => $product->name,
-                    'quantity' => $item['quantity'],
+                    'product_id' => $item['item_type'] === 'product' ? $stockItem->id : null,
+                    'consumable_id' => $item['item_type'] === 'consumable' ? $stockItem->id : null,
+                    'name' => $stockItem->name,
+                    'unit' => $item['item_type'] === 'consumable' ? $stockItem->unit : $stockItem->stock_unit,
+                    'quantity' => $quantity,
                     'unit_price' => $price / 100,
                     'discount_percent' => $percent,
                     'discount_amount' => $lineDiscount / 100,
@@ -347,10 +375,15 @@ class StaffOrderService
 
             if (!$draft) {
                 foreach ($lines as $line) {
-                    $product = $products[$line['product_id']];
-                    $product->stock -= $line['quantity'];
-
-                    $this->saveStock($product);
+                    if ($line['consumable_id']) {
+                        $consumable = $consumables[$line['consumable_id']];
+                        $consumable->stock = (float) $consumable->stock - (float) $line['quantity'];
+                        $consumable->save();
+                    } else {
+                        $product = $products[$line['product_id']];
+                        $product->stock -= $line['quantity'];
+                        $this->saveStock($product);
+                    }
                 }
 
                 if ($paid > 0) {
@@ -468,10 +501,20 @@ class StaffOrderService
 
             if ($status === 'Cancelled' && !$order->isDraft()) {
                 $items = $order->items()
-                    ->orderBy('product_id')
+                    ->orderBy('id')
                     ->get();
 
                 foreach ($items as $item) {
+                    if ($item->consumable_id) {
+                        $consumable = Consumable::lockForUpdate()->find($item->consumable_id);
+                        if (! $consumable) {
+                            $this->fail('A consumable was removed. Ask an administrator to reconcile its stock before cancelling.');
+                        }
+                        $consumable->stock = (float) $consumable->stock + (float) $item->quantity;
+                        $consumable->save();
+                        continue;
+                    }
+
                     $product = Product::lockForUpdate()
                         ->find($item->product_id);
 

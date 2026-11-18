@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\Consumable;
 use App\Services\CustomerOrderService;
 use App\Services\StaffOrderService;
 use App\Support\ModuleAccess;
@@ -27,7 +28,8 @@ class CustomerWorkspaceController extends Controller
     {
         return view('customer.order', [
             'products' => collect($service->catalog(
-                Product::orderBy('name')->orderBy('id')->get()
+                Product::orderBy('name')->orderBy('id')->get(),
+                Consumable::where('is_active', true)->orderBy('name')->orderBy('id')->get()
             )),
             'customerCart' => $service->snapshot($service->cart($request->user('customer'))),
         ]);
@@ -43,8 +45,10 @@ class CustomerWorkspaceController extends Controller
         $data = $request->validate([
             'version' => ['required', 'integer', 'min:1'],
             'items' => ['present', 'array', 'list', 'max:100'],
-            'items.*.product_id' => ['required', 'integer', 'distinct'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'items.*.item_type' => ['nullable', Rule::in(['product', 'consumable'])],
+            'items.*.item_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.product_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
         ]);
 
         return response()->json($service->updateCart($request->user('customer'), $data));
@@ -74,8 +78,10 @@ class CustomerWorkspaceController extends Controller
             'date' => ['required', 'date_format:Y-m-d', 'after:today'],
             'time' => ['required', Rule::in($times)],
             'items' => ['required', 'array', 'list', 'min:1', 'max:100'],
-            'items.*.product_id' => ['required', 'integer', 'distinct'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'items.*.item_type' => ['nullable', Rule::in(['product', 'consumable'])],
+            'items.*.item_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.product_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
             'items.*.expected_price' => ['required', 'numeric', 'min:0', 'max:99999999', 'decimal:0,2'],
         ]);
         $order = $service->checkout($request->user('customer'), $data, $workflow);

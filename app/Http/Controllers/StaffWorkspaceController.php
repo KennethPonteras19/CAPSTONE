@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StaffCustomerRequest;
 use App\Models\Customer;
+use App\Models\Consumable;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sale;
@@ -28,15 +29,7 @@ class StaffWorkspaceController extends Controller
         );
 
         return view('staff.pos', [
-            'products' => Product::orderBy('name')->get([
-                'id',
-                'name',
-                'category',
-                'price',
-                'stock',
-                'stock_unit',
-                'image_path',
-            ]),
+            'products' => $this->posCatalog(),
             'customers' => Customer::where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name', 'phone', 'address']),
@@ -46,19 +39,35 @@ class StaffWorkspaceController extends Controller
 
     public function catalog()
     {
-        return response()
-            ->json(
-                Product::orderBy('name')->get([
-                    'id',
-                    'name',
-                    'category',
-                    'price',
-                    'stock',
-                    'stock_unit',
-                    'image_path',
-                ])
-            )
+        return response()->json($this->posCatalog())
             ->header('Cache-Control', 'no-store');
+    }
+
+    private function posCatalog()
+    {
+        $products = Product::orderBy('name')->get([
+            'id', 'name', 'category', 'price', 'stock', 'stock_unit', 'image_path',
+        ])->map(fn (Product $product) => array_merge($product->toArray(), [
+            'item_type' => 'product',
+            'unit' => $product->stock_unit ?: 'piece',
+        ]));
+
+        $consumables = Consumable::where('is_active', true)->orderBy('name')->get([
+            'id', 'name', 'category', 'unit', 'price', 'stock',
+        ])->map(fn (Consumable $consumable) => [
+            'id' => (int) $consumable->id,
+            'item_type' => 'consumable',
+            'name' => $consumable->name,
+            'category' => $consumable->category ?: 'Consumables',
+            'price' => (float) $consumable->price,
+            'stock' => (float) $consumable->stock,
+            'unit' => $consumable->unit ?: 'pcs',
+            'image_url' => null,
+        ]);
+
+        return $products->concat($consumables)
+            ->sortBy(fn (array $item) => mb_strtolower($item['name']))
+            ->values();
     }
 
     public function checkout(Request $request, StaffOrderService $service)
@@ -106,17 +115,15 @@ class StaffWorkspaceController extends Controller
                 ),
             ],
             'items' => ['required', 'array', 'min:1', 'max:100'],
-            'items.*.product_id' => [
-                'required',
-                'integer',
-                'distinct',
-                'exists:products,id',
-            ],
+            'items.*.item_type' => ['nullable', Rule::in(['product', 'consumable'])],
+            'items.*.item_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.product_id' => ['nullable', 'integer', 'min:1', 'exists:products,id'],
             'items.*.quantity' => [
                 'required',
-                'integer',
-                'min:1',
+                'numeric',
+                'min:0.001',
                 'max:1000000',
+                'decimal:0,3',
             ],
             'items.*.expected_price' => [
                 'nullable',

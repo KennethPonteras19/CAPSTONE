@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\CustomerCart;
+use App\Models\Consumable;
 use App\Models\Order;
 use App\Models\Product;
 use Illuminate\Support\Collection;
@@ -26,15 +27,26 @@ class CustomerOrderService
         $cutout = config('product_images.customer_cutouts', [])[$product->image_path] ?? null;
         $imageUrl = $cutout && is_file(public_path($cutout)) ? asset($cutout) : $product->image_url;
 
-        return ['id' => $product->id, 'name' => $product->name, 'category' => $product->category,
+        return ['id' => $product->id, 'item_type' => 'product', 'name' => $product->name, 'category' => $product->category,
             'price' => (float) $product->price, 'stock' => max(0, (int) $product->stock),
             'unit' => $product->stock_unit ?: 'piece', 'image_url' => $imageUrl];
     }
 
-    public function catalog(Collection $products): array
+    public function consumable(Consumable $consumable): array
+    {
+        return [
+            'id' => (int) $consumable->id, 'item_type' => 'consumable',
+            'name' => $consumable->name, 'category' => $consumable->category ?: 'Consumables',
+            'price' => (float) $consumable->price, 'stock' => max(0, (float) $consumable->stock),
+            'unit' => $consumable->unit ?: 'pcs', 'image_url' => null,
+        ];
+    }
+
+    public function catalog(Collection $products, ?Collection $consumables = null): array
     {
         $entries = [];
         $families = [];
+        $consumables ??= collect();
 
         foreach ($products as $product) {
             $item = $this->product($product);
@@ -63,6 +75,11 @@ class CustomerOrderService
             $families[$key]['variants'][] = array_merge($item, [
                 'variant_label' => $variant['label'],
             ]);
+        }
+
+        foreach ($consumables as $consumable) {
+            $item = $this->consumable($consumable);
+            $entries[] = ['name' => $item['name'], 'category' => $item['category'], 'variants' => [$item]];
         }
 
         foreach ($families as $family) {
@@ -113,14 +130,18 @@ class CustomerOrderService
 
     public function snapshot(CustomerCart $cart): array
     {
-        $products = Product::whereIn('id', array_column($cart->items, 'product_id'))->get()->keyBy('id');
-        $items = array_map(function ($item) use ($products) {
-            $product = $products->get($item['product_id']);
+        $references = collect($cart->items)->map(fn (array $item) => $this->reference($item));
+        $products = Product::whereIn('id', $references->where('type', 'product')->pluck('id'))->get()->keyBy('id');
+        $consumables = Consumable::whereIn('id', $references->where('type', 'consumable')->pluck('id'))->get()->keyBy('id');
+        $items = array_map(function ($item) use ($products, $consumables) {
+            ['type' => $type, 'id' => $id] = $this->reference($item);
+            $stockItem = $type === 'product' ? $products->get($id) : $consumables->get($id);
+            $summary = $stockItem
+                ? ($type === 'product' ? $this->product($stockItem) : $this->consumable($stockItem))
+                : ['id' => $id, 'item_type' => $type, 'name' => 'Unavailable item', 'category' => 'Others',
+                    'price' => 0, 'stock' => 0, 'unit' => $type === 'consumable' ? 'pcs' : 'piece', 'image_url' => null];
 
-            return array_merge($product ? $this->product($product) : [
-                'id' => $item['product_id'], 'name' => 'Unavailable product', 'category' => 'Others',
-                'price' => 0, 'stock' => 0, 'unit' => 'piece',
-            ], ['quantity' => $item['quantity']]);
+            return array_merge($summary, ['quantity' => (float) $item['quantity']]);
         }, $cart->items);
 
         return ['items' => $items, 'version' => $cart->version, 'checkout_key' => $cart->checkout_key];
@@ -132,18 +153,30 @@ class CustomerOrderService
             Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
             $cart = $this->cart($customer);
             abort_if($cart->version !== (int) $data['version'], 409, 'Your cart changed in another window. Reload this page.');
-            $products = Product::whereIn('id', array_column($data['items'], 'product_id'))->get()->keyBy('id');
-            $previous = collect($cart->items)->keyBy('product_id');
+            $references = collect($data['items'])->map(fn (array $item) => $this->reference($item));
+            $products = Product::whereIn('id', $references->where('type', 'product')->pluck('id'))->get()->keyBy('id');
+            $consumables = Consumable::whereIn('id', $references->where('type', 'consumable')->pluck('id'))
+                ->where('is_active', true)->get()->keyBy('id');
+            $previous = collect($cart->items)->keyBy(fn (array $item) => $this->reference($item)['type'].':'.$this->reference($item)['id']);
             $items = [];
+            $seen = [];
             foreach ($data['items'] as $item) {
-                $product = $products->get($item['product_id']);
-                $increasing = $item['quantity'] > ($previous->get($item['product_id'])['quantity'] ?? 0);
+                ['type' => $type, 'id' => $id] = $this->reference($item);
+                $key = $type.':'.$id;
+                if (isset($seen[$key])) $this->fail('Each item can appear only once in the cart.');
+                $seen[$key] = true;
+                $stockItem = $type === 'product' ? $products->get($id) : $consumables->get($id);
+                $quantity = round((float) $item['quantity'], 3);
+                if ($type === 'product' && $quantity !== (float) (int) $quantity) {
+                    $this->fail('Products are sold in whole units.');
+                }
+                $increasing = $quantity > ($previous->get($key)['quantity'] ?? 0);
                 // Always allow removing/reducing stale lines. Otherwise two
                 // unavailable products could prevent either one being removed.
-                if ($increasing && (! $product || $product->stock < $item['quantity'])) {
-                    $this->fail('A product is unavailable or has insufficient stock. Reload and review your cart.');
+                if ($increasing && (! $stockItem || $stockItem->stock < $quantity)) {
+                    $this->fail('An item is unavailable or has insufficient stock. Reload and review your cart.');
                 }
-                $items[] = ['product_id' => (int) $item['product_id'], 'quantity' => (int) $item['quantity']];
+                $items[] = ['item_type' => $type, 'item_id' => $id, 'quantity' => $quantity];
             }
             $cart->update(['items' => $items, 'version' => $cart->version + 1, 'checkout_key' => (string) Str::uuid()]);
 
@@ -166,32 +199,44 @@ class CustomerOrderService
             if (! count($cart->items)) {
                 $this->fail('Your cart is empty.');
             }
-            $expected = collect($data['items'])->keyBy('product_id');
+            $expected = collect($data['items'])->keyBy(fn (array $item) => $this->reference($item)['type'].':'.$this->reference($item)['id']);
             if ($expected->count() !== count($cart->items)) {
                 $this->fail('Your cart changed. Reload checkout and review your order.');
             }
-            $products = Product::whereIn('id', array_column($cart->items, 'product_id'))
+            $references = collect($cart->items)->map(fn (array $item) => $this->reference($item));
+            $products = Product::whereIn('id', $references->where('type', 'product')->pluck('id'))
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $consumables = Consumable::whereIn('id', $references->where('type', 'consumable')->pluck('id'))
+                ->where('is_active', true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $lines = [];
             $subtotal = 0;
             foreach ($cart->items as $item) {
-                $product = $products->get($item['product_id']);
-                if (! $product || $product->stock < $item['quantity']) {
-                    $this->fail('A product is unavailable or has insufficient stock. Return to your cart and review it.');
+                ['type' => $type, 'id' => $id] = $this->reference($item);
+                $stockItem = $type === 'product' ? $products->get($id) : $consumables->get($id);
+                if (! $stockItem || $stockItem->stock < $item['quantity']) {
+                    $this->fail('An item is unavailable or has insufficient stock. Return to your cart and review it.');
                 }
-                $price = StaffOrderService::cents($product->price);
-                $reviewed = $expected->get($product->id);
-                if (! $reviewed || (int) $reviewed['quantity'] !== $item['quantity']
+                $price = StaffOrderService::cents($stockItem->price);
+                $reviewed = $expected->get($type.':'.$id);
+                if (! $reviewed || round((float) $reviewed['quantity'], 3) !== round((float) $item['quantity'], 3)
                     || StaffOrderService::cents($reviewed['expected_price']) !== $price) {
                     $this->fail('Product prices or quantities changed. Reload checkout to review the current total.');
                 }
                 if ($price < 0) {
                     $this->fail('A product price is invalid. Please contact the store.');
                 }
-                $total = $price * $item['quantity'];
+                if ($type === 'product' && (float) $item['quantity'] !== (float) (int) $item['quantity']) {
+                    $this->fail('Products are sold in whole units.');
+                }
+                $total = (int) round($price * (float) $item['quantity']);
                 $subtotal += $total;
-                $lines[] = ['product_id' => $product->id, 'name' => $product->name,
-                    'quantity' => $item['quantity'], 'unit_price' => $price / 100, 'total_amount' => $total / 100];
+                $lines[] = [
+                    'product_id' => $type === 'product' ? $stockItem->id : null,
+                    'consumable_id' => $type === 'consumable' ? $stockItem->id : null,
+                    'name' => $stockItem->name,
+                    'unit' => $type === 'consumable' ? $stockItem->unit : $stockItem->stock_unit,
+                    'quantity' => (float) $item['quantity'], 'unit_price' => $price / 100, 'total_amount' => $total / 100,
+                ];
             }
             $fee = $data['fulfillment'] === 'delivery' ? StaffOrderService::cents(config('customer.delivery_fee')) : 0;
             if ($subtotal + $fee > 9999999999) {
@@ -213,9 +258,15 @@ class CustomerOrderService
             ]);
             $order->items()->createMany($lines);
             foreach ($lines as $line) {
-                $product = $products->get($line['product_id']);
-                $product->stock -= $line['quantity'];
-                $workflow->saveStock($product);
+                if ($line['consumable_id']) {
+                    $consumable = $consumables->get($line['consumable_id']);
+                    $consumable->stock = (float) $consumable->stock - (float) $line['quantity'];
+                    $consumable->save();
+                } else {
+                    $product = $products->get($line['product_id']);
+                    $product->stock -= $line['quantity'];
+                    $workflow->saveStock($product);
+                }
             }
             $workflow->syncSales($order);
             $cart->update(['items' => [], 'version' => $cart->version + 1, 'checkout_key' => (string) Str::uuid()]);
@@ -228,5 +279,17 @@ class CustomerOrderService
     private function fail(string $message): never
     {
         throw ValidationException::withMessages(['order' => $message]);
+    }
+
+    private function reference(array $item): array
+    {
+        $type = $item['item_type'] ?? 'product';
+        $id = (int) ($item['item_id'] ?? $item['product_id'] ?? 0);
+
+        if (! in_array($type, ['product', 'consumable'], true) || $id < 1) {
+            $this->fail('A selected item is invalid. Reload the page and try again.');
+        }
+
+        return ['type' => $type, 'id' => $id];
     }
 }

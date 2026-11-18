@@ -3,7 +3,11 @@
     if (!app) return;
     const data = window.staffPosData;
     let products = data.products;
-    let cart = (data.draft?.items || []).map(item => ({product_id: item.product_id, quantity: item.quantity, discount_percent: Number(item.discount_percent), name: item.name}));
+    let cart = (data.draft?.items || []).map(item => ({
+        item_type: item.consumable_id ? 'consumable' : 'product',
+        item_id: item.consumable_id || item.product_id,
+        quantity: Number(item.quantity), discount_percent: Number(item.discount_percent), name: item.name,
+    }));
     let saving = false;
     let changed = false;
     let leaving = false;
@@ -48,7 +52,9 @@
     }));
     const money = cents => new Intl.NumberFormat('en-PH', {style: 'currency', currency: 'PHP'}).format(cents / 100);
     const cents = value => Math.round((Number(value) || 0) * 100);
-    const productFor = item => products.find(product => product.id === item.product_id);
+    const itemKey = item => `${item.item_type || 'product'}-${item.item_id ?? item.product_id ?? item.id}`;
+    const productFor = item => products.find(product => product.item_type === (item.item_type || 'product')
+        && product.id === Number(item.item_id ?? item.product_id));
     const errorBox = byId('posError');
     const showError = message => {
         errorBox.textContent = message;
@@ -85,7 +91,7 @@
         const fields = {customer_id: 'customerId', customer_name: 'customerName', customer_phone: 'customerPhone', address: 'deliveryAddress', delivery_zone: 'deliveryZoneManual', notes: 'orderNotes', type: 'orderType', payment_method: 'paymentMethod', amount_tendered: 'amountTendered', reference: 'paymentReference'};
         Object.entries(errors).forEach(([key, messages]) => {
             const itemField = key.match(/^items\.(\d+)\.(quantity|discount_percent)$/);
-            const input = itemField ? byId(`cart-${cart[Number(itemField[1])]?.product_id}-${itemField[2]}`) : byId(fields[key]);
+            const input = itemField ? byId(`cart-${itemKey(cart[Number(itemField[1])] || {})}-${itemField[2]}`) : byId(fields[key]);
             if (!input) return;
             markFieldError(input, [].concat(messages).join(' '));
         });
@@ -239,16 +245,18 @@
                 photo.addEventListener('error', () => photo.replaceWith(element('span', '▦')));
                 picture.replaceChildren(photo);
             }
-            const stock = element('small', product.stock > 0 ? `${product.stock} ${product.stock_unit || 'units'} in stock` : 'Out of stock (0)', product.stock > 0 ? 'stock-badge in-stock' : 'stock-badge out-of-stock');
-            stock.title = `${product.stock} ${product.stock_unit || 'units'} available`;
+            const unit = product.unit || product.stock_unit || 'units';
+            const stock = element('small', product.stock > 0 ? `${product.stock} ${unit} in stock` : 'Out of stock (0)', product.stock > 0 ? 'stock-badge in-stock' : 'stock-badge out-of-stock');
+            stock.title = `${product.stock} ${unit} available`;
             card.classList.toggle('is-unavailable', product.stock <= 0);
             card.append(picture, element('strong', product.name), element('small', product.category),
-                element('span', money(cents(product.price)), 'price'), stock);
+                element('span', `${money(cents(product.price))} / ${unit}`, 'price'), stock);
             card.addEventListener('click', () => {
-                const existing = cart.find(item => item.product_id === product.id);
-                if (existing && existing.quantity >= product.stock) { showError(`Only ${product.stock} ${product.name} available.`); return; }
-                if (existing) existing.quantity++;
-                else cart.push({product_id: product.id, quantity: 1, discount_percent: 0, name: product.name});
+                const existing = cart.find(item => itemKey(item) === itemKey(product));
+                const addition = Math.min(1, product.stock - (existing?.quantity || 0));
+                if (existing && addition <= 0) { showError(`Only ${product.stock} ${unit} of ${product.name} available.`); return; }
+                if (existing) existing.quantity = Math.round((existing.quantity + addition) * 1000) / 1000;
+                else cart.push({item_type: product.item_type, item_id: product.id, quantity: Math.min(1, product.stock), discount_percent: 0, name: product.name});
                 changed = true;
                 showError('');
                 renderCart();
@@ -282,13 +290,20 @@
                 const wrapper = element('label', label);
                 const input = document.createElement('input');
                 Object.assign(input, {type: 'number', min, max, step, value: item[key], required: true});
-                input.id = `cart-${item.product_id}-${key}`;
+                input.id = `cart-${itemKey(item)}-${key}`;
+                if (key === 'quantity' && product?.item_type === 'consumable') {
+                    input.min = '0.001';
+                    input.step = '0.001';
+                }
                 input.addEventListener('input', () => { if (!input.checkValidity()) return; item[key] = Number(input.value); changed = true; updateTotals(); });
                 if (key === 'quantity') {
                     wrapper.classList.add('quantity-field');
                     const controls = element('span', undefined, 'quantity-controls');
                     const adjust = (amount) => {
-                        const next = Math.max(1, Math.min(product?.stock || 1000000, (Number(input.value) || 1) + amount));
+                        const current = Number(input.value) || 1;
+                        const increment = product?.item_type === 'consumable' && amount < 0 && current <= 1 ? 0.001 : 1;
+                        const next = Math.max(product?.item_type === 'consumable' ? 0.001 : 1,
+                            Math.min(product?.stock || 1000000, current + (amount < 0 ? -increment : increment)));
                         input.value = next;
                         input.dispatchEvent(new Event('input', {bubbles: true}));
                     };
@@ -306,9 +321,9 @@
                     details.append(element('summary', 'Discount'), wrapper); fields.append(details);
                 }
             });
-            row.append(picture, header, element('p', product ? `${money(cents(product.price))} / ${product.stock_unit || 'unit'}` : 'Remove this item to continue.', 'sync-note'), fields);
+            row.append(picture, header, element('p', product ? `${money(cents(product.price))} / ${product.unit || product.stock_unit || 'unit'}` : 'Remove this item to continue.', 'sync-note'), fields);
             const lineTotal = element('p', '', 'line-subtotal');
-            lineTotal.dataset.productTotal = item.product_id;
+            lineTotal.dataset.productTotal = itemKey(item);
             row.append(lineTotal);
             container.append(row);
         });
@@ -318,7 +333,7 @@
 
     function totals() {
         let subtotal = 0, discount = 0;
-        cart.forEach(item => { const gross = cents(productFor(item)?.price) * item.quantity; subtotal += gross; discount += Math.round(gross * item.discount_percent / 100); });
+        cart.forEach(item => { const gross = Math.round(cents(productFor(item)?.price) * item.quantity); subtotal += gross; discount += Math.round(gross * item.discount_percent / 100); });
         const fee = byId('orderType').value === 'Delivery' ? cents(byId('deliveryFee').value) : 0;
         return {subtotal, discount, total: subtotal - discount + fee};
     }
@@ -326,8 +341,8 @@
     function updateTotals() {
         const values = totals();
         cart.forEach(item => {
-            const gross = cents(productFor(item)?.price) * item.quantity;
-            const line = app.querySelector(`[data-product-total="${item.product_id}"]`);
+            const gross = Math.round(cents(productFor(item)?.price) * item.quantity);
+            const line = app.querySelector(`[data-product-total="${itemKey(item)}"]`);
             if (line) line.textContent = `Item subtotal: ${money(gross - Math.round(gross * item.discount_percent / 100))}`;
         });
         const isCash = byId('paymentMethod').value === 'Cash';
@@ -379,7 +394,7 @@
             if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error();
             const latest = await response.json();
             // Recompute cart totals from the same current catalog used by checkout.
-            const priceChanged = cart.some(item => cents(productFor(item)?.price) !== cents(latest.find(product => product.id === item.product_id)?.price));
+            const priceChanged = cart.some(item => cents(productFor(item)?.price) !== cents(latest.find(product => itemKey(product) === itemKey(item))?.price));
             products = latest;
             const select = byId('categoryFilter');
             const previous = select.value;
@@ -414,7 +429,8 @@
             delivery_fee: byId('deliveryFee').value || null, payment_method: byId('paymentMethod').value,
             amount_tendered: byId('paymentMethod').value === 'Charge' ? 0 : (byId('amountTendered').value || 0),
             reference: byId('paymentReference').value || null,
-            items: cart.map(item => ({product_id: item.product_id, quantity: item.quantity, discount_percent: item.discount_percent, expected_price: productFor(item).price})),
+            items: cart.map(item => ({item_type: item.item_type || 'product', item_id: item.item_id ?? item.product_id,
+                quantity: item.quantity, discount_percent: item.discount_percent, expected_price: productFor(item).price})),
         };
         saving = true;
         app.setAttribute('aria-busy', 'true');

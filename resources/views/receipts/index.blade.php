@@ -44,7 +44,7 @@
                     <form action="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" method="GET" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="Return" @else target="_blank" @endif>
                         @foreach($order->items as $item)
                             <label for="returnQty{{ $item->id }}">{{ $item->name }} (sold: {{ $item->quantity }})</label>
-                            <input class="return-quantity" id="returnQty{{ $item->id }}" name="quantities[{{ $item->id }}]" type="number" min="0" max="{{ $item->quantity }}" step="1" value="0" required>
+                            <input class="return-quantity" id="returnQty{{ $item->id }}" name="quantities[{{ $item->id }}]" type="number" min="0" max="{{ $item->quantity }}" step="0.001" value="0" required>
                         @endforeach
                         <label for="returnReason">Reason for return</label>
                         <input id="returnReason" name="reason" maxlength="500" required>

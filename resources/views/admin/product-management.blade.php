@@ -466,6 +466,26 @@
                             Meter (m)
                         </option>
 
+                        <option value="yd">
+                            Yard (yd)
+                        </option>
+
+                        <option value="ft">
+                            Foot (ft)
+                        </option>
+
+                        <option value="in">
+                            Inch (in)
+                        </option>
+
+                        <option value="cm">
+                            Centimeter (cm)
+                        </option>
+
+                        <option value="mm">
+                            Millimeter (mm)
+                        </option>
+
                         <option value="L">
                             Liter (L)
                         </option>

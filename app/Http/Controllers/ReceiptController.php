@@ -95,7 +95,7 @@ class ReceiptController extends Controller
         if ($template === 'return' && $request->has('quantities')) {
             $data = $request->validate([
                 'quantities' => ['required', 'array', 'max:100'],
-                'quantities.*' => ['required', 'integer', 'min:0', 'max:1000000'],
+                'quantities.*' => ['required', 'numeric', 'min:0', 'max:1000000', 'decimal:0,3'],
                 'reason' => ['required', 'string', 'max:500'],
             ]);
             foreach ($data['quantities'] as $id => $quantity) {
@@ -104,8 +104,8 @@ class ReceiptController extends Controller
                     throw ValidationException::withMessages(['quantities' => 'Return quantities must belong to this order and cannot exceed the quantity sold.']);
                 }
                 if ($quantity > 0) {
-                    $cents = (int) round(round($item->total_amount * 100) * $quantity / $item->quantity);
-                    $returnLines[] = ['item' => $item, 'quantity' => (int) $quantity, 'amount' => $cents / 100];
+                    $cents = (int) round(round($item->total_amount * 100) * (float) $quantity / (float) $item->quantity);
+                    $returnLines[] = ['item' => $item, 'quantity' => (float) $quantity, 'amount' => $cents / 100];
                     $returnTotal += $cents;
                 }
             }

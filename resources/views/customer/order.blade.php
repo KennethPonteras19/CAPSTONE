@@ -61,7 +61,7 @@
         <!-- PRODUCT COUNT -->
         <div class="product-heading">
 
-            <h2>Available Products</h2>
+            <h2>Available Products &amp; Consumables</h2>
 
             <span id="productCount"></span>
 
@@ -87,7 +87,7 @@
             class="no-products"
             id="noProducts">
 
-            No products found.
+            No items found.
 
         </div>
 
@@ -422,8 +422,8 @@ function displayProducts() {
         filteredProducts.length +
         (
             filteredProducts.length === 1
-                ? " product"
-                : " products"
+                ? " item"
+                : " items"
         );
 
 
@@ -490,7 +490,7 @@ function displayProducts() {
                 <p class="product-stock">
                     ${isVariantGroup
                         ? `${availableVariants} of ${variants.length} options available`
-                        : `${firstAvailable.stock} in stock`}
+                    : `${firstAvailable.stock} ${CustomerWorkspace.escape(firstAvailable.unit)} in stock`}
                 </p>
 
                 <button
@@ -509,7 +509,7 @@ function displayProducts() {
         const addButton = card.querySelector('.add-product');
         addButton.addEventListener('click', () => {
             if (isVariantGroup) addVariantGroupToOrder(product);
-            else addToOrder(firstAvailable.id);
+            else addToOrder(firstAvailable.id, firstAvailable.item_type);
         });
         CustomerWorkspace.setProductImage(card.querySelector('.product-image'), firstAvailable);
         productContainer.appendChild(card);
@@ -627,21 +627,25 @@ const quantityError = document.getElementById('quantityError');
 
 function availableQuantity() {
     if (!selectedProduct) return 0;
-    const inCart = cart.find(item => item.id === selectedProduct.id)?.quantity || 0;
+    const inCart = cart.find(item => item.item_type === selectedProduct.item_type && item.id === selectedProduct.id)?.quantity || 0;
     return Math.max(0, selectedProduct.stock - inCart);
 }
 
 function availableQuantityFor(product) {
-    const inCart = cart.find(item => item.id === product.id)?.quantity || 0;
+    const inCart = cart.find(item => item.item_type === product.item_type && item.id === product.id)?.quantity || 0;
     return Math.max(0, product.stock - inCart);
 }
 
 function validateQuantity(report = false) {
     const quantity = Number(quantityDisplay.value);
     const maximum = availableQuantity();
-    const valid = quantityDisplay.value.trim() !== '' && Number.isInteger(quantity) && quantity >= 1 && quantity <= maximum;
+    const wholeUnits = selectedProduct?.item_type !== 'consumable';
+    const valid = quantityDisplay.value.trim() !== '' && Number.isFinite(quantity)
+        && quantity >= (wholeUnits ? 1 : 0.001) && quantity <= maximum
+        && (!wholeUnits || Number.isInteger(quantity))
+        && (wholeUnits || Number(quantity.toFixed(3)) === quantity);
     selectedQuantity = valid ? quantity : 0;
-    const message = valid ? '' : `Enter a whole number between 1 and ${maximum}.`;
+    const message = valid ? '' : wholeUnits ? `Enter a whole number between 1 and ${maximum}.` : `Enter a quantity between 0.001 and ${maximum}, up to 3 decimal places.`;
     quantityDisplay.setCustomValidity(message);
     quantityDisplay.setAttribute('aria-invalid', String(!valid));
     quantityError.textContent = message;
@@ -700,12 +704,12 @@ function validateVariantSelection(report = false) {
    OPEN ORDER MODAL
 ===================================== */
 
-function addToOrder(productId) {
+function addToOrder(productId, itemType = 'product') {
 
     selectedProduct =
         products.flatMap(product => product.variants).find(
-            product =>
-                product.id === productId
+                product =>
+                product.item_type === itemType && product.id === productId
         );
 
 
@@ -726,9 +730,11 @@ function addToOrder(productId) {
     modalTrigger = document.activeElement;
     document.getElementById('cartError').textContent = '';
     quantityDisplay.max = maximum;
-    document.getElementById('quantityHint').textContent = `${maximum} available to add. Type a quantity or use the − and + buttons.`;
+    quantityDisplay.step = selectedProduct.item_type === 'consumable' ? '0.001' : '1';
+    quantityDisplay.min = selectedProduct.item_type === 'consumable' ? '0.001' : '1';
+    document.getElementById('quantityHint').textContent = `${maximum} ${selectedProduct.unit} available to add. Type a quantity or use the − and + buttons.`;
 
-    selectedQuantity = 1;
+    selectedQuantity = Math.min(1, maximum);
 
 
     modalProductName.textContent =
@@ -846,7 +852,7 @@ function updateSubtotal() {
 function increaseQuantity() {
     if (!selectedProduct || savingCart) return;
     const current = Number(quantityDisplay.value);
-    quantityDisplay.value = Math.min(availableQuantity(), Number.isInteger(current) && current >= 1 ? current + 1 : 1);
+    quantityDisplay.value = Math.min(availableQuantity(), Number.isFinite(current) && current > 0 ? current + 1 : 1);
     validateQuantity();
 }
 
@@ -858,7 +864,9 @@ function increaseQuantity() {
 function decreaseQuantity() {
     if (!selectedProduct || savingCart) return;
     const current = Number(quantityDisplay.value);
-    quantityDisplay.value = Math.max(1, Math.min(availableQuantity(), Number.isInteger(current) ? current - 1 : 1));
+    const minimum = selectedProduct.item_type === 'consumable' ? 0.001 : 1;
+    const decrement = selectedProduct.item_type === 'consumable' && current <= 1 ? 0.001 : 1;
+    quantityDisplay.value = Math.max(minimum, Math.min(availableQuantity(), Number.isFinite(current) ? current - decrement : 1));
     validateQuantity();
 }
 
@@ -922,11 +930,11 @@ async function addSelectedToCart() {
         additions = [{product: selectedProduct, quantity: selectedQuantity}];
     }
     document.getElementById('cartError').textContent = '';
-    const items = cart.map(item => ({product_id: item.id, quantity: item.quantity}));
+    const items = cart.map(item => ({item_type: item.item_type, item_id: item.id, quantity: item.quantity}));
     additions.forEach(({product, quantity}) => {
-        const existing = items.find(item => item.product_id === product.id);
+        const existing = items.find(item => item.item_type === product.item_type && item.item_id === product.id);
         if (existing) existing.quantity += quantity;
-        else items.push({product_id: product.id, quantity});
+        else items.push({item_type: product.item_type, item_id: product.id, quantity});
     });
     savingCart = true;
     addToCartButton.disabled = true;

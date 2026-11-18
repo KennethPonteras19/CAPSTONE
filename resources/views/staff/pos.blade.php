@@ -2,7 +2,7 @@
 @extends('staff.layout')
 
 @section('title', 'Point of Sale')
-@section('subtitle', $draft ? 'Resuming '.$draft->number : 'Select products and create an order.')
+@section('subtitle', $draft ? 'Resuming '.$draft->number : 'Select items and create an order.')
 
 @section('actions')
     @moduleRoute('staff', 'staff.receipts.index')<a class="button secondary" href="{{ route('staff.receipts.index') }}">Receipt Templates</a>@endmoduleRoute
@@ -40,8 +40,8 @@
         <div class="pos-panels">
             <section id="step-order" class="pos-step" role="tabpanel" aria-labelledby="tab-order">
                 <div class="pos-order-grid">
-                    <section class="pos-catalog" aria-label="Product catalog">        <div class="workspace-toolbar">
-            <input id="productSearch" placeholder="Search product…" aria-label="Search catalog">
+                    <section class="pos-catalog" aria-label="Product and consumables catalog">        <div class="workspace-toolbar">
+            <input id="productSearch" placeholder="Search products and consumables…" aria-label="Search catalog">
 
             <select id="categoryFilter" aria-label="Category">
                 <option value="">All categories</option>
@@ -54,7 +54,7 @@
         </div>
 
         <p class="sync-note" id="catalogStatus">Catalog refreshes every 30 seconds.</p>
-        <div class="catalog-grid" id="productGrid" tabindex="0" aria-label="Products"></div>
+        <div class="catalog-grid" id="productGrid" tabindex="0" aria-label="Products and consumables"></div>
 
         <noscript>
             <p class="notice error">Enable JavaScript to use Point of Sale.</p>
@@ -299,7 +299,7 @@
         <aside class="panel pos-summary" tabindex="0" aria-label="Order summary">
             <h2>Order Summary</h2>
             <p id="summaryCustomer">Select a customer</p><p class="sync-note" id="summaryOrderType">Pickup</p>
-            <details class="summary-products"><summary>Selected products</summary><div id="summaryItems" tabindex="0" aria-label="Selected products"></div></details>
+            <details class="summary-products"><summary>Selected items</summary><div id="summaryItems" tabindex="0" aria-label="Selected items"></div></details>
                     <div class="summary-list">
             <div><span>Subtotal (<span id="itemCount">0</span> items)</span><strong id="subtotal">₱0.00</strong></div>
             <div><span>Discount</span><strong id="discountTotal">₱0.00</strong></div>

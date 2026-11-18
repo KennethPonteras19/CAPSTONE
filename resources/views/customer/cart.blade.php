@@ -223,7 +223,7 @@ function displayCart() {
 
         total += subtotal;
 
-        itemCount += item.quantity;
+        itemCount += 1;
 
 
         const cartItem =
@@ -342,7 +342,8 @@ function displayCart() {
 ===================================== */
 
 function increaseCartQuantity(index) {
-    if (cart[index].quantity < cart[index].stock) saveQuantity(index, cart[index].quantity + 1);
+    const item = cart[index];
+    if (item.quantity < item.stock) saveQuantity(index, Math.min(item.stock, item.quantity + 1));
 }
 
 
@@ -351,7 +352,9 @@ function increaseCartQuantity(index) {
 ===================================== */
 
 function decreaseCartQuantity(index) {
-    saveQuantity(index, cart[index].quantity - 1);
+    const item = cart[index];
+    const amount = item.item_type === 'consumable' && item.quantity <= 1 ? 0.001 : 1;
+    saveQuantity(index, Math.max(item.item_type === 'consumable' ? 0.001 : 1, item.quantity - amount));
 }
 
 
@@ -365,7 +368,7 @@ function removeFromCart(index) {
 
 async function saveQuantity(index, quantity) {
     if (savingCart) return;
-    const items = cart.map((item, position) => ({product_id: item.id, quantity: position === index ? quantity : item.quantity}))
+    const items = cart.map((item, position) => ({item_type: item.item_type, item_id: item.id, quantity: position === index ? quantity : item.quantity}))
         .filter(item => item.quantity > 0);
     savingCart = true;
     try {

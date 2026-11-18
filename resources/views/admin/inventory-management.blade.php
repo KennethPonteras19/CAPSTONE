@@ -510,9 +510,21 @@
                         <option value="ft3">Cubic Feet (ft³)</option>
                         <option value="liter">Liters (L)</option>
                         <option value="meter">Meters (m)</option>
+                        <option value="yard">Yards (yd)</option>
+                        <option value="ft">Feet (ft)</option>
+                        <option value="in">Inches (in)</option>
+                        <option value="cm">Centimeters (cm)</option>
+                        <option value="mm">Millimeters (mm)</option>
+                        <option value="ton">Metric tons (t)</option>
+                        <option value="lb">Pounds (lb)</option>
+                        <option value="gal">Gallons (gal)</option>
                         <option value="bag">Bags</option>
                         <option value="box">Boxes</option>
+                        <option value="pack">Packs</option>
                         <option value="roll">Rolls</option>
+                        <option value="sheet">Sheets</option>
+                        <option value="pair">Pairs</option>
+                        <option value="set">Sets</option>
                     </select>
                 </div>
                 <div class="consumable-form-group">
