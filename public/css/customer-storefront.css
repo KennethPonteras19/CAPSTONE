@@ -18,8 +18,10 @@ body.customer-theme .storefront-search button { width: 52px; flex: none; border:
 .storefront-search .customer-nav-icon { width: 22px; height: 22px; }
 body.customer-theme .storefront-search:focus-within { outline: 2px solid #1683f5; outline-offset: 3px; }
 body.customer-theme .storefront-header .customer-account { grid-column: 3; grid-row: 2; margin: 0; padding: 0; border: 0; align-self: center; min-width: 0; }
-html body.customer-theme .storefront-header .workspace-account-row, html body.customer-theme .storefront-header .workspace-account-actions { flex-direction: row; }
-html body.customer-theme .storefront-header .workspace-account-name { display: block; font-size: 12px; text-align: right; padding-right: 8px; }
+html body.customer-theme .storefront-header .workspace-account-row--storefront { display: grid; grid-template-columns: minmax(130px, 1fr) auto; align-items: center; gap: 6px 8px; }
+html body.customer-theme .storefront-header .workspace-account-name { grid-column: 1 / -1; display: block; width: 100%; font-size: 12px; text-align: right; padding-right: 8px; }
+html body.customer-theme .storefront-header .workspace-account-switch { grid-column: 1; width: 150px; }
+html body.customer-theme .storefront-header .workspace-account-actions { grid-column: 2; width: auto; flex-direction: row; gap: 8px; }
 body.customer-theme .storefront-header .workspace-account-name strong { color: var(--shop-ink); }
 body.customer-theme .storefront-header .workspace-account-name small { color: var(--shop-muted); }
 body.customer-theme .storefront-header .workspace-icon-button { background: var(--shop-soft); color: var(--shop-ink); border-color: var(--shop-line); }

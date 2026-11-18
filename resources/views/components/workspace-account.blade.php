@@ -1,5 +1,5 @@
-@props(['account', 'label'])
-<div class="workspace-account-row">
+@props(['account', 'label', 'layout' => null])
+<div class="workspace-account-row {{ ($layout ?? null) === 'storefront' ? 'workspace-account-row--storefront' : '' }}">
     <div class="workspace-account-name"><strong>{{ $account?->name ?? $label }}</strong><small>{{ $label }}</small></div>
     @if($account?->single_session_exempt)
         @php($workspaceRoles = ['superadmin' => 'Super Admin', 'admin' => 'Admin', 'staff' => 'Staff', 'customer' => 'Customer'])

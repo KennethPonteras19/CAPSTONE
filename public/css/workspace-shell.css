@@ -76,6 +76,7 @@ body .workspace-icon-button.sidebar-toggle:hover { background: #e5edf7; }
 .workspace-account-name small { display: block; color: #52657d; font-size: 12px; margin-top: 4px; }
 .workspace-account-switch { width: 100%; min-width: 0; margin: 0; }
 .workspace-account-switch select { display: block; width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #bfd0e4; border-radius: 9px; background: #ffffffc9; color: #173958; font: 500 13px/1 Arial, Helvetica, sans-serif; }
+.sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
 .workspace-account-actions { display: flex; align-items: center; gap: 8px; width: 100%; flex: none; }
 .workspace-account-actions form { margin: 0; }
 #posApp .workspace-icon-button { background: #ffffffa8; color: #173958; }

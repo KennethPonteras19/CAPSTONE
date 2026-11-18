@@ -35,4 +35,4 @@
 
 </nav>
 
-<div class="customer-account"><x-workspace-account :account="Auth::guard('customer')->user()" label="Customer" /></div>
+<div class="customer-account"><x-workspace-account :account="Auth::guard('customer')->user()" label="Customer" layout="storefront" /></div>
