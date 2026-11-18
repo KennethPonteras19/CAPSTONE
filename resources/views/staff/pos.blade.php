@@ -121,7 +121,7 @@
         </label>
 
         <p class="sync-note full" id="customerHelpText">
-            Type a customer name to add one automatically, or choose an existing customer.
+            Type a customer name to add a new customer automatically, or choose one from the list.
         </p>
 
 
@@ -223,7 +223,7 @@
                 </details>
                 <p id="deliveryMapStatus" class="delivery-map-help" role="status" aria-live="polite"></p>
 
-                <label for="deliveryZoneManual">Delivery Zone
+                <label for="deliveryZoneManual">Delivery Zone (use the detected zone or type manually)
                     <input
                         id="deliveryZoneManual"
                         type="text"
@@ -232,7 +232,7 @@
                         value="{{ $draft?->delivery_zone }}"
                     >
                 </label>
-                <p class="delivery-map-help">Use the detected zone or type one manually. Enter a fee for custom zones.</p>
+                <p class="delivery-map-help">Enter a fee for a manually typed zone. Mapped zones use their configured fee.</p>
 
                 <div id="deliveryZoneInfo" class="delivery-zone-info" aria-live="polite">
                     <p>

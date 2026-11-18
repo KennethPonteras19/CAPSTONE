@@ -836,7 +836,7 @@
 
                                     <i class="fa-solid fa-circle-exclamation"></i>
 
-                                @elseif($item->stock <= 5)
+                                @elseif($item->stock <= ($item->reorder_threshold ?? 5))
 
                                     <i class="fa-solid fa-triangle-exclamation"></i>
 
@@ -865,7 +865,7 @@
                                     Out of Stock
                                 </b>
 
-                            @elseif($item->stock <= 5)
+                            @elseif($item->stock <= ($item->reorder_threshold ?? 5))
 
                                 <b class="stock-status low-stock">
                                     Low Stock

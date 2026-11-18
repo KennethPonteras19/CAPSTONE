@@ -68,6 +68,9 @@ body:has(.pos-mobile-dialog[open]) { overflow: hidden; }
 #posApp .pos-cart-heading button { padding: 6px 8px; font-size: 12px; }
 #posApp .pos-summary h2 { font-size: 18px; margin-bottom: 16px; }
 #posApp .pos-summary > :is(#summaryCustomer, #summaryOrderType, .summary-products, #orderReview) { display: none; }
+
+/* Keep secondary POS instructions readable on the light order surfaces. */
+#posApp :is(small, .sync-note, .delivery-map-help, .step-number, .stock-status, .field-error) { font-size: max(12px, 1em); line-height: 1.45; }
 #posApp .summary-list > div { font-size: 14px; margin: 0; align-items: baseline; }
 #posApp #discountTotal { color: #329b28; }
 #posApp .grand-total { background: #e3f0ff; border: 0; border-radius: 8px; padding: 14px 12px; align-items: center; }

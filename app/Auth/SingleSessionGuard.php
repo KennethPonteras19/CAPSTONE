@@ -80,6 +80,12 @@ class SingleSessionGuard extends SessionGuard
 
     protected function claimSession(Authenticatable $user, ?string $rememberedToken = null): bool
     {
+        // Only explicitly provisioned accounts may sign in from more than one
+        // browser. All existing accounts keep the single-session lock.
+        if ((bool) ($user->single_session_exempt ?? false)) {
+            return true;
+        }
+
         // Include the model: different role tables can contain the same numeric ID.
         $accountKey = hash('sha256', get_class($user).':'.$user->getAuthIdentifier());
         $current = $this->session->get($this->ownershipKey());

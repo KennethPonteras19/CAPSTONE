@@ -69,6 +69,7 @@
         .product-header { margin-bottom:12px; }
         .product-row { display:grid;grid-template-columns:2fr 1fr 1fr 40px;gap:10px;margin-bottom:10px;align-items:center; }
         .product-row select,.product-row input { width:100%;min-width:0; }
+        .product-picker { width:100%;min-width:0; }
         .remove-product-btn { width:35px;height:35px;padding:0; }
         .modal-actions { display:flex;justify-content:flex-end;gap:10px;margin-top:25px; }
         .alert-success,.alert-error { padding:12px 15px;border-radius:7px;margin-bottom:20px; }
@@ -267,12 +268,9 @@
                 </div>
                 <div id="productRows">
                     <div class="product-row">
-                        <select name="products[0][product_id]" required>
-                            <option value="">Select product</option>
-                            @foreach($products as $product)
-                                <option value="{{ $product->id }}">{{ $product->name }}</option>
-                            @endforeach
-                        </select>
+                        @php($selectedProduct = $products->firstWhere('id', request()->integer('product_id')))
+                        <input type="search" class="product-picker" list="purchaseOrderProductOptions" placeholder="Type to search products" aria-label="Search and select a product" value="{{ $selectedProduct?->name }}" required autocomplete="off">
+                        <input type="hidden" name="products[0][product_id]" value="{{ $selectedProduct?->id }}">
                         <input type="number" name="products[0][quantity]" placeholder="Qty" min="1" required>
                         <input type="number" name="products[0][unit_price]" placeholder="Supplier Price" min="0" step="0.01" required>
                         <button type="button" class="remove-product-btn" onclick="removeProductRow(this)" title="Remove product">
@@ -280,6 +278,11 @@
                         </button>
                     </div>
                 </div>
+                <datalist id="purchaseOrderProductOptions">
+                    @foreach($products as $product)
+                        <option value="{{ $product->name }}" label="{{ trim($product->category.' '.($product->brand ?? '')) }}"></option>
+                    @endforeach
+                </datalist>
             </div>
 
             <div class="modal-actions">
@@ -347,31 +350,44 @@ function closePurchaseOrderModal() {
 
 let productIndex = 1;
 
+const productOptions = @json($products->map(fn($product) => [
+    'id' => $product->id,
+    'name' => $product->name,
+])->values());
+
+function connectProductPicker(input, hidden) {
+    const sync = () => {
+        const match = productOptions.find(product => product.name.trim().toLocaleLowerCase() === input.value.trim().toLocaleLowerCase());
+        hidden.value = match ? match.id : '';
+        input.setCustomValidity(input.value.trim() && !match ? 'Choose a product from the suggestions.' : '');
+    };
+    input.addEventListener('input', sync);
+    input.addEventListener('change', sync);
+    sync();
+}
+
+document.querySelectorAll('#productRows .product-picker').forEach(input => {
+    connectProductPicker(input, input.nextElementSibling);
+});
+
 function addProductRow() {
     const container = document.getElementById('productRows');
     const row = document.createElement('div');
     row.className = 'product-row';
 
-    const select = document.createElement('select');
-    select.name = `products[${productIndex}][product_id]`;
-    select.required = true;
+    const picker = document.createElement('input');
+    picker.type = 'search';
+    picker.className = 'product-picker';
+    picker.setAttribute('list', 'purchaseOrderProductOptions');
+    picker.placeholder = 'Type to search products';
+    picker.setAttribute('aria-label', 'Search and select a product');
+    picker.autocomplete = 'off';
+    picker.required = true;
 
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = 'Select product';
-    select.appendChild(placeholder);
-
-    const productOptions = @json($products->map(fn($product) => [
-        'id' => $product->id,
-        'name' => $product->name
-    ])->values());
-
-    productOptions.forEach(product => {
-        const option = document.createElement('option');
-        option.value = product.id;
-        option.textContent = product.name;
-        select.appendChild(option);
-    });
+    const productId = document.createElement('input');
+    productId.type = 'hidden';
+    productId.name = `products[${productIndex}][product_id]`;
+    connectProductPicker(picker, productId);
 
     const quantity = document.createElement('input');
     quantity.type = 'number';
@@ -395,7 +411,7 @@ function addProductRow() {
     remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
     remove.addEventListener('click', () => removeProductRow(remove));
 
-    row.append(select, quantity, price, remove);
+    row.append(picker, productId, quantity, price, remove);
     container.appendChild(row);
     productIndex++;
 }

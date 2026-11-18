@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -46,9 +47,9 @@ class ProductController extends Controller
         if (($filters['status'] ?? null) === 'Out of Stock') {
             $query->where('stock', '<=', 0);
         } elseif (($filters['status'] ?? null) === 'Low Stock') {
-            $query->where('stock', '>', 0)->where('stock', '<=', 5);
+            $query->where('stock', '>', 0)->whereRaw('stock <= reorder_threshold');
         } elseif (($filters['status'] ?? null) === 'Available') {
-            $query->where('stock', '>', 5);
+            $query->whereRaw('stock > reorder_threshold');
         }
 
         $products = $query->orderBy('name')
@@ -94,6 +95,7 @@ class ProductController extends Controller
             'category' => 'required|string|max:255',
             'brand' => 'nullable|string|max:255',
             'stock' => 'required|numeric|min:0',
+            'reorder_threshold' => 'nullable|integer|min:0|max:1000000',
             'stock_unit' => 'required|string|max:50',
             'price' => 'required|numeric|min:0',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:'.Product::MAX_IMAGE_SIZE_KB,
@@ -102,7 +104,8 @@ class ProductController extends Controller
         $product = $request->filled('id') ? Product::findOrFail($data['id']) : new Product;
         $oldImage = $product->image_path;
         unset($data['id'], $data['image']);
-        $data['status'] = $data['stock'] <= 0 ? 'Out of Stock' : ($data['stock'] <= 5 ? 'Low Stock' : 'Available');
+        $data['reorder_threshold'] = (int) ($data['reorder_threshold'] ?? $product->reorder_threshold ?? 5);
+        $data['status'] = $data['stock'] <= 0 ? 'Out of Stock' : ($data['stock'] <= $data['reorder_threshold'] ? 'Low Stock' : 'Available');
 
         if ($request->hasFile('image')) {
             $data['image_path'] = $request->file('image')->store('products', 'public');
@@ -128,6 +131,77 @@ class ProductController extends Controller
             'success',
             'Product saved successfully.'
         );
+    }
+
+    public function importCsv(Request $request)
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+        ]);
+
+        $handle = fopen($request->file('file')->getRealPath(), 'r');
+        if ($handle === false) {
+            throw ValidationException::withMessages(['file' => 'The CSV file could not be read.']);
+        }
+
+        $headers = array_map(
+            fn ($header) => strtolower(trim(ltrim((string) $header, "\xEF\xBB\xBF"))),
+            fgetcsv($handle) ?: []
+        );
+        $required = ['name', 'category', 'stock', 'stock_unit', 'price'];
+        if (array_diff($required, $headers) || count($headers) !== count(array_unique($headers))) {
+            fclose($handle);
+            throw ValidationException::withMessages([
+                'file' => 'CSV needs columns: name, category, stock, stock_unit, price. Optional columns: brand, reorder_threshold.',
+            ]);
+        }
+
+        $rows = [];
+        $errors = [];
+        $line = 1;
+        while (($row = fgetcsv($handle)) !== false) {
+            $line++;
+            if (count($row) !== count($headers)) {
+                $errors[] = "Row {$line} has a different number of columns than the header.";
+                continue;
+            }
+            $item = array_combine($headers, $row);
+            if (!filled($item['name'] ?? null)) {
+                $errors[] = "Row {$line} is missing a product name.";
+                continue;
+            }
+
+            $stock = str_replace([',', '₱', '$', ' '], '', trim((string) $item['stock']));
+            $price = str_replace([',', '₱', '$', ' '], '', trim((string) $item['price']));
+            $threshold = filled($item['reorder_threshold'] ?? null) ? trim((string) $item['reorder_threshold']) : '5';
+            if (!is_numeric($stock) || (float) $stock < 0 || !is_numeric($price) || (float) $price < 0
+                || !ctype_digit($threshold) || !filled($item['category'] ?? null) || !filled($item['stock_unit'] ?? null)) {
+                $errors[] = "Row {$line} has an invalid category, stock unit, stock, price, or reorder threshold.";
+                continue;
+            }
+            $rows[] = [$item, (float) $stock, (float) $price, (int) $threshold];
+        }
+        fclose($handle);
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['file' => implode(' ', $errors)]);
+        }
+
+        DB::transaction(function () use ($rows) {
+            foreach ($rows as [$item, $stock, $price, $threshold]) {
+            Product::create([
+                'name' => trim($item['name']),
+                'category' => trim($item['category']),
+                'brand' => filled($item['brand'] ?? null) ? trim($item['brand']) : null,
+                'stock' => $stock,
+                'stock_unit' => trim($item['stock_unit']),
+                'price' => $price,
+                'reorder_threshold' => $threshold,
+                'status' => $stock <= 0 ? 'Out of Stock' : ($stock <= $threshold ? 'Low Stock' : 'Available'),
+            ]);
+            }
+        });
+
+        return redirect()->route('product.management')->with('success', 'Imported '.count($rows).' products from CSV.');
     }
 
     public function destroy($id)

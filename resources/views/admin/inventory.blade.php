@@ -53,7 +53,7 @@
     if ($product->stock == 0) {
         $status = 'Out of Stock';
         $class = 'status-low';
-    } elseif ($product->stock <= 5) {
+    } elseif ($product->stock <= $product->reorder_threshold) {
         $status = 'Low Stock';
         $class = 'status-low';
     } else {

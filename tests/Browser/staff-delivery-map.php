@@ -102,6 +102,8 @@ $checks = <<<'JS'
         byId('orderType').value = 'Delivery';
         byId('orderType').dispatchEvent(new Event('input'));
         assert(byId('deliveryAddress').required, 'Delivery address is required');
+        assert(document.querySelectorAll('#deliveryZoneManual').length === 1, 'There is one manual delivery-zone input');
+        assert(document.querySelectorAll('#customerOptions').length === 1, 'Customer suggestions have one datalist');
         assert(byId('deliveryZoneManual').type === 'text' && byId('deliveryZoneName').tagName === 'SPAN', 'Manual and map-detected zones have separate fields');
         assert(byId('deliveryFee').required, 'Delivery fee is required');
         assert(document.querySelector('[data-save]').disabled, 'Checkout blocked during lookup');

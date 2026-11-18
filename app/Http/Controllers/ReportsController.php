@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Services\SalesForecastService;
 use App\Services\SalesReportService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class ReportsController extends Controller
@@ -21,7 +22,9 @@ class ReportsController extends Controller
             'report' => $reports->build($filters['history'] ?? 'last_7_days', $filters['forecast'] ?? 'next_7_days'),
             'historyPeriods' => SalesForecastService::HISTORY_PERIODS,
             'forecastPeriods' => SalesForecastService::FORECAST_PERIODS,
-            'lowStock' => Product::where('stock', '<=', 5)->orderBy('stock')->orderBy('name')->get(),
+            'lowStock' => Schema::hasColumn('products', 'reorder_threshold')
+                ? Product::whereRaw('stock <= reorder_threshold')->orderBy('stock')->orderBy('name')->get()
+                : Product::where('stock', '<=', 5)->orderBy('stock')->orderBy('name')->get(),
         ]);
     }
 }

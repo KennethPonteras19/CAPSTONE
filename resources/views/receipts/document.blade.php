@@ -15,10 +15,11 @@
     @if($template === 'return')<p class="preview-note no-print">Return form pending approval. Verify previous returns and obtain authorization before processing. No return, refund, or stock adjustment is saved by this form.</p>@endif
     <article class="receipt-paper">
         <header class="receipt-header">
-            <img class="receipt-logo" src="{{ asset('images/logo.png') }}" alt="TMTA Hardware and Construction Supplies">
+            <h1 class="receipt-store-name">TMTA Hardware and Construction Supplies</h1>
             <h2>{{ $definition['title'] }}</h2>
             <p>{{ $template === 'return' ? 'MANUAL FORM / PENDING APPROVAL' : 'INTERNAL RECORD' }}</p>
             <p>NOT A BIR TAX INVOICE</p>
+
         </header>
         <dl class="receipt-meta">
             @if($legacy ?? false)<div><dt>Payment method</dt><dd>Not recorded</dd></div>@endif

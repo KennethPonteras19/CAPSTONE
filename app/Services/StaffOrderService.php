@@ -93,11 +93,15 @@ class StaffOrderService
                     ->first();
 
                 if (!$customer) {
+                    $slug = Str::slug($customerName) ?: 'customer';
                     $customer = Customer::create([
                         'name' => $customerName,
                         'phone' => $customerPhone,
                         'address' => $data['address'] ?? null,
                         'is_active' => true,
+                        'username' => $slug . '-' . Str::lower(Str::random(8)),
+                        'email' => 'pos+' . Str::lower(Str::random(12)) . '@customers.local',
+                        'password' => Str::random(40),
                     ]);
                 }
             }
@@ -376,7 +380,7 @@ class StaffOrderService
     {
         $product->status = $product->stock <= 0
             ? 'Out of Stock'
-            : ($product->stock <= 5 ? 'Low Stock' : 'Available');
+            : ($product->stock <= $product->reorder_threshold ? 'Low Stock' : 'Available');
 
         $product->save();
     }

@@ -36,7 +36,7 @@ use App\Http\Controllers\Auth\AdminLoginController;
 use App\Http\Controllers\Auth\SuperAdminLoginController;
 use App\Http\Controllers\Auth\AutoLoginController;
 
-Route::get('/', fn () => redirect()->route(config('customer.evaluation_mode') ? 'customer.home' : 'login'))->name('home');
+Route::get('/', fn () => redirect()->route('login'))->name('home');
 
 Route::post('/login/captcha', [\App\Http\Controllers\Auth\CaptchaController::class, 'refresh'])
     ->middleware('throttle:captcha')
@@ -149,6 +149,9 @@ Route::middleware([
 
     Route::post('/products/store', [ProductController::class, 'store'])
         ->name('products.store');
+
+    Route::post('/products/import', [ProductController::class, 'importCsv'])
+        ->name('products.import');
 
     Route::delete('/products/{id}', [ProductController::class, 'destroy'])
         ->name('products.delete');
@@ -278,6 +281,9 @@ Route::post('/sales/receipt/{receipt}/receive-payment', [SalesController::class,
 
         Route::post('/inventory-management/receive-stock', [InventoryController::class, 'receiveStock'])
             ->name('inventory.updateStock');
+
+        Route::post('/inventory-management/warehouse-transfer', [InventoryController::class, 'transferToStore'])
+            ->name('inventory.warehouse.transfer');
 
         Route::get('/inventory', function (Request $request) {
 
@@ -554,3 +560,7 @@ Route::post('/logout', function (Request $request) {
     return redirect('/');
 
 })->name('logout');
+
+Route::post('/account/workspace', [\App\Http\Controllers\AccountWorkspaceController::class, 'switch'])
+    ->middleware('auth:superadmin,admin,staff,customer')
+    ->name('account.workspace.switch');

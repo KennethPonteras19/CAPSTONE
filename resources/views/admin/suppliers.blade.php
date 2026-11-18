@@ -993,6 +993,23 @@ setInterval(updateDateTime, 1000);
 updateDateTime();
     </script>
 
+<section class="supplier-price-history" style="max-width:1200px;margin:24px auto;padding:20px;background:#fff;border:1px solid #d5dde6;border-radius:12px">
+    <h2>Supplier price history</h2>
+    <p>Prices are recorded when a purchase order is created.</p>
+    @unless($priceHistoryAvailable)
+        <p>Apply the pending database migrations to enable supplier price history.</p>
+    @endunless
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
+        <thead><tr><th>Recorded</th><th>Supplier</th><th>Product</th><th>Unit price</th><th>Reference</th></tr></thead>
+        <tbody>
+        @forelse($priceHistory as $price)
+            <tr><td>{{ $price->recorded_at->format('M d, Y h:i A') }}</td><td>{{ $price->supplier->name }}</td><td>{{ $price->product->name }}</td><td>₱{{ number_format($price->unit_price, 2) }}</td><td>{{ $price->reference }}</td></tr>
+        @empty
+            <tr><td colspan="5">No supplier price changes recorded yet. Create purchase orders to build price history.</td></tr>
+        @endforelse
+        </tbody>
+    </table></div>
+</section>
 </body>
 </html>
 ```

@@ -344,6 +344,7 @@
         byId('balanceDue').textContent = money(Math.max(0, values.total - tendered));
         byId('summaryDeliveryFee').textContent = money(byId('orderType').value === 'Delivery' ? cents(byId('deliveryFee').value) : 0);
         const customer = data.customers.find(customer => customer.id === Number(byId('customerId').value));
+        if (customer) byId('customerPhone').value = customer.phone || '';
         const customerName = customer?.name || byId('customerName').value.trim() || 'Walk-in';
         byId('customerName').readOnly = byId('customerType').value === 'existing';
         byId('summaryCustomer').textContent = customerName;
@@ -410,7 +411,7 @@
             address: byId('deliveryAddress').value || null,
             delivery_zone: byId('deliveryZoneManual').value.trim() || deliveryMap.getSelectedZone()?.zone_name || null,
             notes: byId('orderNotes').value || null,
-            delivery_fee: byId('deliveryFee').value || 0, payment_method: byId('paymentMethod').value,
+            delivery_fee: byId('deliveryFee').value || null, payment_method: byId('paymentMethod').value,
             amount_tendered: byId('paymentMethod').value === 'Charge' ? 0 : (byId('amountTendered').value || 0),
             reference: byId('paymentReference').value || null,
             items: cart.map(item => ({product_id: item.product_id, quantity: item.quantity, discount_percent: item.discount_percent, expected_price: productFor(item).price})),
@@ -464,11 +465,23 @@
         byId('customerId').value = '';
         byId('customerName').value = '';
         byId('customerPhone').value = '';
+        if (!byId('deliveryAddress').dataset.manual) byId('deliveryAddress').value = '';
         byId('deliveryZoneManual').value = '';
         byId('deliveryZoneName').textContent = 'Not selected';
         byId('deliveryFee').value = '0.00';
         byId('deliveryFee').readOnly = false;
         deliveryMap.reset();
+        updateTotals();
+        changed = true;
+    });
+    byId('customerName').addEventListener('input', () => {
+        const name = byId('customerName').value.trim().toLocaleLowerCase();
+        const match = data.customers.find(customer => customer.name.toLocaleLowerCase() === name);
+        byId('customerId').value = match ? String(match.id) : '';
+        byId('customerPhone').value = match?.phone || '';
+        if (!byId('deliveryAddress').dataset.manual) {
+            byId('deliveryAddress').value = match?.address || '';
+        }
         updateTotals();
         changed = true;
     });
@@ -494,7 +507,6 @@
         updateTotals();
         changed = true;
     });
-    byId('customerName').addEventListener('input', () => { changed = true; updateTotals(); });
     byId('customerPhone').addEventListener('input', () => { changed = true; });
     byId('deliveryAddress').addEventListener('input', () => { byId('deliveryAddress').dataset.manual = 'true'; changed = true; });
     byId('deliveryZoneManual').addEventListener('input', () => {

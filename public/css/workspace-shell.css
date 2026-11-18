@@ -70,10 +70,14 @@ body .workspace-icon-button.sidebar-toggle svg { width: 18px; height: 18px; }
 html[data-sidebar-collapsed="true"] .sidebar-toggle svg { transform: rotate(180deg); }
 body .workspace-icon-button.sidebar-toggle:hover { background: #e5edf7; }
 #posNavigationContent .workspace-icon-button.sidebar-toggle { position: static; align-self: flex-end; margin-left: auto; }
-.workspace-account-row { display: flex; align-items: center; gap: 6px; width: 100%; }
-.workspace-account-name { min-width: 0; flex: 1; overflow-wrap: anywhere; font-size: 13px; }
+.workspace-account-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 8px; width: 100%; }
+.workspace-account-name { min-width: 0; overflow: hidden; font-size: 13px; }
+.workspace-account-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-account-name small { display: block; color: #52657d; font-size: 12px; margin-top: 4px; }
-.workspace-account-actions { display: flex; gap: 4px; flex: none; }
+.workspace-account-switch { width: 100%; min-width: 0; margin: 0; }
+.workspace-account-switch select { display: block; width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #bfd0e4; border-radius: 9px; background: #ffffffc9; color: #173958; font: 500 13px/1 Arial, Helvetica, sans-serif; }
+.sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+.workspace-account-actions { display: flex; align-items: center; gap: 8px; width: 100%; flex: none; }
 .workspace-account-actions form { margin: 0; }
 #posApp .workspace-icon-button { background: #ffffffa8; color: #173958; }
 #posApp .workspace-logout-icon { background: #fff4f4; color: #b42335; }
@@ -94,7 +98,8 @@ body.staff-workspace :is(.staff-recent-orders, .staff-all-transactions) .workspa
     html[data-sidebar-collapsed="true"] :is(.admin-sidebar-menu a, .customer-theme .nav-item) { justify-content: center; }
     html[data-sidebar-collapsed="true"] .admin-sidebar-logo { width: 42px; height: 42px; }
     html[data-sidebar-collapsed="true"] .admin-sidebar-brand a { padding: 0; justify-content: center; }
-    html[data-sidebar-collapsed="true"] :is(.workspace-account-row, .workspace-account-actions) { flex-direction: column; }
+    html[data-sidebar-collapsed="true"] .workspace-account-switch { display: none; }
+    html[data-sidebar-collapsed="true"] .workspace-account-actions { width: auto; flex-direction: column; }
 }
 @media (max-width: 768px) {
     body.admin-workspace .admin-sidebar,

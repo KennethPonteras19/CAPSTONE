@@ -207,8 +207,8 @@ class StaffWorkspaceController extends Controller
         }
 
         match ($request->stock) {
-            'available' => $query->where('stock', '>', 5),
-            'low' => $query->whereBetween('stock', [1, 5]),
+            'available' => $query->whereRaw('stock > reorder_threshold'),
+            'low' => $query->where('stock', '>', 0)->whereRaw('stock <= reorder_threshold'),
             'out' => $query->where('stock', '<=', 0),
             default => null,
         };
@@ -227,16 +227,10 @@ class StaffWorkspaceController extends Controller
             'metrics' => [
                 'Total Products' => Product::count(),
 
-                'Available Products' => Product::where(
-                    'stock',
-                    '>',
-                    5
-                )->count(),
+                'Available Products' => Product::whereRaw('stock > reorder_threshold')->count(),
 
-                'Low Stock Products' => Product::whereBetween(
-                    'stock',
-                    [1, 5]
-                )->count(),
+                'Low Stock Products' => Product::where('stock', '>', 0)
+                    ->whereRaw('stock <= reorder_threshold')->count(),
 
                 'Out of Stock Products' => Product::where(
                     'stock',

@@ -199,7 +199,7 @@ class ProductManagementTest extends AuthenticationTestCase
             'email' => 'customer@example.test', 'password' => 'password123', 'is_active' => true,
             'permissions' => ['order', 'cart']]);
         $this->actingAs($customer, 'customer');
-        $this->get(route('customer.order'))->assertOk()->assertViewHas('products', fn ($products) => $products->first()['image_url'] === $url);
+        $this->get(route('customer.order'))->assertOk()->assertViewHas('products', fn ($products) => $products->first()['variants'][0]['image_url'] === $url);
         $this->putJson('/customer/order/cart', ['version' => 1, 'items' => [['product_id' => $product->id, 'quantity' => 1]]])
             ->assertOk();
         $this->get(route('customer.cart'))->assertOk()->assertViewHas('customerCart', fn ($cart) => $cart['items'][0]['image_url'] === $url);

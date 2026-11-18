@@ -108,6 +108,13 @@
         <button type="submit">Filter</button>
         <a href="{{ route('product.management') }}">Clear filters</a>
     </form>
+    <form method="POST" action="{{ route('products.import') }}" enctype="multipart/form-data" class="product-import-form">
+        @csrf
+        <label for="productCsv">Import inventory from Excel CSV</label>
+        <input type="file" name="file" id="productCsv" accept=".csv,text/csv" required>
+        <button type="submit">Import CSV</button>
+        <small>Save an Excel workbook as CSV with columns: name, category, stock, stock_unit, price. Optional: brand, reorder_threshold.</small>
+    </form>
     <p id="productResultsCount" class="product-results-count" role="status" aria-live="polite">
         Showing {{ $products->count() }} of {{ $products->total() }} matching products
     </p>
@@ -204,7 +211,7 @@
                                     Out of Stock
                                 </span>
 
-                            @elseif($product->stock <= 5)
+                            @elseif($product->stock <= $product->reorder_threshold)
 
                                 <span class="warning">
                                     Low Stock
@@ -228,7 +235,7 @@
                             <button
                                 type="button"
                                 class="edit-btn"
-                                data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'stock_unit', 'price', 'image_url'])) }}">
+                                data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'price', 'image_url'])) }}">
 
                                 Edit
 
@@ -419,7 +426,10 @@
 
                 </div>
 
-
+                <div class="group">
+                    <label for="reorder_threshold">Low stock alert at</label>
+                    <input type="number" name="reorder_threshold" id="reorder_threshold" min="0" step="1" value="5" required>
+                </div>
 
                 <div class="group">
 
@@ -640,6 +650,7 @@ function openModal()
     document.getElementById("brand").value = "";
 
     document.getElementById("stock_unit").value = "item";
+    document.getElementById("reorder_threshold").value = "5";
 
     title.innerText = "Add Product";
 
@@ -657,7 +668,7 @@ function closeModal()
 
 function editProduct(product)
 {
-    const {id = '', name = '', category = '', brand, stock = '', stock_unit: stockUnit, price = '', image_url: imageUrl} = product;
+    const {id = '', name = '', category = '', brand, stock = '', reorder_threshold: reorderThreshold = 5, stock_unit: stockUnit, price = '', image_url: imageUrl} = product;
     document.getElementById('productForm').reset();
     setProductImagePreview(imageUrl);
     [['category', category], ['stock_unit', stockUnit ?? 'item']].forEach(([field, value]) => {
@@ -703,6 +714,8 @@ function editProduct(product)
 
     document.getElementById("stock_unit").value =
         stockUnit ?? 'item';
+
+    document.getElementById("reorder_threshold").value = reorderThreshold;
 
 
 

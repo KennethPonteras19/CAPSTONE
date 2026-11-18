@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sale;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class StaffDashboardController extends Controller
 {
@@ -14,10 +15,12 @@ class StaffDashboardController extends Controller
     {
         $today = Sale::whereDate('created_at', today());
 
-        // Stock alert threshold used by the dashboard.
-        $lowStockThreshold = 5;
-
-        $lowStockQuery = Product::where('stock', '<=', $lowStockThreshold);
+        // Keep staff sign-in working on installations that have not yet run
+        // the migration adding per-product reorder thresholds.
+        $hasReorderThreshold = Schema::hasColumn('products', 'reorder_threshold');
+        $lowStockQuery = $hasReorderThreshold
+            ? Product::whereRaw('stock <= reorder_threshold')
+            : Product::where('stock', '<=', 5);
 
         return view('staff.dashboard', [
             'metrics' => [
@@ -74,7 +77,6 @@ class StaffDashboardController extends Controller
                 ->paginate(5, ['*'], 'recent_orders_page')
                 ->withQueryString(),
 
-            'lowStockThreshold' => $lowStockThreshold,
         ]);
     }
 }

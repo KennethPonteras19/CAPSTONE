@@ -19,6 +19,7 @@ class SuperAdmin extends Authenticatable
         'password',
         'is_active',
         'permissions',
+        'single_session_exempt',
     ];
 
     protected $hidden = [

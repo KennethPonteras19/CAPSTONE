@@ -24,7 +24,7 @@
             <label for="role">Role
                 <select id="role" name="role" required>
                     <option value="">Select Role</option>
-                    @foreach(['Admin', 'Cashier', 'Inventory Staff', 'Manager'] as $role)
+                    @foreach(['Admin', 'Staff', 'Cashier', 'Inventory Staff', 'Manager'] as $role)
                         <option value="{{ $role }}" @selected(old('role') === $role)>{{ $role }}</option>
                     @endforeach
                 </select>
