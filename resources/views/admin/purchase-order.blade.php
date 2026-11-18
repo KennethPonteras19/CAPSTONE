@@ -399,7 +399,7 @@ function addProductRow() {
     const price = document.createElement('input');
     price.type = 'number';
     price.name = `products[${productIndex}][unit_price]`;
-    price.placeholder = 'Unit price';
+    price.placeholder = 'Supplier Price';
     price.min = '0';
     price.step = '0.01';
     price.required = true;

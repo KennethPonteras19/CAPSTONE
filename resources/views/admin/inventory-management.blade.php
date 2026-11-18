@@ -99,6 +99,34 @@
             border-radius:7px; cursor:pointer;
         }
         .receive-help-text { display:block; margin-top:7px; color:#666; font-size:12px; }
+
+        /* Warehouse Stock follows the same responsive content area as the other sections. */
+        .warehouse-stock-section {
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            margin: 30px 0 0;
+        }
+
+        .warehouse-stock-section .table-container {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+        }
+
+        .warehouse-stock-section table {
+            width: 100%;
+            min-width: 650px;
+        }
+
+        .warehouse-stock-section form {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
         #receiveProductId:disabled, #receiveQuantity:disabled {
             background:#f2f2f2; cursor:not-allowed;
         }
@@ -289,6 +317,28 @@
         </table>
     </div>
     @include('partials.table-pagination', ['paginator' => $stockIns])
+
+    <section class="inventory-history-section warehouse-stock-section" style="margin-top:30px">
+        <h2>Warehouse stock</h2>
+        @unless($warehouseAvailable)
+            <p class="receive-help-text">Apply the pending database migrations to enable warehouse balances and transfers.</p>
+        @endunless
+        <div class="table-container"><table>
+            <thead><tr><th>Product</th><th>Warehouse quantity</th><th>Transfer to store</th></tr></thead>
+            <tbody>
+            @forelse($warehouseStocks as $warehouseStock)
+                <tr><td>{{ $warehouseStock->product->name }}</td><td>{{ $warehouseStock->quantity }} {{ $warehouseStock->product->stock_unit }}</td>
+                    <td><form method="POST" action="{{ route('inventory.warehouse.transfer') }}">@csrf
+                        <input type="hidden" name="product_id" value="{{ $warehouseStock->product_id }}">
+                        <input type="number" name="quantity" min="1" max="{{ $warehouseStock->quantity }}" required aria-label="Transfer quantity for {{ $warehouseStock->product->name }}">
+                        <button type="submit">Transfer to store</button>
+                    </form></td></tr>
+            @empty
+                <tr><td colspan="3">No warehouse stock recorded yet. Receive a purchase order into the warehouse to begin.</td></tr>
+            @endforelse
+            </tbody>
+        </table></div>
+    </section>
 </div>
 
 <!-- RECEIVE STOCK MODAL -->
@@ -766,26 +816,6 @@ setInterval(updateDateTime, 1000);
 updateDateTime();
 </script>
 
-<section class="inventory-history-section" style="margin-top:30px">
-    <h2>Warehouse stock</h2>
-    @unless($warehouseAvailable)
-        <p class="receive-help-text">Apply the pending database migrations to enable warehouse balances and transfers.</p>
-    @endunless
-    <div class="table-container"><table>
-        <thead><tr><th>Product</th><th>Warehouse quantity</th><th>Transfer to store</th></tr></thead>
-        <tbody>
-        @forelse($warehouseStocks as $warehouseStock)
-            <tr><td>{{ $warehouseStock->product->name }}</td><td>{{ $warehouseStock->quantity }} {{ $warehouseStock->product->stock_unit }}</td>
-                <td><form method="POST" action="{{ route('inventory.warehouse.transfer') }}">@csrf
-                    <input type="hidden" name="product_id" value="{{ $warehouseStock->product_id }}">
-                    <input type="number" name="quantity" min="1" max="{{ $warehouseStock->quantity }}" required aria-label="Transfer quantity for {{ $warehouseStock->product->name }}">
-                    <button type="submit">Transfer to store</button>
-                </form></td></tr>
-        @empty
-            <tr><td colspan="3">No warehouse stock recorded yet. Receive a purchase order into the warehouse to begin.</td></tr>
-        @endforelse
-        </tbody>
-    </table></div>
-</section>
+
 </body>
 </html>
