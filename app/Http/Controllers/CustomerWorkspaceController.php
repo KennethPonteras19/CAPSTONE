@@ -26,7 +26,9 @@ class CustomerWorkspaceController extends Controller
     public function order(Request $request, CustomerOrderService $service)
     {
         return view('customer.order', [
-            'products' => Product::orderBy('name')->orderBy('id')->get()->map(fn ($product) => $service->product($product)),
+            'products' => $service->catalog(
+                Product::orderBy('name')->orderBy('id')->get()
+            ),
             'customerCart' => $service->snapshot($service->cart($request->user('customer'))),
         ]);
     }

@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerCart;
 use App\Models\Order;
 use App\Models\Product;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -28,6 +29,86 @@ class CustomerOrderService
         return ['id' => $product->id, 'name' => $product->name, 'category' => $product->category,
             'price' => (float) $product->price, 'stock' => max(0, (int) $product->stock),
             'unit' => $product->stock_unit ?: 'piece', 'image_url' => $imageUrl];
+    }
+
+    public function catalog(Collection $products): array
+    {
+        $entries = [];
+        $families = [];
+
+        foreach ($products as $product) {
+            $item = $this->product($product);
+            $variant = $this->variantDetails($product);
+
+            if (!$variant) {
+                $entries[] = [
+                    'name' => $item['name'],
+                    'category' => $item['category'],
+                    'variants' => [$item],
+                ];
+                continue;
+            }
+
+            $key = mb_strtolower(implode('|', [
+                $product->category,
+                $product->brand ?? '',
+                $variant['family'],
+            ]));
+
+            $families[$key] ??= [
+                'name' => $variant['family'],
+                'category' => $product->category,
+                'variants' => [],
+            ];
+            $families[$key]['variants'][] = array_merge($item, [
+                'variant_label' => $variant['label'],
+            ]);
+        }
+
+        foreach ($families as $family) {
+            if (count($family['variants']) > 1) {
+                $entries[] = $family;
+                continue;
+            }
+
+            $item = $family['variants'][0];
+            $entries[] = [
+                'name' => $item['name'],
+                'category' => $item['category'],
+                'variants' => [array_diff_key($item, ['variant_label' => true])],
+            ];
+        }
+
+        usort(
+            $entries,
+            fn (array $left, array $right): int => strnatcasecmp(
+                $left['name'],
+                $right['name']
+            )
+        );
+
+        return $entries;
+    }
+
+    private function variantDetails(Product $product): ?array
+    {
+        $name = trim($product->name);
+
+        if (preg_match('/^(.+?)[\s\-–—,:]+(\d+(?:\.\d+)?\s*mm)$/iu', $name, $matches)) {
+            return [
+                'family' => trim($matches[1]),
+                'label' => preg_replace('/\s+/u', '', $matches[2]),
+            ];
+        }
+
+        if (preg_match('/^(.+?)[\s\-–—,:]*#\s*(\d+(?:\.\d+)?)$/u', $name, $matches)) {
+            return [
+                'family' => trim($matches[1]),
+                'label' => '#'.$matches[2],
+            ];
+        }
+
+        return null;
     }
 
     public function snapshot(CustomerCart $cart): array
