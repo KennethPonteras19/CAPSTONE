@@ -67,7 +67,15 @@
                 <div class="panel pos-scroll" tabindex="0" aria-label="Customer and delivery information"><h2>Customer &amp; Delivery Details</h2>        <div class="form-grid">
 
             
-        <label class="full" for="customerId" id="existingCustomerField">
+        <label class="full" for="customerType">
+            Customer Type
+            <select id="customerType">
+                <option value="walkin" @selected(!$draft?->customer_id)>Walk-in / New Customer</option>
+                <option value="existing" @selected((bool) $draft?->customer_id)>Existing Customer</option>
+            </select>
+        </label>
+
+        <label class="full" for="customerId" id="existingCustomerField" @if(!$draft?->customer_id) hidden @endif>
             Select Existing Customer
             <select id="customerId">
                 <option value="">Select a customer</option>
@@ -93,9 +101,12 @@
                 list="customerOptions"
                 value="{{ $draft?->customer_name === 'Walk-in' ? '' : $draft?->customer_name }}"
             >
+            <datalist id="customerOptions">
+                @foreach($customers as $customer)
+                    <option value="{{ $customer->name }}"></option>
+                @endforeach
+            </datalist>
         </label>
-
-        <datalist id="customerOptions">@foreach($customers as $customer)<option value="{{ $customer->name }}"></option>@endforeach</datalist>
 
         <label for="customerPhone">
             Contact Number
@@ -105,6 +116,7 @@
                 type="tel"
                 maxlength="40"
                 placeholder="Enter contact number (optional)"
+                value="{{ $draft?->phone }}"
             >
         </label>
 
@@ -115,6 +127,7 @@
 
             <label class="full" for="orderType">Order Type
                 <select id="orderType" name="type" required>
+                    <option value="Walk-in" @selected(($draft?->type ?? 'Walk-in') === 'Walk-in')>Walk-in</option>
                     <option value="Pickup" @selected(($draft?->type ?? '') === 'Pickup')>Pickup</option>
                     <option value="Delivery" @selected(($draft?->type ?? '') === 'Delivery')>Delivery</option>
                 </select>
@@ -130,7 +143,7 @@
                 max="1000000"
                 step="0.01"
                 value="{{ $draft?->delivery_fee ?? 0 }}"
-                readonly
+                required
             >
         </label>
             <div class="full" id="deliveryMapHome"><div class="delivery-location" id="deliveryMapPanel">
@@ -144,8 +157,6 @@
                     aria-describedby="deliveryAddressHelp"
                 >{{ $draft?->address }}</textarea>
 
-                <label for="deliveryZoneManual">Delivery Zone (optional, type manually)</label>
-                <input id="deliveryZoneManual" type="text" maxlength="100" value="{{ $draft?->delivery_zone }}" placeholder="e.g. Silang or nearby area">
                 <p id="deliveryAddressHelp" class="delivery-map-help">
                     Type freely, or select a map location. Add a house number, unit, or landmark.
                 </p><button type="button" class="secondary" id="expandDeliveryMap" aria-haspopup="dialog" aria-controls="deliveryMapDialog">Expand map</button>
@@ -212,12 +223,22 @@
                 </details>
                 <p id="deliveryMapStatus" class="delivery-map-help" role="status" aria-live="polite"></p>
 
+                <label for="deliveryZoneManual">Delivery Zone (use the detected zone or type manually)
+                    <input
+                        id="deliveryZoneManual"
+                        type="text"
+                        maxlength="100"
+                        placeholder="Type a delivery zone"
+                        value="{{ $draft?->delivery_zone }}"
+                    >
+                </label>
+                <p class="delivery-map-help">Enter a fee for a manually typed zone. Mapped zones use their configured fee.</p>
+
                 <div id="deliveryZoneInfo" class="delivery-zone-info" aria-live="polite">
                     <p>
-                        <strong>Delivery Zone:</strong>
+                        <strong>Mapped Zone:</strong>
                         <span id="deliveryZoneName">Not selected</span>
                     </p>
-
                     <p>
                         <strong>Zone Fee:</strong>
                         <span id="deliveryZoneFee">Not calculated</span>

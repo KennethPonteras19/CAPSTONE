@@ -94,13 +94,18 @@ $checks = <<<'JS'
     try {
         assert(!errors.length, errors.join('; '));
         assert(mapOptions.scrollWheelZoom === true, 'Scroll-wheel map zoom is enabled');
-        assert(byId('deliveryFee').readOnly, 'Fee must be calculated automatically');
+        assert(!byId('deliveryFee').readOnly, 'Fee can be entered manually');
         document.querySelector('.catalog-card').click();
         byId('tab-customer').click();
         byId('customerId').value = '1';
         byId('customerId').dispatchEvent(new Event('change'));
         byId('orderType').value = 'Delivery';
         byId('orderType').dispatchEvent(new Event('input'));
+        assert(byId('deliveryAddress').required, 'Delivery address is required');
+        assert(document.querySelectorAll('#deliveryZoneManual').length === 1, 'There is one manual delivery-zone input');
+        assert(document.querySelectorAll('#customerOptions').length === 1, 'Customer suggestions have one datalist');
+        assert(byId('deliveryZoneManual').type === 'text' && byId('deliveryZoneName').tagName === 'SPAN', 'Manual and map-detected zones have separate fields');
+        assert(byId('deliveryFee').required, 'Delivery fee is required');
         assert(document.querySelector('[data-save]').disabled, 'Checkout blocked during lookup');
         await wait();
         assert(byId('deliveryZoneName').textContent === 'Silang', 'Saved customer address gets a zone');
@@ -178,11 +183,17 @@ $checks = <<<'JS'
         await wait();
         byId('amountTendered').value = '1000';
         byId('amountTendered').dispatchEvent(new Event('input'));
+        byId('deliveryZoneManual').value = 'Remote barangay';
+        byId('deliveryZoneManual').dispatchEvent(new Event('input'));
+        byId('deliveryFee').value = '123.45';
+        byId('deliveryFee').dispatchEvent(new Event('input'));
+        assert(total() === 223.45, 'Manual zone fee updates the total');
         byId('tab-payment').click();
         document.querySelector('[data-save="checkout"]').click();
         document.querySelector('[data-save="checkout"]').click();
         assert(checkoutCount === 1, 'Duplicate clicks send one request');
         assert(checkoutPayload.address === 'Unit 12, Silang, Cavite', 'Manual address is submitted exactly');
+        assert(checkoutPayload.delivery_zone === 'Remote barangay' && Number(checkoutPayload.delivery_fee) === 123.45, 'Manually typed zone and fee are submitted');
         assert(checkoutPayload.items[0].quantity === 1 && checkoutPayload.payment_method === 'Cash', 'Order payload retains product and payment');
         checkoutResponse(new Response(JSON.stringify({message: 'Test validation failure'}), {status: 422, headers: {'Content-Type': 'application/json'}}));
         await wait();

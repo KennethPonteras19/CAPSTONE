@@ -51,7 +51,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
     public function test_catalog_uses_database_products_and_cart_survives_navigation(): void
     {
         $product = $this->product(['name' => 'Builder\'s <script>alert(1)</script> Cement']);
-        $this->get('/customer/order')->assertOk()->assertViewHas('products', fn ($products) => $products->first()['id'] === $product->id && $products->first()['unit'] === 'bag')
+        $this->get('/customer/order')->assertOk()->assertViewHas('products', fn ($products) => $products[0]['variants'][0]['id'] === $product->id && $products[0]['variants'][0]['unit'] === 'bag')
             ->assertDontSee('<script>alert(1)</script>', false);
         $cart = $this->saveCart($product);
         foreach (['order', 'cart', 'checkout'] as $page) {
@@ -60,6 +60,61 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         }
         $this->assertDatabaseCount('customer_carts', 1);
         $this->assertSame(10, $product->fresh()->stock);
+    }
+
+    public function test_customer_catalog_groups_mm_and_numbered_variants_but_keeps_other_products_separate(): void
+    {
+        $this->product(['name' => 'Steel Bar 10mm', 'category' => 'Hardware', 'price' => 100, 'stock' => 8]);
+        $this->product(['name' => 'Steel Bar 12 mm', 'category' => 'Hardware', 'price' => 120, 'stock' => 5]);
+        $this->product(['name' => 'Hollow Block #4', 'category' => 'Building Materials', 'price' => 30]);
+        $this->product(['name' => 'Hollow Block #6', 'category' => 'Building Materials', 'price' => 40]);
+        $this->product(['name' => 'Boysen 1L', 'category' => 'Paint']);
+        $this->product(['name' => 'Boysen 4L', 'category' => 'Paint']);
+
+        $catalog = $this->get('/customer/order')->assertOk()->viewData('products');
+        $steelBars = collect($catalog)->firstWhere('name', 'Steel Bar');
+        $blocks = collect($catalog)->firstWhere('name', 'Hollow Block');
+
+        $this->assertCount(2, $steelBars['variants']);
+        $this->assertSame(['10mm', '12mm'], array_column($steelBars['variants'], 'variant_label'));
+        $this->assertSame([100.0, 120.0], array_column($steelBars['variants'], 'price'));
+        $this->assertSame([8, 5], array_column($steelBars['variants'], 'stock'));
+        $this->assertCount(2, $blocks['variants']);
+        $this->assertSame(['#4', '#6'], array_column($blocks['variants'], 'variant_label'));
+        $this->assertCount(2, collect($catalog)->whereIn('name', ['Boysen 1L', 'Boysen 4L']));
+    }
+
+    public function test_customer_can_add_multiple_variants_with_separate_prices_and_stock(): void
+    {
+        $tenMillimeter = $this->product([
+            'name' => 'Steel Bar 10mm', 'category' => 'Hardware',
+            'price' => 100, 'stock' => 8,
+        ]);
+        $twelveMillimeter = $this->product([
+            'name' => 'Steel Bar 12mm', 'category' => 'Hardware',
+            'price' => 120, 'stock' => 5,
+        ]);
+        $cart = $this->putJson('/customer/cart', [
+            'version' => 1,
+            'items' => [
+                ['product_id' => $tenMillimeter->id, 'quantity' => 2],
+                ['product_id' => $twelveMillimeter->id, 'quantity' => 1],
+            ],
+        ])->assertOk()->json();
+
+        $this->postJson('/customer/checkout', $this->checkoutData($cart))->assertOk();
+
+        $order = Order::with('items')->firstOrFail();
+        $this->assertSame(
+            ['Steel Bar 10mm', 'Steel Bar 12mm'],
+            $order->items->pluck('name')->all()
+        );
+        $this->assertSame(
+            ['200.00', '120.00'],
+            $order->items->map(fn ($item) => number_format($item->total_amount, 2))->all()
+        );
+        $this->assertSame(6, $tenMillimeter->fresh()->stock);
+        $this->assertSame(4, $twelveMillimeter->fresh()->stock);
     }
 
     public function test_cart_updates_removals_and_stale_windows_are_handled(): void

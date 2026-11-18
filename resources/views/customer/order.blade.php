@@ -144,7 +144,7 @@
             </div>
 
             <!-- QUANTITY -->
-            <div class="quantity-section">
+            <div class="quantity-section" id="quantitySection">
 
                 <label for="quantity">
                     Quantity
@@ -182,6 +182,9 @@
                 <p id="quantityError" class="quantity-error" role="status"></p>
 
             </div>
+
+            <div id="variantOptions" class="variant-options" hidden></div>
+            <p id="variantSelectionError" class="quantity-error" role="status"></p>
 
             <!-- SUBTOTAL -->
             <div class="subtotal-section">
@@ -387,9 +390,11 @@ function displayProducts() {
 
 
             const searchMatch =
-                product.name
-                    .toLowerCase()
-                    .includes(searchText);
+                product.name.toLowerCase().includes(searchText) ||
+                product.variants.some(variant =>
+                    variant.name.toLowerCase().includes(searchText) ||
+                    (variant.variant_label || '').toLowerCase().includes(searchText)
+                );
 
 
             return categoryMatch && searchMatch;
@@ -439,6 +444,11 @@ function displayProducts() {
     /* CREATE PRODUCT CARDS */
 
     filteredProducts.slice(start, start + productsPerPage).forEach(product => {
+        const variants = product.variants;
+        const isVariantGroup = variants.length > 1;
+        const firstAvailable = variants.find(variant => variant.stock > 0) || variants[0];
+        const availableVariants = variants.filter(variant => variant.stock > 0).length;
+        const lowestPrice = Math.min(...variants.map(variant => variant.price));
 
         const card =
             document.createElement("div");
@@ -473,19 +483,21 @@ function displayProducts() {
                 </h3>
 
                 <p class="product-price">
-                    ₱${product.price.toFixed(2)}
-                    / ${CustomerWorkspace.escape(product.unit)}
+                    ${isVariantGroup ? 'From ' : ''}₱${lowestPrice.toFixed(2)}
+                    ${isVariantGroup ? '' : `/ ${CustomerWorkspace.escape(firstAvailable.unit)}`}
                 </p>
 
                 <p class="product-stock">
-                    ${product.stock} in stock
+                    ${isVariantGroup
+                        ? `${availableVariants} of ${variants.length} options available`
+                        : `${firstAvailable.stock} in stock`}
                 </p>
 
                 <button
                     class="add-product"
-                    onclick="addToOrder(${product.id})" ${product.stock <= 0 ? "disabled" : ""}>
+                    type="button" ${availableVariants <= 0 ? "disabled" : ""}>
 
-                    ${product.stock <= 0 ? 'Out of stock' : 'Add to Order'}
+                    ${availableVariants <= 0 ? 'Out of stock' : isVariantGroup ? 'Choose options' : 'Add to Order'}
 
                 </button>
 
@@ -494,7 +506,12 @@ function displayProducts() {
         `;
 
 
-        CustomerWorkspace.setProductImage(card.querySelector('.product-image'), product);
+        const addButton = card.querySelector('.add-product');
+        addButton.addEventListener('click', () => {
+            if (isVariantGroup) addVariantGroupToOrder(product);
+            else addToOrder(firstAvailable.id);
+        });
+        CustomerWorkspace.setProductImage(card.querySelector('.product-image'), firstAvailable);
         productContainer.appendChild(card);
 
     });
@@ -591,8 +608,17 @@ const modalSubtotal =
 const quantityDisplay =
     document.getElementById("quantity");
 
+const quantitySection =
+    document.getElementById('quantitySection');
+
+const variantOptions =
+    document.getElementById('variantOptions');
+
+const variantSelectionError =
+    document.getElementById('variantSelectionError');
 
 let selectedProduct = null;
+let selectedVariantGroup = null;
 
 let selectedQuantity = 1;
 let modalTrigger = null;
@@ -603,6 +629,11 @@ function availableQuantity() {
     if (!selectedProduct) return 0;
     const inCart = cart.find(item => item.id === selectedProduct.id)?.quantity || 0;
     return Math.max(0, selectedProduct.stock - inCart);
+}
+
+function availableQuantityFor(product) {
+    const inCart = cart.find(item => item.id === product.id)?.quantity || 0;
+    return Math.max(0, product.stock - inCart);
 }
 
 function validateQuantity(report = false) {
@@ -623,6 +654,47 @@ function validateQuantity(report = false) {
 quantityDisplay.addEventListener('input', () => validateQuantity());
 quantityDisplay.addEventListener('change', () => validateQuantity());
 
+function variantSelections() {
+    return [...variantOptions.querySelectorAll('input[data-product-id]')].map(input => {
+        const product = selectedVariantGroup.variants.find(
+            variant => variant.id === Number(input.dataset.productId)
+        );
+        const raw = input.value.trim();
+        const quantity = raw === '' ? 0 : Number(raw);
+        const maximum = availableQuantityFor(product);
+        const valid = raw === '' || (
+            Number.isInteger(quantity) &&
+            quantity >= 0 &&
+            quantity <= maximum
+        );
+        input.setCustomValidity(valid ? '' : `Enter a whole number from 0 to ${maximum}.`);
+        input.setAttribute('aria-invalid', String(!valid));
+        return {product, quantity: valid ? quantity : 0, valid, input};
+    });
+}
+
+function validateVariantSelection(report = false) {
+    const selections = variantSelections();
+    const invalid = selections.find(selection => !selection.valid);
+    const chosen = selections.filter(selection => selection.quantity > 0);
+    variantSelectionError.textContent = invalid
+        ? invalid.input.validationMessage
+        : chosen.length
+            ? ''
+            : 'Enter a quantity for at least one option.';
+    addToCartButton.disabled = savingCart || Boolean(invalid) || !chosen.length;
+    updateSubtotal();
+
+    if (report) {
+        if (invalid) invalid.input.reportValidity();
+        else if (!chosen.length) {
+            variantOptions.querySelector('input:not(:disabled)')?.focus();
+        }
+    }
+
+    return !invalid && chosen.length > 0;
+}
+
 
 /* =====================================
    OPEN ORDER MODAL
@@ -631,7 +703,7 @@ quantityDisplay.addEventListener('change', () => validateQuantity());
 function addToOrder(productId) {
 
     selectedProduct =
-        products.find(
+        products.flatMap(product => product.variants).find(
             product =>
                 product.id === productId
         );
@@ -640,6 +712,11 @@ function addToOrder(productId) {
     if (!selectedProduct || selectedProduct.stock <= 0) {
         return;
     }
+    selectedVariantGroup = null;
+    quantitySection.hidden = false;
+    variantOptions.hidden = true;
+    variantOptions.replaceChildren();
+    variantSelectionError.textContent = '';
 
     const maximum = availableQuantity();
     if (maximum < 1) {
@@ -676,12 +753,75 @@ function addToOrder(productId) {
 
 }
 
+function addVariantGroupToOrder(group) {
+    if (!group.variants.some(variant => availableQuantityFor(variant) > 0)) return;
+    selectedProduct = null;
+    selectedVariantGroup = group;
+    modalTrigger = document.activeElement;
+    quantitySection.hidden = true;
+    variantOptions.hidden = false;
+    variantOptions.replaceChildren();
+    quantityError.textContent = '';
+    document.getElementById('cartError').textContent = '';
+    modalProductName.textContent = group.name;
+
+    const firstAvailable = group.variants.find(variant => variant.stock > 0) || group.variants[0];
+    CustomerWorkspace.setProductImage(document.querySelector('.modal-product-image'), firstAvailable);
+    modalProductPrice.textContent = `${group.variants.length} options · choose quantities`;
+
+    group.variants.forEach(product => {
+        const available = availableQuantityFor(product);
+        const row = document.createElement('div');
+        row.className = 'variant-option';
+
+        const info = document.createElement('div');
+        info.className = 'variant-option-info';
+        const name = document.createElement('strong');
+        name.textContent = product.variant_label;
+        const priceAndStock = document.createElement('small');
+        priceAndStock.textContent = `₱${product.price.toFixed(2)} / ${product.unit} · ${available} in stock`;
+        info.append(name, priceAndStock);
+
+        const quantity = document.createElement('input');
+        quantity.type = 'number';
+        quantity.min = '0';
+        quantity.max = String(available);
+        quantity.step = '1';
+        quantity.value = '0';
+        quantity.disabled = available <= 0;
+        quantity.dataset.productId = String(product.id);
+        quantity.setAttribute('aria-label', `${product.variant_label} quantity`);
+        quantity.addEventListener('input', () => validateVariantSelection());
+        quantity.addEventListener('change', () => validateVariantSelection());
+
+        row.append(info, quantity);
+        variantOptions.appendChild(row);
+    });
+
+    validateVariantSelection();
+    orderModal.classList.add('show');
+    document.body.classList.add('customer-modal-open');
+    orderModal.querySelector('[role="dialog"]').focus();
+}
+
 
 /* =====================================
    UPDATE SUBTOTAL
 ===================================== */
 
 function updateSubtotal() {
+
+    if (selectedVariantGroup) {
+        const subtotal = [...variantOptions.querySelectorAll('input[data-product-id]')]
+            .reduce((total, input) => {
+                const product = selectedVariantGroup.variants.find(
+                    variant => variant.id === Number(input.dataset.productId)
+                );
+                return total + product.price * (Number(input.value) || 0);
+            }, 0);
+        modalSubtotal.textContent = `₱${subtotal.toFixed(2)}`;
+        return;
+    }
 
     if (!selectedProduct || selectedProduct.stock <= 0) {
         return;
@@ -770,13 +910,24 @@ const cartTotal = document.getElementById('cartTotal');
 ===================================== */
 
 async function addSelectedToCart() {
-    if (!selectedProduct || savingCart) return;
-    if (!validateQuantity(true)) return;
+    if (savingCart) return;
+    let additions;
+    if (selectedVariantGroup) {
+        if (!validateVariantSelection(true)) return;
+        additions = variantSelections()
+            .filter(selection => selection.quantity > 0)
+            .map(selection => ({product: selection.product, quantity: selection.quantity}));
+    } else {
+        if (!selectedProduct || !validateQuantity(true)) return;
+        additions = [{product: selectedProduct, quantity: selectedQuantity}];
+    }
     document.getElementById('cartError').textContent = '';
     const items = cart.map(item => ({product_id: item.id, quantity: item.quantity}));
-    const existing = items.find(item => item.product_id === selectedProduct.id);
-    if (existing) existing.quantity += selectedQuantity;
-    else items.push({product_id: selectedProduct.id, quantity: selectedQuantity});
+    additions.forEach(({product, quantity}) => {
+        const existing = items.find(item => item.product_id === product.id);
+        if (existing) existing.quantity += quantity;
+        else items.push({product_id: product.id, quantity});
+    });
     savingCart = true;
     addToCartButton.disabled = true;
     addToCartButton.textContent = 'Adding…';
@@ -789,11 +940,18 @@ async function addSelectedToCart() {
         closeOrderModal();
     } catch (error) {
         document.getElementById('cartError').textContent = error.message;
-        quantityDisplay.focus();
+        if (selectedVariantGroup) {
+            variantOptions.querySelector('input:not(:disabled)')?.focus();
+        } else {
+            quantityDisplay.focus();
+        }
     } finally {
         savingCart = false;
         addToCartButton.textContent = 'Add to Cart';
-        if (orderModal.classList.contains('show')) validateQuantity();
+        if (orderModal.classList.contains('show')) {
+            if (selectedVariantGroup) validateVariantSelection();
+            else validateQuantity();
+        }
     }
 }
 

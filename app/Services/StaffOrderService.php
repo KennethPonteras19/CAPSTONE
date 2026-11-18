@@ -78,34 +78,59 @@ class StaffOrderService
                 $this->fail('Select an active customer.');
             }
 
-            if (!$customer && filled($data['customer_name'] ?? null) && strcasecmp(trim($data['customer_name']), 'Walk-in') !== 0) {
-                $name = trim($data['customer_name']);
-                $customer = Customer::where('name', $name)->where('is_active', true)->first();
+            $customerName = trim((string) ($data['customer_name'] ?? ''));
+            $customerPhone = filled($data['customer_phone'] ?? null)
+                ? trim($data['customer_phone'])
+                : null;
+
+            if (
+                !$customer &&
+                $customerName !== '' &&
+                strcasecmp($customerName, 'Walk-in') !== 0
+            ) {
+                $customer = Customer::where('name', $customerName)
+                    ->where('is_active', true)
+                    ->first();
+
                 if (!$customer) {
-                    $slug = Str::slug($name) ?: 'customer';
+                    $slug = Str::slug($customerName) ?: 'customer';
                     $customer = Customer::create([
-                        'name' => $name, 'phone' => $data['customer_phone'] ?? null,
-                        'address' => $data['address'] ?? null, 'is_active' => true,
-                        'username' => $slug.'-'.Str::lower(Str::random(8)),
-                        'email' => 'pos+'.Str::lower(Str::random(12)).'@customers.local',
+                        'name' => $customerName,
+                        'phone' => $customerPhone,
+                        'address' => $data['address'] ?? null,
+                        'is_active' => true,
+                        'username' => $slug . '-' . Str::lower(Str::random(8)),
+                        'email' => 'pos+' . Str::lower(Str::random(12)) . '@customers.local',
                         'password' => Str::random(40),
                     ]);
-                } elseif (filled($data['customer_phone'] ?? null) || filled($data['address'] ?? null)) {
-                    $customer->phone = $data['customer_phone'] ?? $customer->phone;
-                    $customer->address = $data['address'] ?? $customer->address;
-                    $customer->save();
                 }
             }
 
-            $address = $data['address'] ?? $customer?->address;
+            if (
+                $customer &&
+                (filled($customerPhone) || filled($data['address'] ?? null))
+            ) {
+                $customer->phone = $customerPhone ?? $customer->phone;
+                $customer->address = $data['address'] ?? $customer->address;
+                $customer->save();
+            }
+
+            $address = $data['address'] ?? (
+                $data['type'] === 'Delivery'
+                    ? null
+                    : $customer?->address
+            );
+            $deliveryZone = filled($data['delivery_zone'] ?? null)
+                ? trim($data['delivery_zone'])
+                : null;
 
             if (
                 !$draft &&
                 $data['type'] === 'Delivery' &&
-                ((!$customer && !filled($data['customer_name'] ?? null)) || !filled($address))
+                (!$customer || !filled($address) || !$deliveryZone)
             ) {
                 $this->fail(
-                    'Delivery orders need a customer and delivery address.'
+                    'Delivery orders need a customer, delivery address, and delivery zone.'
                 );
             }
 
@@ -117,33 +142,26 @@ class StaffOrderService
                 $this->fail('Charge orders need a customer.');
             }
 
-            /*
-             * Calculate the delivery fee on the server.
-             * Never trust the fee amount submitted by the browser.
-             */
+            // Known zones use their configured fee; custom zones use the validated staff-entered fee.
             $fee = 0;
 
-            if ($data['type'] === 'Delivery' && filled($address)) {
-                $zone = $this->deliveryZoneService->findZone($address);
+            if ($data['type'] === 'Delivery' && $deliveryZone) {
+                $zone = $this->deliveryZoneService->findZone($deliveryZone);
 
-                if (!$zone && filled($data['delivery_zone'] ?? null)) {
-                    $zone = ['zone_id' => 'manual', 'zone_name' => trim($data['delivery_zone']), 'fee' => 0];
-                }
-
-                if (!$zone) {
-                    if (!$draft) {
-                        $this->fail(
-                            'Delivery zone could not be verified. ' .
-                            'Please check the delivery address.'
-                        );
-                    }
-
-                    // Do not save an unverified fee on a draft.
-                    $fee = 0;
-                } else {
+                if ($zone) {
                     $fee = self::cents($zone['fee']);
+                } elseif (filled($data['delivery_fee'] ?? null)) {
+                    $fee = self::cents($data['delivery_fee']);
+                } elseif (!$draft) {
+                    $this->fail(
+                        'Enter a delivery fee for a custom delivery zone.'
+                    );
                 }
             } elseif ($data['type'] === 'Delivery' && !$draft) {
+                $this->fail('Enter a delivery zone.');
+            }
+
+            if ($data['type'] === 'Delivery' && !$draft && !filled($address)) {
                 $this->fail('Enter a delivery address.');
             }
 
@@ -272,10 +290,12 @@ class StaffOrderService
                 'staff_id' => $staff->id,
                 'staff_name' => $staff->name,
                 'customer_id' => $customer?->id,
-                'customer_name' => $customer?->name ?? 'Walk-in',
-                'phone' => $customer?->phone,
+                'customer_name' => $customer?->name ?? ($customerName ?: 'Walk-in'),
+                'phone' => $customer?->phone ?? $customerPhone,
                 'address' => $address,
-                'delivery_zone' => $data['delivery_zone'] ?? null,
+                'delivery_zone' => $data['type'] === 'Delivery'
+                    ? $deliveryZone
+                    : null,
                 'type' => $data['type'],
 
                 'status' => $draft

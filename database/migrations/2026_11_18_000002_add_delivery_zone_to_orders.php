@@ -7,13 +7,17 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-            $table->string('delivery_zone', 100)->nullable()->after('address');
-        });
+        if (!Schema::hasColumn('orders', 'delivery_zone')) {
+            Schema::table('orders', function (Blueprint $table) {
+                $table->string('delivery_zone', 100)->nullable()->after('address');
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('orders', fn (Blueprint $table) => $table->dropColumn('delivery_zone'));
+        if (Schema::hasColumn('orders', 'delivery_zone')) {
+            Schema::table('orders', fn (Blueprint $table) => $table->dropColumn('delivery_zone'));
+        }
     }
 };
