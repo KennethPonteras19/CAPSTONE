@@ -23,6 +23,7 @@ html[data-theme="dark"] body.customer-theme .carousel-indicator { background: #5
 html[data-theme="dark"] body.customer-theme .carousel-indicator.active { background: #8bc6ff; }
 html[data-theme="dark"] body.customer-theme :is(.summary-divider, .checkout-divider) { background: #3b526d; }
 html[data-theme="dark"] body.customer-theme :is(.modal-product, .quantity-section, .subtotal-section, .checkout-item, .cart-item, .services-grid, .service-dialog-header) { border-color: #3b526d; }
+html[data-theme="dark"] body.customer-theme .variant-option { background: #132236; border-color: #3b526d; }
 /* More-page icons and secondary copy have their own legacy light-mode colors. */
 html[data-theme="dark"] body.customer-theme .more-main :is(.service-icon, .service-arrow, .services-heading-icon, .contact-icon, .hours-icon, .calendar-icon, .about-icon, .card-arrow, .hero-label) { color: #8bc6ff; }
 html[data-theme="dark"] body.customer-theme .more-main :is(.service-link small, .about-panel p, .faq-panel details p, .hours-status, .more-footer) { color: #a9bad2; }
@@ -208,6 +209,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .quantity-hint { color: var(--customer-muted); }
 .quantity-error { color: #b32638; }
 .quantity-error:empty { display: none; }
+.variant-options { display: grid; gap: 10px; margin: 18px 0; }
+.variant-options[hidden] { display: none; }
+.variant-option { display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--customer-line); border-radius: 8px; background: #faf9fb; }
+.variant-option-info { display: grid; gap: 4px; min-width: 0; }
+.variant-option-info strong { overflow-wrap: anywhere; }
+.variant-option-info small { color: var(--customer-muted); }
+.variant-option input { width: 92px; min-height: 42px; border: 1px solid #bcb5c3; border-radius: 8px; padding: 6px 8px; }
+.variant-option input[aria-invalid="true"] { border-color: #b32638; }
 body.customer-modal-open { overflow: hidden; }
 
 @media (max-width: 1180px) {

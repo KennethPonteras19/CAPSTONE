@@ -13,7 +13,6 @@ window.createStaffDeliveryMap = function ({ onChange, onBusyChange, onZoneChange
     const searchInput = byId('deliveryLocationSearch');
     const searchButton = byId('searchDeliveryLocation');
     const searchResults = byId('deliverySearchResults');
-    const zoneName = byId('deliveryZoneName');
     const zoneFee = byId('deliveryZoneFee');
     const locateButton = byId('locateDelivery');
     const centerButton = byId('pinDeliveryCenter');
@@ -117,12 +116,6 @@ window.createStaffDeliveryMap = function ({ onChange, onBusyChange, onZoneChange
     function showZone(zone) {
         selectedZone = zone || null;
 
-        if (zoneName) {
-            zoneName.textContent = zone
-                ? zone.zone_name
-                : 'Not verified';
-        }
-
         if (zoneFee) {
             zoneFee.textContent = zone
                 ? Number(zone.fee).toLocaleString('en-PH', {
@@ -189,7 +182,9 @@ window.createStaffDeliveryMap = function ({ onChange, onBusyChange, onZoneChange
                 await lookupDeliveryZone(fullAddress, version);
             } catch (error) {
                 if (version === generation && enabled) {
-                    message(error.name === 'AbortError' ? 'Delivery zone lookup timed out. Your address is still saved here; edit it to retry.' : (error.message || 'Could not identify the delivery zone.'), true);
+                    message(error.name === 'AbortError'
+                        ? 'Delivery zone lookup timed out. Your address is still saved here; edit it to retry.'
+                        : 'No configured zone found. Enter the zone and fee manually.', true);
                 }
             } finally {
                 if (version === generation) setBusy(false);
@@ -262,7 +257,7 @@ window.createStaffDeliveryMap = function ({ onChange, onBusyChange, onZoneChange
                 if (version !== generation || !enabled) return;
 
                 showZone(null);
-                message(error.message, true);
+                message('No configured zone found. Enter the zone and fee manually.', true);
             }
         } catch (error) {
             if (version !== generation || !enabled) return;

@@ -13,6 +13,7 @@
         <div><dt>Customer</dt><dd>{{ $order->customer_name }}</dd></div><div><dt>Cashier</dt><dd>{{ $order->staff_name }}</dd></div>
         <div><dt>Order Type</dt><dd>{{ $order->type }}</dd></div><div><dt>Created</dt><dd>{{ $order->created_at->format('M d, Y h:i A') }}</dd></div>
         <div><dt>Phone</dt><dd>{{ $order->phone ?? '—' }}</dd></div><div><dt>Address</dt><dd>{{ $order->address ?? '—' }}</dd></div>
+        @if($order->delivery_zone)<div><dt>Delivery Zone</dt><dd>{{ $order->delivery_zone }}</dd></div>@endif
     </dl>
     <div class="table-scroll"><table class="workspace-table"><thead><tr><th>Item</th><th>Qty</th><th>Unit Price</th><th>Discount</th><th>Total</th></tr></thead><tbody>
     @foreach($order->items as $item)<tr><td>{{ $item->name }}</td><td>{{ $item->quantity }}</td><td>₱{{ number_format($item->unit_price, 2) }}</td><td>₱{{ number_format($item->discount_amount, 2) }}</td><td>₱{{ number_format($item->total_amount, 2) }}</td></tr>@endforeach
