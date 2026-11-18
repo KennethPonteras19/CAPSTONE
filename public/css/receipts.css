@@ -24,7 +24,7 @@ th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e5e8; }
 .preview-note { max-width: 560px; margin: 0 auto 20px; padding: 0 16px; line-height: 1.5; }
 .receipt-paper { width: 80mm; max-width: 100%; margin: 0 auto 32px; padding: 5mm; background: #fff; box-shadow: 0 2px 16px #0001; font-size: 9.5px; line-height: 1.4; }
 .receipt-header { text-align: center; font-weight: bold; padding-bottom: 2px; }
-.receipt-logo { display: block; width: 34mm; max-width: 68%; height: 24mm; object-fit: contain; object-position: center; margin: 0 auto 3mm; }
+.receipt-store-name { margin: 0 auto 4mm; color: #111; font-size: 16pt; font-weight: 700; text-align: center; }
 .receipt-header h2 { font-size: 11px; line-height: 1.3; margin: 0 0 5px; letter-spacing: .02em; }
 .receipt-header p { margin: 3px 0; font-size: 8px; line-height: 1.35; }
 .receipt-meta, .receipt-items, .receipt-totals, .receipt-footer { border-top: 1px dashed #9ca3af; margin: 12px 0 0; padding-top: 9px; }
@@ -47,7 +47,7 @@ th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e5e8; }
     body { background: #fff; }
     .no-print { display: none !important; }
     .receipt-paper { width: 100%; max-width: 72mm; margin: 0 auto; padding: 2mm; box-shadow: none; font-size: 9px; }
-    .receipt-logo { width: 32mm; height: 22mm; }
+    .receipt-store-name { font-size: 14pt; }
     .receipt-header, .receipt-footer, .receipt-meta, .receipt-items, .receipt-totals { break-inside: avoid; }
 }
 @media (max-width: 600px) {

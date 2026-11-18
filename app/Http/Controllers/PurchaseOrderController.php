@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\SupplierProductPrice;
 
 class PurchaseOrderController extends Controller
 {
@@ -244,6 +245,15 @@ class PurchaseOrderController extends Controller
 
                 $unitPrice =
                     (float) $item['unit_price'];
+
+                $supplierRecord = Supplier::where('name', $request->supplier)->first();
+                if ($supplierRecord) {
+                    SupplierProductPrice::create([
+                        'supplier_id' => $supplierRecord->id, 'product_id' => $item['product_id'],
+                        'unit_price' => $unitPrice, 'source' => 'Purchase Order',
+                        'reference' => $poNumber, 'recorded_at' => now(),
+                    ]);
+                }
 
                 PurchaseOrderItem::create([
 

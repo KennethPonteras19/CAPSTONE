@@ -69,7 +69,7 @@
             
         <label class="full" for="customerId" id="existingCustomerField">
             Select Existing Customer
-            <select id="customerId" required>
+            <select id="customerId">
                 <option value="">Select a customer</option>
                 @foreach($customers as $customer)
                     <option
@@ -89,11 +89,13 @@
                 name="customer_name"
                 type="text"
                 maxlength="255"
-                placeholder="Select an existing customer"
-                value="{{ $draft?->customer_name }}"
-                readonly
+                placeholder="Type or select a customer"
+                list="customerOptions"
+                value="{{ $draft?->customer_name === 'Walk-in' ? '' : $draft?->customer_name }}"
             >
         </label>
+
+        <datalist id="customerOptions">@foreach($customers as $customer)<option value="{{ $customer->name }}"></option>@endforeach</datalist>
 
         <label for="customerPhone">
             Contact Number
@@ -107,7 +109,7 @@
         </label>
 
         <p class="sync-note full" id="customerHelpText">
-            Select a saved customer to continue.
+            Type a customer name to add a new customer automatically, or choose one from the list.
         </p>
 
 
@@ -142,6 +144,8 @@
                     aria-describedby="deliveryAddressHelp"
                 >{{ $draft?->address }}</textarea>
 
+                <label for="deliveryZoneManual">Delivery Zone (optional, type manually)</label>
+                <input id="deliveryZoneManual" type="text" maxlength="100" value="{{ $draft?->delivery_zone }}" placeholder="e.g. Silang or nearby area">
                 <p id="deliveryAddressHelp" class="delivery-map-help">
                     Type freely, or select a map location. Add a house number, unit, or landmark.
                 </p><button type="button" class="secondary" id="expandDeliveryMap" aria-haspopup="dialog" aria-controls="deliveryMapDialog">Expand map</button>

@@ -5,6 +5,8 @@
     --ui-motion: 160ms ease;
 }
 
+html { font-size: 16.5px; }
+
 /* Shared surfaces keep each workspace's existing typography and accent. */
 body.admin-workspace { background-color: #f1f4f8; }
 body :is(.workspace-main, .main-content) { background-color: #f1f4f8; }

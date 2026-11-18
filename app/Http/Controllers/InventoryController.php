@@ -6,8 +6,10 @@ use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\StockIn;
 use App\Models\Consumable;
+use App\Models\ProductWarehouseStock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class InventoryController extends Controller
 {
@@ -85,13 +87,20 @@ class InventoryController extends Controller
         |--------------------------------------------------------------------------
         */
 
+        $warehouseAvailable = Schema::hasTable('product_warehouse_stocks');
+        $warehouseStocks = $warehouseAvailable
+            ? ProductWarehouseStock::with('product')->where('quantity', '>', 0)->get()
+            : collect();
+
         return view(
             'admin.inventory-management',
             compact(
                 'products',
                 'purchaseOrders',
                 'stockIns',
-                'consumables'
+                'consumables',
+                'warehouseStocks',
+                'warehouseAvailable'
             )
         );
     }
@@ -117,6 +126,8 @@ class InventoryController extends Controller
                 'integer',
                 'min:1'
             ],
+
+            'destination' => ['nullable', 'in:store,warehouse'],
 
             'purchase_order_id' => [
                 'required',
@@ -216,8 +227,16 @@ class InventoryController extends Controller
             |--------------------------------------------------------------------------
             */
 
-            $product->stock +=
-                $validated['quantity'];
+            if (($validated['destination'] ?? 'store') === 'warehouse') {
+                abort_unless(Schema::hasTable('product_warehouse_stocks'), 503, 'Apply the inventory migrations before receiving stock into a warehouse.');
+                $warehouse = ProductWarehouseStock::firstOrCreate(
+                    ['product_id' => $product->id],
+                    ['quantity' => 0]
+                );
+                $warehouse->increment('quantity', $validated['quantity']);
+            } else {
+                $product->stock += $validated['quantity'];
+            }
 
 
             /*
@@ -226,7 +245,7 @@ class InventoryController extends Controller
             |--------------------------------------------------------------------------
             */
 
-            if ($product->stock <= 5) {
+            if ($product->stock <= $product->reorder_threshold) {
 
                 $product->status = 'Low Stock';
 
@@ -236,7 +255,9 @@ class InventoryController extends Controller
             }
 
 
-            $product->save();
+            if (($validated['destination'] ?? 'store') !== 'warehouse') {
+                $product->save();
+            }
 
 
             /*
@@ -314,6 +335,29 @@ class InventoryController extends Controller
             'success',
             'Stock received successfully. Purchase Order updated.'
         );
+    }
+
+    public function transferToStore(Request $request)
+    {
+        abort_unless(Schema::hasTable('product_warehouse_stocks'), 503, 'Apply the inventory migrations before transferring warehouse stock.');
+
+        $data = $request->validate([
+            'product_id' => ['required', 'exists:products,id'],
+            'quantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        DB::transaction(function () use ($data) {
+            $warehouse = ProductWarehouseStock::where('product_id', $data['product_id'])
+                ->lockForUpdate()->first();
+            abort_unless($warehouse && $warehouse->quantity >= $data['quantity'], 422, 'Warehouse stock is lower than the requested transfer.');
+            $product = Product::whereKey($data['product_id'])->lockForUpdate()->firstOrFail();
+            $warehouse->decrement('quantity', $data['quantity']);
+            $product->stock += $data['quantity'];
+            $product->status = $product->stock <= 0 ? 'Out of Stock' : ($product->stock <= $product->reorder_threshold ? 'Low Stock' : 'Available');
+            $product->save();
+        });
+
+        return back()->with('success', 'Stock transferred from warehouse to store.');
     }
 
 

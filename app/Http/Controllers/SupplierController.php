@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Supplier;
+use App\Models\SupplierProductPrice;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class SupplierController extends Controller
 {
@@ -33,7 +35,11 @@ class SupplierController extends Controller
             ->latest()
             ->get();
 
-        return view('admin.suppliers', compact('suppliers'));
+        $priceHistoryAvailable = Schema::hasTable('supplier_product_prices');
+        $priceHistory = $priceHistoryAvailable
+            ? SupplierProductPrice::with(['supplier', 'product'])->latest('recorded_at')->paginate(25)
+            : collect();
+        return view('admin.suppliers', compact('suppliers', 'priceHistory', 'priceHistoryAvailable'));
     }
 
 

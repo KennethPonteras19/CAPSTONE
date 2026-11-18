@@ -7,6 +7,7 @@ use App\Models\Sale;
 use App\Services\SalesForecastService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class DashboardController extends Controller
@@ -35,8 +36,13 @@ class DashboardController extends Controller
         // 3. TOTAL PRODUCTS
         $products = Product::count();
 
+        // Keep existing installations able to open the admin dashboard until
+        // the reorder-threshold migration has been applied.
+        $hasReorderThreshold = Schema::hasColumn('products', 'reorder_threshold');
         // 4. LOW STOCK COUNT
-        $lowStockCount = Product::where('stock', '<=', 5)->count();
+        $lowStockCount = $hasReorderThreshold
+            ? Product::whereRaw('stock <= reorder_threshold')->count()
+            : Product::where('stock', '<=', 5)->count();
 
         // 5. RECENT SALES
         $recentSales = Sale::latest()->orderByDesc('id')
@@ -45,12 +51,16 @@ class DashboardController extends Controller
 
         // 7. INVENTORY ALERTS & NOTIFICATION DATA
         $outOfStockProducts = Product::where('stock', 0)->latest()->get();
-        $lowStockProducts = Product::where('stock', '>', 0)
-            ->where('stock', '<=', 5)
-            ->latest()
-            ->get();
+        $lowStockQuery = Product::where('stock', '>', 0);
+        $lowStockQuery = $hasReorderThreshold
+            ? $lowStockQuery->whereRaw('stock <= reorder_threshold')
+            : $lowStockQuery->where('stock', '<=', 5);
+        $lowStockProducts = $lowStockQuery->latest()->get();
 
-        $stockAlertItems = Product::where('stock', '<=', 5)->orderBy('id')
+        $stockAlertQuery = $hasReorderThreshold
+            ? Product::whereRaw('stock <= reorder_threshold')
+            : Product::where('stock', '<=', 5);
+        $stockAlertItems = $stockAlertQuery->orderBy('id')
             ->paginate(5, ['*'], 'alerts_page')->withQueryString()->fragment('stock-alerts');
 
         // Count for notification badge

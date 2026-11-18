@@ -78,12 +78,31 @@ class StaffOrderService
                 $this->fail('Select an active customer.');
             }
 
+            if (!$customer && filled($data['customer_name'] ?? null) && strcasecmp(trim($data['customer_name']), 'Walk-in') !== 0) {
+                $name = trim($data['customer_name']);
+                $customer = Customer::where('name', $name)->where('is_active', true)->first();
+                if (!$customer) {
+                    $slug = Str::slug($name) ?: 'customer';
+                    $customer = Customer::create([
+                        'name' => $name, 'phone' => $data['customer_phone'] ?? null,
+                        'address' => $data['address'] ?? null, 'is_active' => true,
+                        'username' => $slug.'-'.Str::lower(Str::random(8)),
+                        'email' => 'pos+'.Str::lower(Str::random(12)).'@customers.local',
+                        'password' => Str::random(40),
+                    ]);
+                } elseif (filled($data['customer_phone'] ?? null) || filled($data['address'] ?? null)) {
+                    $customer->phone = $data['customer_phone'] ?? $customer->phone;
+                    $customer->address = $data['address'] ?? $customer->address;
+                    $customer->save();
+                }
+            }
+
             $address = $data['address'] ?? $customer?->address;
 
             if (
                 !$draft &&
                 $data['type'] === 'Delivery' &&
-                (!$customer || !filled($address))
+                ((!$customer && !filled($data['customer_name'] ?? null)) || !filled($address))
             ) {
                 $this->fail(
                     'Delivery orders need a customer and delivery address.'
@@ -106,6 +125,10 @@ class StaffOrderService
 
             if ($data['type'] === 'Delivery' && filled($address)) {
                 $zone = $this->deliveryZoneService->findZone($address);
+
+                if (!$zone && filled($data['delivery_zone'] ?? null)) {
+                    $zone = ['zone_id' => 'manual', 'zone_name' => trim($data['delivery_zone']), 'fee' => 0];
+                }
 
                 if (!$zone) {
                     if (!$draft) {
@@ -252,6 +275,7 @@ class StaffOrderService
                 'customer_name' => $customer?->name ?? 'Walk-in',
                 'phone' => $customer?->phone,
                 'address' => $address,
+                'delivery_zone' => $data['delivery_zone'] ?? null,
                 'type' => $data['type'],
 
                 'status' => $draft
@@ -336,7 +360,7 @@ class StaffOrderService
     {
         $product->status = $product->stock <= 0
             ? 'Out of Stock'
-            : ($product->stock <= 5 ? 'Low Stock' : 'Available');
+            : ($product->stock <= $product->reorder_threshold ? 'Low Stock' : 'Available');
 
         $product->save();
     }

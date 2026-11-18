@@ -131,10 +131,10 @@
     function validateCustomer() {
         if (!validFields(panels[1])) return false;
         if (byId('orderType').value !== 'Delivery') return true;
-        if (!byId('customerId').value) return invalid(byId('customerId'), 'Select a saved customer for delivery.');
+        if (!byId('customerName').value.trim()) return invalid(byId('customerName'), 'Enter the customer name for delivery.');
         if (!byId('deliveryAddress').value.trim()) return invalid(byId('deliveryAddress'), 'Enter a delivery address or select a location on the map.');
         if (locatingAddress) return invalid(byId('deliveryAddress'), 'Wait for the delivery zone lookup to finish.');
-        if (!deliveryMap.getSelectedZone()) return invalid(byId('deliveryAddress'), 'Check the delivery address: a supported delivery zone is required.');
+        if (!deliveryMap.getSelectedZone() && !byId('deliveryZoneManual').value.trim()) return invalid(byId('deliveryAddress'), 'Choose a mapped delivery zone or type the delivery zone manually.');
         return true;
     }
 
@@ -144,10 +144,10 @@
         const total = totals().total;
         const received = method === 'Charge' ? 0 : cents(byId('amountTendered').value);
         if (['Online', 'Cheque'].includes(method) && !byId('paymentReference').value.trim()) return invalid(byId('paymentReference'), 'Enter the payment reference.');
-        if (method === 'Charge' && !byId('customerId').value) return invalid(byId('customerId'), 'Select a customer for a Charge order.');
+        if (method === 'Charge' && !byId('customerName').value.trim()) return invalid(byId('customerName'), 'Enter a customer name for a Charge order.');
         if (method !== 'Charge' && total > 0 && received <= 0) return invalid(byId('amountTendered'), 'Enter the amount received, or select Charge for an unpaid order.');
         if (method !== 'Cash' && received > total) return invalid(byId('amountTendered'), 'Only cash payments can include change.');
-        if (received < total && !byId('customerId').value) return invalid(byId('customerId'), 'Select a customer for an outstanding balance.');
+        if (received < total && !byId('customerName').value.trim()) return invalid(byId('customerName'), 'Enter a customer name for an outstanding balance.');
         return true;
     }
 
@@ -314,9 +314,9 @@
         byId('balanceDue').textContent = money(Math.max(0, values.total - tendered));
         byId('summaryDeliveryFee').textContent = money(byId('orderType').value === 'Delivery' ? cents(byId('deliveryFee').value) : 0);
         const customer = data.customers.find(customer => customer.id === Number(byId('customerId').value));
-        byId('customerName').value = customer?.name || '';
-        byId('customerPhone').value = customer?.phone || '';
-        byId('summaryCustomer').textContent = customer?.name || 'Select a customer';
+        if (customer) byId('customerName').value = customer.name;
+        if (customer) byId('customerPhone').value = customer.phone || '';
+        byId('summaryCustomer').textContent = customer?.name || byId('customerName').value.trim() || 'Enter customer name';
         byId('summaryOrderType').textContent = byId('orderType').value;
         byId('summaryPayment').textContent = `${byId('paymentMethod').value} · Balance ${money(Math.max(0, values.total - tendered))} · Change ${money(isCash ? Math.max(0, tendered - values.total) : 0)}`;
         byId('summaryItems').replaceChildren(...cart.map(item => element('p', `${item.quantity} × ${productFor(item)?.name || item.name}`, 'checkout-item')));
@@ -325,10 +325,10 @@
         byId('deliveryFee').disabled = !delivery || saving;
         byId('deliveryAddress').disabled = !delivery || saving;
         byId('deliveryAddress').required = delivery;
-        byId('customerId').required = true;
+        byId('customerId').required = false;
         byId('existingCustomerField').hidden = false;
         byId('paymentReference').required = ['Online', 'Cheque'].includes(byId('paymentMethod').value);
-        byId('orderReview').textContent = `${customer?.name || 'Select a customer'} · ${byId('orderType').value} · ${byId('itemCount').textContent} items · ${money(values.total)} · ${byId('paymentMethod').value}${isCharge ? ' (Pay Later)' : ''}. Review the details before confirming.`;
+        byId('orderReview').textContent = `${customer?.name || byId('customerName').value.trim() || 'Enter customer name'} · ${byId('orderType').value} · ${byId('itemCount').textContent} items · ${money(values.total)} · ${byId('paymentMethod').value}${isCharge ? ' (Pay Later)' : ''}. Review the details before confirming.`;
         deliveryMap.setEnabled(delivery && !saving);
         updateProgress();
         updateSaveButtons();
@@ -367,8 +367,8 @@
         if (byId('orderType').value === 'Delivery' && locatingAddress) { invalid(byId('deliveryAddress'), 'Wait for the delivery address lookup to finish.'); return; }
         const payload = {
             request_key: app.dataset.key, order_id: data.draft?.id, version: data.draft?.version,
-            action, type: byId('orderType').value, customer_id: byId('customerId').value || null,
-            address: byId('deliveryAddress').value || null, notes: byId('orderNotes').value || null,
+            action, type: byId('orderType').value, customer_id: byId('customerId').value || null, customer_name: byId('customerName').value.trim(), customer_phone: byId('customerPhone').value.trim() || null,
+            address: byId('deliveryAddress').value || null, delivery_zone: byId('deliveryZoneManual').value.trim() || null, notes: byId('orderNotes').value || null,
             delivery_fee: byId('deliveryFee').value || 0, payment_method: byId('paymentMethod').value,
             amount_tendered: byId('paymentMethod').value === 'Charge' ? 0 : (byId('amountTendered').value || 0),
             reference: byId('paymentReference').value || null,
@@ -418,7 +418,13 @@
     byId('productSearch').addEventListener('input', renderCatalog);
     byId('categoryFilter').addEventListener('change', renderCatalog);
     byId('refreshCatalog').addEventListener('click', refreshCatalog);
-    ['orderType', 'deliveryFee', 'paymentMethod', 'amountTendered'].forEach(id => byId(id).addEventListener('input', () => { changed = true; updateTotals(); }));
+    ['orderType', 'deliveryFee', 'paymentMethod', 'amountTendered', 'deliveryZoneManual'].forEach(id => byId(id).addEventListener('input', () => { changed = true; updateTotals(); }));
+    byId('customerName').addEventListener('input', () => {
+        const match = data.customers.find(customer => customer.name.toLocaleLowerCase() === byId('customerName').value.trim().toLocaleLowerCase());
+        byId('customerId').value = match ? String(match.id) : '';
+        if (!match) byId('customerPhone').value = '';
+        updateTotals(); changed = true;
+    });
     byId('customerId').addEventListener('change', () => {
         clearFieldError(byId('customerId'));
         const customer = data.customers.find(customer => customer.id === Number(byId('customerId').value));

@@ -171,7 +171,7 @@
                         if ($product->stock <= 0) {
                             $status = 'Out of Stock';
                             $class = 'status-low';
-                        } elseif ($product->stock <= 5) {
+                        } elseif ($product->stock <= ($product->reorder_threshold ?? 5)) {
                             $status = 'Low Stock';
                             $class = 'status-low';
                         } else {
@@ -186,6 +186,9 @@
                         <td class="{{ $class }}">{{ $status }}</td>
                         <td>{{ $product->updated_at ? $product->updated_at->format('M d, Y h:i A') : 'N/A' }}</td>
                         <td>
+                            @if($product->stock <= ($product->reorder_threshold ?? 5))
+                                <a class="receive-btn" href="{{ route('purchase.order', ['product_id' => $product->id]) }}" title="Create a purchase order for {{ $product->name }}">Repurchase</a>
+                            @endif
                             <button
                                 type="button"
                                 class="receive-btn"
@@ -298,6 +301,13 @@
 
         <form action="{{ route('inventory.updateStock') }}" method="POST" id="receiveStockForm">
             @csrf
+            <div class="form-group">
+                <label for="stockDestination">Receive into</label>
+                <select name="destination" id="stockDestination">
+                    <option value="store">Store</option>
+                    <option value="warehouse">Warehouse</option>
+                </select>
+            </div>
             <div class="form-group">
                 <label for="receivePurchaseOrderId">Purchase Order</label>
                 <select name="purchase_order_id" id="receivePurchaseOrderId" required>
@@ -756,5 +766,26 @@ setInterval(updateDateTime, 1000);
 updateDateTime();
 </script>
 
+<section class="inventory-history-section" style="margin-top:30px">
+    <h2>Warehouse stock</h2>
+    @unless($warehouseAvailable)
+        <p class="receive-help-text">Apply the pending database migrations to enable warehouse balances and transfers.</p>
+    @endunless
+    <div class="table-container"><table>
+        <thead><tr><th>Product</th><th>Warehouse quantity</th><th>Transfer to store</th></tr></thead>
+        <tbody>
+        @forelse($warehouseStocks as $warehouseStock)
+            <tr><td>{{ $warehouseStock->product->name }}</td><td>{{ $warehouseStock->quantity }} {{ $warehouseStock->product->stock_unit }}</td>
+                <td><form method="POST" action="{{ route('inventory.warehouse.transfer') }}">@csrf
+                    <input type="hidden" name="product_id" value="{{ $warehouseStock->product_id }}">
+                    <input type="number" name="quantity" min="1" max="{{ $warehouseStock->quantity }}" required aria-label="Transfer quantity for {{ $warehouseStock->product->name }}">
+                    <button type="submit">Transfer to store</button>
+                </form></td></tr>
+        @empty
+            <tr><td colspan="3">No warehouse stock recorded yet. Receive a purchase order into the warehouse to begin.</td></tr>
+        @endforelse
+        </tbody>
+    </table></div>
+</section>
 </body>
 </html>

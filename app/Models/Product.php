@@ -14,6 +14,7 @@ class Product extends Model
         'name',
         'category',
         'stock',
+        'reorder_threshold',
         'brand',
         'stock_unit',
         'price',

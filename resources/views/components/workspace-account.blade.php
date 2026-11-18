@@ -2,6 +2,18 @@
 <div class="workspace-account-row">
     <div class="workspace-account-name"><strong>{{ $account?->name ?? $label }}</strong><small>{{ $label }}</small></div>
     <div class="workspace-account-actions">
+        @if($account?->single_session_exempt)
+            @php($workspaceRoles = ['superadmin' => 'Super Admin', 'admin' => 'Admin', 'staff' => 'Staff', 'customer' => 'Customer'])
+            <form action="{{ route('account.workspace.switch') }}" method="POST" aria-label="Switch workspace">
+                @csrf
+                <label class="sr-only" for="workspace-role">Switch workspace</label>
+                <select id="workspace-role" name="role" onchange="this.form.requestSubmit()" aria-label="Switch workspace">
+                    @foreach($workspaceRoles as $workspaceKey => $workspaceLabel)
+                        <option value="{{ $workspaceKey }}" @selected($label === $workspaceLabel)>{{ $workspaceLabel }}</option>
+                    @endforeach
+                </select>
+            </form>
+        @endif
         <button type="button" class="workspace-icon-button" data-theme-toggle aria-label="Switch to dark mode" title="Switch color theme" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg>
         </button>

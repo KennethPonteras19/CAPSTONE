@@ -22,6 +22,7 @@ class Customer extends Authenticatable
         'phone',
         'backup_phone',
         'address',
+        'single_session_exempt',
     ];
 
     protected $hidden = [

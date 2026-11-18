@@ -19,6 +19,7 @@ class Staff extends Authenticatable
         'role',
         'is_active',
         'permissions',
+        'single_session_exempt',
     ];
 
     protected $hidden = [

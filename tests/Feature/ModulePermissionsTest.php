@@ -21,6 +21,11 @@ use Tests\AuthenticationTestCase;
 
 class ModulePermissionsTest extends AuthenticationTestCase
 {
+    public function test_root_landing_page_redirects_to_login(): void
+    {
+        $this->get('/')->assertRedirect(route('login'));
+    }
+
     public function test_restricted_admin_cannot_create_an_admin_with_broader_permissions(): void
     {
         $creator = $this->account('admin', ['accounts']);
@@ -135,6 +140,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
 
         $allowed = $this->account('admin', ['products']);
         $this->actingAs($allowed, 'admin')->get(route('product.management'))->assertOk()->assertSee('Insert Image');
+        $this->postJson(route('products.import'), [])->assertUnprocessable();
         $this->post(route('products.store'), $data + ['image' => $image()])->assertSessionHasNoErrors();
         Storage::disk('public')->assertExists($product->fresh()->image_path);
         $this->assertSame(['products'], $allowed->fresh()->permissions);
@@ -314,6 +320,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
     {
         $this->actingAs($this->account('admin', ['inventory']), 'admin');
         $this->get(route('inventory.management'))->assertOk()->assertSee('Consumables Management');
+        $this->postJson(route('inventory.warehouse.transfer'), [])->assertUnprocessable();
         $data = ['name' => 'Permission Test Consumable', 'category' => 'Supplies', 'unit' => 'pcs',
             'stock' => 20, 'minimum_stock' => 5, 'price' => 10];
         $this->post(route('consumables.store'), $data)
@@ -446,7 +453,12 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->get(route($dashboard))->assertRedirect(route($role.'.access'));
         $this->get(route($role.'.access'))->assertOk()->assertSee('No modules assigned')->assertSee('Logout');
         $this->getJson(route($dashboard))->assertForbidden();
-        $this->post('/logout')->assertRedirect('/');
+        $logout = $this->post('/logout');
+        if ($role === 'customer' && config('customer.evaluation_mode')) {
+            $logout->assertRedirect(route('login'));
+        } else {
+            $logout->assertRedirect('/');
+        }
     }
 
     public function test_staff_navigation_and_direct_requests_follow_permissions(): void
@@ -477,7 +489,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
         foreach (['/sales', '/product-management', '/inventory', '/inventory-management', '/purchase-order', '/add-account', '/users/create', '/settings'] as $path) {
             $this->get($path)->assertForbidden();
         }
-        foreach (['/products/store', '/sales/store', '/sales/store-multiple', '/inventory-management/receive-stock', '/purchase-order/store', '/users'] as $path) {
+        foreach (['/products/store', '/products/import', '/sales/store', '/sales/store-multiple', '/inventory-management/receive-stock', '/inventory-management/warehouse-transfer', '/purchase-order/store', '/users'] as $path) {
             $this->postJson($path, [])->assertForbidden();
         }
     }
