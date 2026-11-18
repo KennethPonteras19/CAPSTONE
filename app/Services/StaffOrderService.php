@@ -99,11 +99,10 @@ class StaffOrderService
                         'address' => $data['address'] ?? null,
                         'is_active' => true,
                     ]);
-                } elseif ($customerPhone) {
-                    $customer->phone = $customerPhone;
-                    $customer->save();
                 }
-            } elseif (
+            }
+
+            if (
                 $customer &&
                 (filled($customerPhone) || filled($data['address'] ?? null))
             ) {

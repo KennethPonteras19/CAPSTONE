@@ -133,6 +133,13 @@ class StaffDeliveryZoneTest extends AuthenticationTestCase
         $this->postJson(route('pos.checkout'), $payload)->assertUnprocessable()
             ->assertJsonValidationErrors('order');
         $this->assertDatabaseCount('orders', 1);
+
+        $payload['request_key'] = (string) Str::uuid();
+        $payload['delivery_fee'] = 350;
+        $payload['delivery_zone'] = str_repeat('x', 101);
+        $this->postJson(route('pos.checkout'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('delivery_zone');
+        $this->assertDatabaseCount('orders', 1);
     }
 
     public function test_delivery_accepts_a_new_customer_with_a_manually_typed_zone(): void

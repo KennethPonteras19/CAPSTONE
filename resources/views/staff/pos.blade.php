@@ -97,9 +97,15 @@
                 name="customer_name"
                 type="text"
                 maxlength="255"
-                placeholder="Enter customer name"
-                value="{{ $draft?->customer_name ?? 'Walk-in' }}"
+                placeholder="Type or select a customer"
+                list="customerOptions"
+                value="{{ $draft?->customer_name === 'Walk-in' ? '' : $draft?->customer_name }}"
             >
+            <datalist id="customerOptions">
+                @foreach($customers as $customer)
+                    <option value="{{ $customer->name }}"></option>
+                @endforeach
+            </datalist>
         </label>
 
         <label for="customerPhone">
@@ -115,7 +121,7 @@
         </label>
 
         <p class="sync-note full" id="customerHelpText">
-            Enter customer details or select an existing customer.
+            Type a customer name to add one automatically, or choose an existing customer.
         </p>
 
 
@@ -217,19 +223,22 @@
                 </details>
                 <p id="deliveryMapStatus" class="delivery-map-help" role="status" aria-live="polite"></p>
 
-                <label for="deliveryZoneName">Delivery Zone
+                <label for="deliveryZoneManual">Delivery Zone
                     <input
-                        id="deliveryZoneName"
+                        id="deliveryZoneManual"
                         type="text"
-                        maxlength="255"
+                        maxlength="100"
                         placeholder="Type a delivery zone"
                         value="{{ $draft?->delivery_zone }}"
-                        required
                     >
                 </label>
-                <p class="delivery-map-help">Configured zones fill in their fee automatically. For a custom zone, enter the delivery fee above.</p>
+                <p class="delivery-map-help">Use the detected zone or type one manually. Enter a fee for custom zones.</p>
 
                 <div id="deliveryZoneInfo" class="delivery-zone-info" aria-live="polite">
+                    <p>
+                        <strong>Mapped Zone:</strong>
+                        <span id="deliveryZoneName">Not selected</span>
+                    </p>
                     <p>
                         <strong>Zone Fee:</strong>
                         <span id="deliveryZoneFee">Not calculated</span>

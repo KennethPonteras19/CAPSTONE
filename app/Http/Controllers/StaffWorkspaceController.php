@@ -73,7 +73,7 @@ class StaffWorkspaceController extends Controller
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:40'],
             'address' => ['nullable', 'string', 'max:2000'],
-            'delivery_zone' => ['nullable', 'string', 'max:255'],
+            'delivery_zone' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'delivery_fee' => [
                 'nullable',
