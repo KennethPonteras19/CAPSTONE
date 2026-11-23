@@ -86,6 +86,24 @@ class StaffWorkflowTest extends TestCase
         $this->assertSame(1, $second->fresh()->stock);
     }
 
+    public function test_pos_catalog_reports_boxes_without_changing_the_selling_quantity(): void
+    {
+        $nails = $this->product(['name' => 'Common Nails 2"', 'stock' => 625, 'stock_unit' => 'kg', 'units_per_box' => 25]);
+        $cement = $this->product(['stock_unit' => 'bag']);
+
+        $products = $this->get(route('pos'))->assertOk()->viewData('products');
+        $this->assertSame(25, $products->firstWhere('id', $nails->id)['stock_boxes']);
+        $this->assertNull($products->firstWhere('id', $cement->id)['stock_boxes']);
+
+        $nails->update(['stock' => 601]);
+        $this->getJson(route('staff.catalog'))->assertOk()
+            ->assertJsonFragment(['id' => $nails->id, 'stock' => 601, 'stock_boxes' => 25, 'unit' => 'kg']);
+
+        $nails->update(['stock' => 600]);
+        $this->getJson(route('staff.catalog'))->assertOk()
+            ->assertJsonFragment(['id' => $nails->id, 'stock' => 600, 'stock_boxes' => 24, 'unit' => 'kg']);
+    }
+
     public function test_checkout_retry_is_idempotent_and_receipts_are_unique(): void
     {
         $product = $this->product();

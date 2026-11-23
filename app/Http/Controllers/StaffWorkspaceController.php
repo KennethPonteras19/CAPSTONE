@@ -46,10 +46,11 @@ class StaffWorkspaceController extends Controller
     private function posCatalog()
     {
         $products = Product::orderBy('name')->get([
-            'id', 'name', 'category', 'price', 'stock', 'stock_unit', 'image_path',
+            'id', 'name', 'category', 'price', 'stock', 'stock_unit', 'units_per_box', 'image_path',
         ])->map(fn (Product $product) => array_merge($product->toArray(), [
             'item_type' => 'product',
             'unit' => $product->stock_unit ?: 'piece',
+            'stock_boxes' => $product->boxesInStock(),
         ]));
 
         $consumables = Consumable::where('is_active', true)->orderBy('name')->get([

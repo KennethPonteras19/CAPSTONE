@@ -180,7 +180,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         ]);
         $this->actingAs($admin, 'admin')->post(route('products.store'), [
             'id' => $nails->id, 'name' => $nails->name, 'category' => 'Hardware',
-            'stock' => 500, 'stock_unit' => 'kg', 'price' => 120,
+            'stock_boxes' => 20, 'original_stock_boxes' => 0, 'stock_unit' => 'kg', 'price' => 120,
         ])->assertRedirect(route('product.management'))->assertSessionHasNoErrors();
         $this->seed(CommonNailsSeeder::class);
         $this->assertDatabaseCount('products', 6);

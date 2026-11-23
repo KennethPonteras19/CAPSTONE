@@ -37,7 +37,7 @@ class Product extends Model
         return str_starts_with($this->image_path ?? '', 'images/products/');
     }
 
-    public function boxStockLabel(?int $quantity = null): ?string
+    public function boxesInStock(?int $quantity = null): ?int
     {
         $unitsPerBox = (int) $this->units_per_box;
         if ($unitsPerBox < 1) {
@@ -46,7 +46,16 @@ class Product extends Model
 
         $quantity ??= (int) $this->stock;
         // An open box counts until the last selling unit is taken from it.
-        $boxes = intdiv(max(0, $quantity) + $unitsPerBox - 1, $unitsPerBox);
+        return intdiv(max(0, $quantity) + $unitsPerBox - 1, $unitsPerBox);
+    }
+
+    public function boxStockLabel(?int $quantity = null): ?string
+    {
+        $quantity ??= (int) $this->stock;
+        $boxes = $this->boxesInStock($quantity);
+        if ($boxes === null) {
+            return null;
+        }
 
         return $boxes.' '.($boxes === 1 ? 'box' : 'boxes')." ({$quantity} {$this->stock_unit})";
     }

@@ -74,8 +74,11 @@ class ProductController extends Controller
             $filterBrands->push('N/A');
         }
 
+        $editingId = filter_var($request->old('id'), FILTER_VALIDATE_INT);
+
         return response()->view('admin.product-management', [
             'products' => $products,
+            'editingProduct' => $editingId ? Product::find($editingId) : null,
             'filterCategories' => collect(['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes', 'Construction Materials'])
                 ->merge($filterCategories)
                 ->filter()
@@ -95,25 +98,14 @@ class ProductController extends Controller
             'name' => 'required|string|max:255',
             'category' => 'required|string|max:255',
             'brand' => 'nullable|string|max:255',
-            'stock' => 'required|numeric|min:0',
+            'stock' => 'required_without:stock_boxes|nullable|numeric|min:0',
+            'stock_boxes' => 'sometimes|required|integer|min:0',
+            'original_stock_boxes' => 'sometimes|required|integer|min:0',
             'reorder_threshold' => 'nullable|integer|min:0|max:1000000',
             'stock_unit' => 'required|string|max:50',
             'price' => 'required|numeric|min:0',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:'.Product::MAX_IMAGE_SIZE_KB,
         ]);
-
-        $product = $request->filled('id') ? Product::findOrFail($data['id']) : new Product;
-        if ($product->units_per_box) {
-            $request->validate([
-                'stock' => ['integer'],
-                'stock_unit' => [Rule::in([$product->stock_unit])],
-            ], ['stock_unit.in' => 'Keep the existing selling unit for a boxed product.']);
-        }
-
-        $oldImage = $product->hasBundledImage() ? null : $product->image_path;
-        unset($data['id'], $data['image']);
-        $data['reorder_threshold'] = (int) ($data['reorder_threshold'] ?? $product->reorder_threshold ?? 5);
-        $data['status'] = $data['stock'] <= 0 ? 'Out of Stock' : ($data['stock'] <= $data['reorder_threshold'] ? 'Low Stock' : 'Available');
 
         if ($request->hasFile('image')) {
             $data['image_path'] = $request->file('image')->store('products', 'public');
@@ -123,7 +115,18 @@ class ProductController extends Controller
         }
 
         try {
-            $product->fill($data)->save();
+            $oldImage = DB::transaction(function () use ($data, $request) {
+                $product = isset($data['id']) ? Product::lockForUpdate()->findOrFail($data['id']) : new Product;
+                $oldImage = $product->hasBundledImage() ? null : $product->image_path;
+
+                $data['stock'] = $this->stockForSave($product, $request, $data);
+                unset($data['id'], $data['image'], $data['stock_boxes'], $data['original_stock_boxes']);
+                $data['reorder_threshold'] = (int) ($data['reorder_threshold'] ?? $product->reorder_threshold ?? 5);
+                $data['status'] = $data['stock'] <= 0 ? 'Out of Stock' : ($data['stock'] <= $data['reorder_threshold'] ? 'Low Stock' : 'Available');
+                $product->fill($data)->save();
+
+                return $oldImage;
+            });
         } catch (\Throwable $exception) {
             if (isset($data['image_path'])) {
                 Storage::disk('public')->delete($data['image_path']);
@@ -139,6 +142,48 @@ class ProductController extends Controller
             'success',
             'Product saved successfully.'
         );
+    }
+
+    private function stockForSave(Product $product, Request $request, array $data): int|float|string
+    {
+        $currentBoxes = $product->boxesInStock();
+        if ($currentBoxes === null) {
+            $request->validate(['stock_boxes' => ['prohibited']]);
+
+            return $data['stock'];
+        }
+
+        $request->validate([
+            'stock_unit' => [Rule::in([$product->stock_unit])],
+        ], ['stock_unit.in' => 'Keep the existing selling unit for a boxed product.']);
+
+        if (! isset($data['stock_boxes'])) {
+            return $request->validate(['stock' => ['required', 'integer', 'min:0', 'max:2147483647']])['stock'];
+        }
+
+        $unitsPerBox = (int) $product->units_per_box;
+        $boxes = (int) $data['stock_boxes'];
+        $maxBoxes = intdiv(2_147_483_647, $unitsPerBox);
+        if ($boxes > $maxBoxes) {
+            throw ValidationException::withMessages(['stock_boxes' => "Enter {$maxBoxes} boxes or fewer."]);
+        }
+
+        if (isset($data['original_stock_boxes'])) {
+            $originalBoxes = (int) $data['original_stock_boxes'];
+            if ($boxes === $originalBoxes || $boxes === $currentBoxes) {
+                return (int) $product->stock;
+            }
+            if ($originalBoxes !== $currentBoxes) {
+                throw ValidationException::withMessages([
+                    'original_stock_boxes' => 'Stock changed while you were editing. Review the current box count before saving.',
+                ]);
+            }
+        }
+
+        // Adjust whole boxes while retaining the weight already sold from the open box.
+        $soldFromOpenBox = $currentBoxes * $unitsPerBox - (int) $product->stock;
+
+        return max(0, $boxes * $unitsPerBox - $soldFromOpenBox);
     }
 
     public function importCsv(Request $request)

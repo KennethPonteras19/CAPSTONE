@@ -51,7 +51,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 && ! $request->expectsJson()
                 && \Illuminate\Support\Facades\Auth::guard('admin')->check()) {
                 return redirect()->route('product.management')
-                    ->withInput($request->only(['id', 'name', 'category', 'brand', 'stock', 'stock_unit', 'price']))
+                    ->withInput($request->only([
+                        'id', 'name', 'category', 'brand', 'stock', 'stock_boxes', 'original_stock_boxes',
+                        'reorder_threshold', 'stock_unit', 'price',
+                    ]))
                     ->withErrors([
                         'session' => 'This form expired. Your product has not been saved. Review the details below, reselect your image if needed, and click Save Product again.',
                     ]);

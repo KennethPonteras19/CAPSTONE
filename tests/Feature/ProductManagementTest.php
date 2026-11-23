@@ -161,6 +161,57 @@ class ProductManagementTest extends AuthenticationTestCase
         Storage::disk('public')->assertExists('products/existing.png');
     }
 
+    public function test_box_stock_edits_preserve_open_box_weight_and_reject_stale_changes(): void
+    {
+        $product = Product::create($this->productData([
+            'name' => 'Common Nails 2"', 'stock' => 499, 'stock_unit' => 'kg', 'units_per_box' => 25,
+        ]));
+        $data = $this->productData([
+            'id' => $product->id, 'name' => $product->name, 'stock' => null,
+            'stock_unit' => 'kg', 'stock_boxes' => 21, 'original_stock_boxes' => 20,
+        ]);
+
+        $this->post(route('products.store'), $data)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('21 boxes (524 kg)', $product->fresh()->boxStockLabel());
+        $this->post(route('products.store'), $data)->assertSessionHasNoErrors();
+        $this->assertSame(524, $product->fresh()->stock);
+
+        $product->update(['stock' => 500]);
+        $this->post(route('products.store'), [
+            ...$data, 'original_stock_boxes' => 21,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(500, $product->fresh()->stock);
+
+        $this->from(route('product.management'))->post(route('products.store'), [
+            ...$data, 'stock_boxes' => 22, 'original_stock_boxes' => 21,
+        ])->assertSessionHasErrors('original_stock_boxes');
+        $this->assertSame(500, $product->fresh()->stock);
+
+        $this->post(route('products.store'), [
+            ...$data, 'stock_boxes' => 1.5,
+        ])->assertSessionHasErrors('stock_boxes');
+        $this->post(route('products.store'), [
+            ...$data, 'stock_boxes' => 0,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('0 boxes (0 kg)', $product->fresh()->boxStockLabel());
+        $this->assertSame('Out of Stock', $product->fresh()->status);
+    }
+
+    public function test_expired_box_stock_form_keeps_entered_box_count(): void
+    {
+        $this->enableCsrfValidation();
+        $product = Product::create($this->productData(['stock' => 499, 'stock_unit' => 'kg', 'units_per_box' => 25]));
+
+        $this->post(route('products.store'), $this->productData([
+            'id' => $product->id, 'stock' => null, 'stock_unit' => 'kg',
+            'stock_boxes' => 21, 'original_stock_boxes' => 20, '_token' => 'stale-token',
+        ]))->assertSessionHasErrors('session')->assertSessionHasInput('stock_boxes', 21)
+            ->assertSessionHasInput('original_stock_boxes', 20);
+
+        $this->assertSame(499, $product->fresh()->stock);
+        $this->get(route('product.management'))->assertOk()->assertSee('This form expired.');
+    }
+
     public function test_invalid_and_oversized_uploads_do_not_change_the_product(): void
     {
         $product = Product::create($this->productData());

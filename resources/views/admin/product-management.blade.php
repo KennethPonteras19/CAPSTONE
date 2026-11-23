@@ -242,7 +242,7 @@
                             <button
                                 type="button"
                                 class="edit-btn"
-                                data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'units_per_box', 'price', 'image_url'])) }}">
+                                data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'units_per_box', 'price', 'image_url']) + ['stock_boxes' => $product->boxesInStock()]) }}">
 
                                 Edit
 
@@ -418,7 +418,7 @@
 
                 <div class="group">
 
-                    <label>
+                    <label for="stock" id="stockQuantityLabel">
                         Stock Quantity
                     </label>
 
@@ -429,19 +429,21 @@
                         min="0"
                         step="0.01"
                         placeholder="Example: 10"
+                        aria-describedby="boxedStockHelp"
                         required>
+                    <input type="hidden" name="original_stock_boxes" id="originalStockBoxes" disabled>
                     <small id="boxedStockHelp" hidden></small>
 
                 </div>
 
                 <div class="group">
-                    <label for="reorder_threshold">Low stock alert at</label>
+                    <label for="reorder_threshold" id="reorderThresholdLabel">Low stock alert at</label>
                     <input type="number" name="reorder_threshold" id="reorder_threshold" min="0" step="1" value="5" required>
                 </div>
 
                 <div class="group">
 
-                    <label>
+                    <label for="stock_unit" id="stockUnitLabel">
                         Stock Unit
                     </label>
 
@@ -521,7 +523,7 @@
 
                 <div class="group">
 
-                    <label>
+                    <label for="price" id="priceLabel">
                         Price
                     </label>
 
@@ -745,7 +747,7 @@ function editProduct(product)
         stockUnit ?? 'item';
 
     document.getElementById("reorder_threshold").value = reorderThreshold;
-    setBoxedStockFields(product.units_per_box);
+    setBoxedStockFields(product.units_per_box, product.stock_boxes, product.original_stock_boxes ?? product.stock_boxes);
 
 
 
@@ -759,16 +761,29 @@ function editProduct(product)
 
 
 
-function setBoxedStockFields(unitsPerBox) {
+function setBoxedStockFields(unitsPerBox, boxCount, originalBoxCount) {
+    const stock = document.getElementById('stock');
     const unit = document.getElementById('stock_unit');
     const help = document.getElementById('boxedStockHelp');
+    const original = document.getElementById('originalStockBoxes');
     const boxed = Number(unitsPerBox) > 0;
-    document.getElementById('stock').step = boxed ? '1' : '0.01';
+    const currentStock = stock.value;
+
+    stock.name = boxed ? 'stock_boxes' : 'stock';
+    stock.step = boxed ? '1' : '0.01';
+    if (boxed) stock.value = boxCount ?? '';
+    original.disabled = !boxed;
+    original.value = originalBoxCount ?? '';
+    document.getElementById('stockQuantityLabel').textContent = boxed ? 'Stock (boxes)' : 'Stock Quantity';
+    document.getElementById('stockUnitLabel').textContent = boxed ? 'Selling Unit' : 'Stock Unit';
+    document.getElementById('reorderThresholdLabel').textContent = boxed ? `Low stock alert at (${unit.value})` : 'Low stock alert at';
+    document.getElementById('priceLabel').textContent = boxed ? `Price per ${unit.value}` : 'Price';
+
     for (const option of unit.options) {
         option.disabled = boxed && option.value !== unit.value;
     }
     help.hidden = !boxed;
-    help.textContent = boxed ? `Enter stock in ${unit.value}. Each box holds ${unitsPerBox} ${unit.value}.` : '';
+    help.textContent = boxed ? `Each box holds ${unitsPerBox} ${unit.value}. Current stock: ${currentStock} ${unit.value}.` : '';
 }
 
 window.onclick = function(event)
@@ -817,9 +832,25 @@ setInterval(updateDateTime, 1000);
 updateDateTime();
 
 @if($errors->any())
-const previousProduct = {{ \Illuminate\Support\Js::from(old()) }};
-previousProduct.image_url = {{ \Illuminate\Support\Js::from($products->firstWhere('id', old('id'))?->image_url) }};
-previousProduct.units_per_box = {{ \Illuminate\Support\Js::from($products->firstWhere('id', old('id'))?->units_per_box) }};
+@php
+    $previousProduct = old();
+    if ($editingProduct) {
+        $previousProduct['image_url'] = $editingProduct->image_url;
+        $previousProduct['units_per_box'] = $editingProduct->units_per_box;
+        $currentBoxes = $editingProduct->boxesInStock();
+        if ($currentBoxes !== null) {
+            $previousProduct['stock'] = $editingProduct->stock;
+            $previousProduct['stock_unit'] = $editingProduct->stock_unit;
+            if ($errors->has('original_stock_boxes')) {
+                $previousProduct['stock_boxes'] = $currentBoxes;
+                $previousProduct['original_stock_boxes'] = $currentBoxes;
+            }
+            $previousProduct['stock_boxes'] ??= $currentBoxes;
+            $previousProduct['original_stock_boxes'] ??= $currentBoxes;
+        }
+    }
+@endphp
+const previousProduct = {{ \Illuminate\Support\Js::from($previousProduct) }};
 editProduct(previousProduct);
 document.getElementById('modalTitle').innerText = previousProduct.id ? 'Edit Product' : 'Add Product';
 @endif

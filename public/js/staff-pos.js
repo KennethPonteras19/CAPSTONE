@@ -215,8 +215,12 @@
                 picture.replaceChildren(photo);
             }
             const unit = product.unit || product.stock_unit || 'units';
-            const stock = element('small', product.stock > 0 ? `${product.stock} ${unit} in stock` : 'Out of stock (0)', product.stock > 0 ? 'stock-badge in-stock' : 'stock-badge out-of-stock');
-            stock.title = `${product.stock} ${unit} available`;
+            const boxes = product.stock_boxes;
+            const availability = boxes == null ? `${product.stock} ${unit}` : `${boxes} ${boxes === 1 ? 'box' : 'boxes'}`;
+            const inStock = product.stock > 0;
+            const stockText = inStock ? `${availability} in stock` : `Out of stock (${boxes == null ? '0' : availability})`;
+            const stock = element('small', stockText, inStock ? 'stock-badge in-stock' : 'stock-badge out-of-stock');
+            stock.title = `${availability} available`;
             card.classList.toggle('is-unavailable', product.stock <= 0);
             card.append(picture, element('strong', product.name), element('small', product.category),
                 element('span', `${money(cents(product.price))} / ${unit}`, 'price'), stock);
