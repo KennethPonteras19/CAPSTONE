@@ -69,18 +69,13 @@
                         </div>
                     </div>
 
-                    <div class="contact-item">
-                        <span class="contact-icon">⌖</span>
-                        <div>
-                            <strong>TMTA Hardware &amp; Construction Supplies</strong>
-                            <p>Balubad 1st Rd, Lalaan 1st, Silang, 4118 Cavite</p>
-                        </div>
-                    </div>
                 </section>
 
                 <!-- STORE HOURS AND LOCATION -->
                 <section class="info-panel location-panel" id="location">
                     <h2>Visit Us</h2>
+
+                    <p class="store-address">Balubad 1st Rd, Lalaan 1st, Silang, 4118 Cavite</p>
 
                     <div class="visit-hours">
                         <div class="hours-heading">
@@ -101,24 +96,6 @@
                             Daily store schedule
                         </div>
                     </div>
-
-                    <div class="store-map">
-                        <iframe
-                            src="https://maps.google.com/maps?q=TMTA+Hardware+Construction+Supplies,+Balubad+1st+Rd,+Lalaan+1st,+Silang,+Cavite&amp;z=15&amp;output=embed"
-                            title="Map to TMTA Hardware &amp; Construction Supplies in Silang, Cavite"
-                            loading="lazy"
-                            referrerpolicy="no-referrer-when-downgrade"
-                            allowfullscreen>
-                        </iframe>
-                    </div>
-
-                    <a class="map-link"
-                       href="https://www.google.com/maps/search/?api=1&amp;query=TMTA+Hardware+Construction+Supplies"
-                       target="_blank"
-                       rel="noopener noreferrer">
-                        <span>⌖ &nbsp; View on Google Maps</span>
-                        <span>→</span>
-                    </a>
 
                 </section>
 

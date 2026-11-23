@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
+    public const PAYMENT_METHODS = ['Cash', 'Online', 'Cheque'];
+
     protected $guarded = ['id'];
 
     protected function casts(): array

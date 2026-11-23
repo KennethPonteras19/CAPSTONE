@@ -12,7 +12,7 @@
     <meta name="color-scheme" content="light">
     <title>{{ $loginTitle }} - TMTA POS</title>
     @include('partials.password-toggle-assets')
-    <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v=tmta-login-20261116-5">
+    <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v={{ filemtime(public_path('css/login-animation.css')) }}">
     <script src="{{ asset('js/login-animation.js') }}?v={{ filemtime(public_path('js/login-animation.js')) }}" defer></script>
 </head>
 <body class="tmta-login">
@@ -27,7 +27,6 @@
         <section class="login-form-panel">
             <h1 id="login-heading">{{ $masterLogin ? 'Master sign in' : 'Sign in' }}</h1>
             <div class="heading-accent" aria-hidden="true"></div>
-            @if($role)<p class="role-caption">{{ $masterLogin ? 'Super Admin Master Login' : $loginTitle }}</p>@endif
 
             <form action="{{ $loginAction }}" method="POST" class="login-form">
                 @csrf
@@ -58,13 +57,6 @@
                 <p class="sr-only" data-login-status role="status" aria-live="polite"></p>
             </form>
 
-            @if($role)
-            <nav class="roles" aria-label="Sign in role">
-                @foreach(['admin' => 'Admin', 'superadmin' => 'Super Admin', 'staff' => 'Staff', 'customer' => 'Customer'] as $key => $label)
-                <a href="{{ route('login.'.$key) }}" @if($role === $key) aria-current="page" @endif>{{ $label }}</a>
-                @endforeach
-            </nav>
-            @endif
             @if($role === 'superadmin')
                 @if($masterLogin)<a class="master-link" href="{{ route('login.superadmin') }}">Use username and password</a>
                 @elseif(config('auth.superadmin_master.password_hash') && config('auth.superadmin_master.account_id'))<a class="master-link" href="{{ route('login.superadmin.master') }}">Use master key</a>@endif

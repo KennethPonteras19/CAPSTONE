@@ -10,7 +10,7 @@
         const running = new Set();
         const targets = root.querySelectorAll([
             '.customer-page-heading', '.hero.featured-carousel', '.storefront-benefits',
-            '.categories', '.home-project', '.shop-promos-heading', '.shop-promo', '.shop-promo-banner',
+            '.categories',
             '.more-hero', '.info-panel', '.more-card', '.cart-page-header',
             '.cart-items-section', '.cart-summary', '.checkout-header',
             '.checkout-card', '.checkout-summary'

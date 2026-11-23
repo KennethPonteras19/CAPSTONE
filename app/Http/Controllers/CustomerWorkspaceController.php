@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\Consumable;
+use App\Models\Order;
 use App\Services\CustomerOrderService;
 use App\Services\StaffOrderService;
 use App\Support\ModuleAccess;
@@ -60,6 +61,7 @@ class CustomerWorkspaceController extends Controller
             'customerCart' => $service->snapshot($service->cart($request->user('customer'))),
             'customer' => $request->user('customer'),
             'deliveryFee' => (float) config('customer.delivery_fee'),
+            'paymentMethods' => Order::PAYMENT_METHODS,
             'minimumDate' => today()->addDay()->toDateString(),
         ]);
     }
@@ -73,8 +75,10 @@ class CustomerWorkspaceController extends Controller
         $data = $request->validate([
             'request_key' => ['required', 'uuid'], 'version' => ['required', 'integer', 'min:1'],
             'fulfillment' => ['required', Rule::in(['pickup', 'delivery'])],
+            'payment_method' => ['required', Rule::in(Order::PAYMENT_METHODS)],
             'name' => ['required', 'string', 'max:255'], 'phone' => ['required', 'string', 'max:40'],
-            'address' => ['nullable', 'required_if:fulfillment,delivery', 'string', 'max:2000'],
+            'address' => ['nullable', 'required_if:fulfillment,delivery', 'string', 'min:8', 'max:2000'],
+            'delivery_landmark' => ['nullable', 'string', 'max:1000'],
             'date' => ['required', 'date_format:Y-m-d', 'after:today'],
             'time' => ['required', Rule::in($times)],
             'items' => ['required', 'array', 'list', 'min:1', 'max:100'],

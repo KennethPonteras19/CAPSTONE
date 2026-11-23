@@ -199,91 +199,7 @@
     line-height: 1.5;
 }
 
-.checkout-location-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
-    align-items: stretch;
-    gap: 24px;
-}
-
-#checkoutDeliveryMapCard > h2 {
-    margin-bottom: 18px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid #e7ebf0;
-}
-
-.checkout-location-details {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-}
-
-.checkout-location-details .schedule-description {
-    margin-top: 0;
-}
-
-.checkout-map-frame {
-    width: min(100%, 460px);
-    min-width: 0;
-    justify-self: end;
-    overflow: hidden;
-    border: 1px solid #d5dce5;
-    border-radius: 7px;
-    background: #edf0f3;
-    box-shadow: 0 3px 12px rgb(23 34 53 / 8%);
-}
-
-#checkoutDeliveryMap {
-    width: 100%;
-    aspect-ratio: 6 / 7;
-    background: #edf0f3;
-}
-
-.checkout-map-controls {
-    display: flex;
-    align-items: center;
-    margin-top: 0;
-}
-
-#checkoutMapStatus {
-    margin: 0;
-    padding: 11px 13px;
-    border: 1px solid #e1e7ef;
-    border-radius: 5px;
-    background: #f7f9fc;
-    color: #697482;
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.checkout-pinned-location {
-    margin: 12px 0 0;
-    padding: 13px 14px;
-    border: 1px solid #dce8f5;
-    border-left: 3px solid #2879cf;
-    border-radius: 5px;
-    background: #f4f8fd;
-    color: #354252;
-    font-size: 13px;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-}
-
-.checkout-pinned-location strong {
-    display: block;
-    margin-bottom: 5px;
-    color: #243244;
-}
-
-.checkout-pinned-location span {
-    display: block;
-}
-
-.checkout-delivery-fields {
-    display: grid;
-    gap: 14px;
-    margin-top: 14px;
-}
+.address-help, .payment-help { margin-top: 6px; color: #697482; font-size: 12px; line-height: 1.5; }
 
 .schedule-fields {
     display: grid;
@@ -311,7 +227,8 @@
 }
 
 .checkout-field input,
-.checkout-field textarea {
+.checkout-field textarea,
+.checkout-field select {
     width: 100%;
 
     border: 1px solid #cbd1d8;
@@ -329,7 +246,8 @@
     transition: 0.2s ease;
 }
 
-.checkout-field input {
+.checkout-field input,
+.checkout-field select {
     height: 40px;
     padding: 0 11px;
 }
@@ -343,7 +261,8 @@
 }
 
 .checkout-field input:focus,
-.checkout-field textarea:focus {
+.checkout-field textarea:focus,
+.checkout-field select:focus {
     border-color: #2879cf;
 
     box-shadow: 0 0 0 2px rgba(40, 121, 207, 0.10);
@@ -601,11 +520,6 @@
 
     .back-cart-button {
         width: 100%;
-    }
-
-    .checkout-map-controls {
-        align-items: flex-start;
-        flex-direction: column;
     }
 
 }

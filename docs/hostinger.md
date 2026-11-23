@@ -87,7 +87,7 @@ Use the checks below for subsequent deployments. The current deployment results 
 
 - Visit `https://tmta-system.io/up`; then load the login page and confirm CSS, scripts, and the login video load.
 - Sign in as Super Admin, Admin, Staff, and Customer using migrated accounts. Check dashboard data and saved module selections. Try a denied module's direct URL with a restricted account.
-- Confirm product images and the store logo load, then verify a test upload. Check staff POS, order creation, receipts, and the delivery map with test data you can identify.
+- Confirm product images and the store logo load, then verify a test upload. Check staff POS, order creation, receipts, and manual delivery entry with test data you can identify.
 - Confirm login/logout works over HTTPS and the browser reports no mixed-content errors.
 - Verify `/.env`, `/composer.json`, `/storage/logs/laravel.log`, and SQL backup URLs do not expose private files. The public `/storage` link must contain only intended public uploads.
 - For errors, read `capstone/storage/logs/laravel.log` privately. Keep production debug disabled. A 419 error often means HTTPS/cookie settings or session storage need checking; a database error means the hPanel credentials or imported schema need checking.

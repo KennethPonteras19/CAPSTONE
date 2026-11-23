@@ -77,12 +77,12 @@ class StaffWorkspaceController extends Controller
             'order_id' => ['nullable', 'integer', 'exists:orders,id'],
             'version' => ['required_with:order_id', 'integer', 'min:1'],
             'action' => ['required', Rule::in(['checkout', 'hold', 'quote'])],
-            'type' => ['required', Rule::in(['Walk-in', 'Pickup', 'Delivery'])],
+            'type' => ['required', Rule::in(['Pickup', 'Delivery'])],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:40'],
-            'address' => ['nullable', 'string', 'max:2000'],
-            'delivery_zone' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string', 'min:8', 'max:2000'],
+            'delivery_landmark' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'delivery_fee' => [
                 'nullable',
@@ -384,7 +384,7 @@ class StaffWorkspaceController extends Controller
             'request_key' => ['required', 'uuid'],
             'method' => [
                 'required',
-                Rule::in(['Cash', 'Online', 'Cheque']),
+                Rule::in(Order::PAYMENT_METHODS),
             ],
             'amount' => [
                 'required',

@@ -2,10 +2,6 @@
 
 return [
 
-    'delivery_map' => [
-        'reverse_url' => env('DELIVERY_MAP_REVERSE_URL', 'https://photon.komoot.io/reverse'),
-    ],
-
     'recaptcha' => [
         'enabled' => env('RECAPTCHA_ENABLED', false),
         'site_key' => env('RECAPTCHA_SITE_KEY'),

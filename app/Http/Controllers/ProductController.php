@@ -6,6 +6,7 @@ use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
@@ -75,7 +76,7 @@ class ProductController extends Controller
 
         return response()->view('admin.product-management', [
             'products' => $products,
-            'filterCategories' => collect(['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes'])
+            'filterCategories' => collect(['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes', 'Construction Materials'])
                 ->merge($filterCategories)
                 ->filter()
                 ->unique()
@@ -102,7 +103,14 @@ class ProductController extends Controller
         ]);
 
         $product = $request->filled('id') ? Product::findOrFail($data['id']) : new Product;
-        $oldImage = $product->image_path;
+        if ($product->units_per_box) {
+            $request->validate([
+                'stock' => ['integer'],
+                'stock_unit' => [Rule::in([$product->stock_unit])],
+            ], ['stock_unit.in' => 'Keep the existing selling unit for a boxed product.']);
+        }
+
+        $oldImage = $product->hasBundledImage() ? null : $product->image_path;
         unset($data['id'], $data['image']);
         $data['reorder_threshold'] = (int) ($data['reorder_threshold'] ?? $product->reorder_threshold ?? 5);
         $data['status'] = $data['stock'] <= 0 ? 'Out of Stock' : ($data['stock'] <= $data['reorder_threshold'] ? 'Low Stock' : 'Available');
@@ -208,7 +216,7 @@ class ProductController extends Controller
     {
         $product = Product::findOrFail($id);
         $product->delete();
-        if ($product->image_path) {
+        if ($product->image_path && ! $product->hasBundledImage()) {
             Storage::disk('public')->delete($product->image_path);
         }
 

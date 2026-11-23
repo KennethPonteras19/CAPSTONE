@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Admin;
+use App\Models\Consumable;
 use App\Models\Customer;
 use App\Models\CustomerCart;
 use App\Models\Order;
@@ -9,6 +11,7 @@ use App\Models\Product;
 use App\Models\Staff;
 use App\Services\CustomerOrderService;
 use App\Services\StaffOrderService;
+use Database\Seeders\CommonNailsSeeder;
 use Illuminate\Support\Str;
 use Tests\AuthenticationTestCase;
 
@@ -42,7 +45,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
     private function checkoutData(array $cart, array $overrides = []): array
     {
         return array_merge(['request_key' => $cart['checkout_key'], 'version' => $cart['version'],
-            'fulfillment' => 'pickup', 'name' => 'Customer One', 'phone' => '09171234567',
+            'fulfillment' => 'pickup', 'payment_method' => 'Cash', 'name' => 'Customer One', 'phone' => '09171234567',
             'date' => today()->addDay()->toDateString(), 'time' => '08:15',
             'items' => array_map(fn ($item) => ['product_id' => $item['id'], 'quantity' => $item['quantity'],
                 'expected_price' => $item['price']], $cart['items'])], $overrides);
@@ -56,20 +59,22 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $cart = $this->saveCart($product);
         foreach (['order', 'cart', 'checkout'] as $page) {
             $this->get('/customer/'.$page.'?cart=untrusted')->assertOk()
-                ->assertViewHas('customerCart', fn ($saved) => $saved === $cart);
+                ->assertViewHas('customerCart', fn ($saved) => json_encode($saved) === json_encode($cart));
         }
         $this->assertDatabaseCount('customer_carts', 1);
         $this->assertSame(10, $product->fresh()->stock);
     }
 
-    public function test_customer_catalog_groups_mm_and_numbered_variants_but_keeps_other_products_separate(): void
+    public function test_customer_catalog_groups_sizes_and_keeps_different_brands_or_categories_separate(): void
     {
         $this->product(['name' => 'Steel Bar 10mm', 'category' => 'Hardware', 'price' => 100, 'stock' => 8]);
         $this->product(['name' => 'Steel Bar 12 mm', 'category' => 'Hardware', 'price' => 120, 'stock' => 5]);
         $this->product(['name' => 'Hollow Block #4', 'category' => 'Building Materials', 'price' => 30]);
-        $this->product(['name' => 'Hollow Block #6', 'category' => 'Building Materials', 'price' => 40]);
+        $this->product(['name' => 'Hollow Block #6', 'category' => 'Construction Materials', 'price' => 40]);
         $this->product(['name' => 'Boysen 1L', 'category' => 'Paint']);
         $this->product(['name' => 'Boysen 4L', 'category' => 'Paint']);
+        $this->product(['name' => 'Steel Bar 14mm', 'category' => 'Hardware', 'brand' => 'Other brand']);
+        $this->product(['name' => 'Boysen 8L', 'category' => 'Sealants']);
 
         $catalog = $this->get('/customer/order')->assertOk()->viewData('products');
         $steelBars = collect($catalog)->firstWhere('name', 'Steel Bar');
@@ -80,8 +85,54 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertSame([100.0, 120.0], array_column($steelBars['variants'], 'price'));
         $this->assertSame([8, 5], array_column($steelBars['variants'], 'stock'));
         $this->assertCount(2, $blocks['variants']);
+        $this->assertSame('Construction Materials', $blocks['category']);
         $this->assertSame(['#4', '#6'], array_column($blocks['variants'], 'variant_label'));
-        $this->assertCount(2, collect($catalog)->whereIn('name', ['Boysen 1L', 'Boysen 4L']));
+        $this->assertSame(['1L', '4L'], array_column($catalog->firstWhere('name', 'Boysen')['variants'], 'variant_label'));
+        $this->assertNotNull($catalog->firstWhere('name', 'Steel Bar 14mm'));
+        $this->assertNotNull($catalog->firstWhere('name', 'Boysen 8L'));
+    }
+
+    public function test_new_admin_products_automatically_join_the_customer_catalog_and_categories(): void
+    {
+        $first = $this->product(['name' => '1/2" PVC Pipe', 'category' => 'Pipes', 'brand' => 'Brand A']);
+        $this->get(route('customer.order'))->assertOk()
+            ->assertViewHas('products', fn ($catalog) => $catalog->first()['name'] === $first->name);
+
+        $admin = Admin::create(['name' => 'Catalog Admin', 'username' => 'catalog.admin',
+            'email' => 'catalog.admin@example.test', 'password' => 'password123',
+            'is_active' => true, 'permissions' => ['products']]);
+        $this->actingAs($admin, 'admin')->post(route('products.store'), [
+            'name' => '3/4" PVC Pipe', 'category' => 'Plumbing', 'brand' => 'brand a',
+            'stock_unit' => 'piece', 'stock' => 10, 'price' => 150,
+        ])->assertSessionHasNoErrors()->assertRedirect(route('product.management'));
+        $this->post(route('products.store'), [
+            'name' => 'Safety Goggles', 'category' => 'Safety Equipment',
+            'stock_unit' => 'piece', 'stock' => 7, 'price' => 95,
+        ])->assertSessionHasNoErrors();
+
+        $response = $this->actingAs($this->customer, 'customer')->get(route('customer.order'))
+            ->assertOk()->assertSee('data-category="Plumbing"', false)
+            ->assertSee('data-category="Safety Equipment"', false)->assertDontSee('data-category="Pipes"', false);
+        $pipes = $response->viewData('products')->firstWhere('name', 'PVC Pipe');
+        $this->assertSame(['1/2"', '3/4"'], array_column($pipes['variants'], 'variant_label'));
+        $this->assertSame($first->id, $pipes['variants'][0]['id']);
+        $this->assertSame('Pipes', $first->fresh()->category);
+    }
+
+    public function test_customer_catalog_groups_consumable_options_with_fractional_stock(): void
+    {
+        foreach (['Mix Additive 1L', 'Mix Additive 4L'] as $name) {
+            Consumable::create(['name' => $name, 'category' => 'Additives', 'unit' => 'L',
+                'stock' => 1.25, 'price' => 90, 'is_active' => true]);
+        }
+        $this->product(['name' => 'Mix Additive 10L', 'category' => 'Additives']);
+
+        $catalog = $this->get(route('customer.order'))->assertOk()->viewData('products');
+        $this->assertCount(2, $catalog);
+        $options = $catalog->firstWhere('name', 'Mix Additive')['variants'];
+        $this->assertSame(['1L', '4L'], array_column($options, 'variant_label'));
+        $this->assertSame([1.25, 1.25], array_column($options, 'stock'));
+        $this->assertSame(['consumable', 'consumable'], array_column($options, 'item_type'));
     }
 
     public function test_customer_can_add_multiple_variants_with_separate_prices_and_stock(): void
@@ -115,6 +166,60 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         );
         $this->assertSame(6, $tenMillimeter->fresh()->stock);
         $this->assertSame(4, $twelveMillimeter->fresh()->stock);
+    }
+
+    public function test_common_nails_sell_by_the_kilo_and_keep_open_boxes_in_the_inventory_count(): void
+    {
+        $this->seed(CommonNailsSeeder::class);
+        $nails = Product::where('name', 'Common Nails 1 1/2"')->firstOrFail();
+        $this->assertSame('0 boxes (0 kg)', $nails->boxStockLabel());
+
+        $admin = Admin::create([
+            'name' => 'Inventory Admin', 'username' => 'inventory.admin', 'email' => 'inventory.admin@example.test',
+            'password' => 'password123', 'is_active' => true,
+        ]);
+        $this->actingAs($admin, 'admin')->post(route('products.store'), [
+            'id' => $nails->id, 'name' => $nails->name, 'category' => 'Hardware',
+            'stock' => 500, 'stock_unit' => 'kg', 'price' => 120,
+        ])->assertRedirect(route('product.management'))->assertSessionHasNoErrors();
+        $this->seed(CommonNailsSeeder::class);
+        $this->assertDatabaseCount('products', 6);
+        $this->assertSame('20 boxes (500 kg)', $nails->fresh()->boxStockLabel());
+
+        $catalog = $this->actingAs($this->customer, 'customer')->get(route('customer.order'))
+            ->assertOk()->viewData('products');
+        $variants = $catalog->firstWhere('name', 'Common Nails')['variants'];
+        $this->assertEqualsCanonicalizing(['1"', '1 1/2"', '2"', '2 1/2"', '3"', '4"'], array_column($variants, 'variant_label'));
+        $this->assertCount(6, array_unique(array_column($variants, 'image_url')));
+        foreach ($variants as $variant) {
+            $this->assertSame('kg', $variant['unit']);
+            $this->assertSame(120.0, $variant['price']);
+            $this->assertFileExists(public_path(ltrim(parse_url($variant['image_url'], PHP_URL_PATH), '/')));
+        }
+
+        $cart = $this->saveCart($nails, 1);
+        $this->postJson(route('customer.checkout.store'), $this->checkoutData($cart))->assertOk();
+        $this->assertSame('20 boxes (499 kg)', $nails->fresh()->boxStockLabel());
+        $this->assertDatabaseHas('order_items', [
+            'product_id' => $nails->id, 'quantity' => 1, 'unit' => 'kg', 'total_amount' => 120,
+        ]);
+        $this->actingAs($admin, 'admin')->get(route('inventory.management'))
+            ->assertOk()->assertSee('20 boxes (499 kg)');
+
+        $staff = Staff::create([
+            'name' => 'Test Cashier', 'username' => 'nails.cashier', 'password' => 'password123',
+            'role' => 'Staff', 'is_active' => true,
+        ]);
+        $this->actingAs($staff, 'staff')->postJson(route('pos.checkout'), [
+            'request_key' => (string) Str::uuid(), 'action' => 'checkout', 'type' => 'Pickup',
+            'payment_method' => 'Cash', 'amount_tendered' => '3000.00',
+            'items' => [['product_id' => $nails->id, 'quantity' => 24, 'discount_percent' => 0]],
+        ])->assertOk();
+
+        $this->get(route('staff.inventory'))->assertOk()->assertSee('19 boxes (475 kg)');
+        $this->assertDatabaseHas('order_items', [
+            'product_id' => $nails->id, 'quantity' => 24, 'unit' => 'kg', 'total_amount' => 2880,
+        ]);
     }
 
     public function test_cart_updates_removals_and_stale_windows_are_handled(): void
@@ -169,6 +274,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $order = Order::firstOrFail();
         $this->assertSame($this->customer->id, $order->customer_id);
         $this->assertSame('Pending', $order->status);
+        $this->assertSame('Cash', $order->payment_method);
         $this->assertSame('Unpaid', $order->payment_status);
         $this->assertEquals('200.50', $order->total_amount);
         $this->assertEquals('0.00', $order->paid_amount);
@@ -188,15 +294,49 @@ class CustomerWorkflowTest extends AuthenticationTestCase
     public function test_delivery_fee_and_address_are_saved_and_cancellation_restores_stock(): void
     {
         $product = $this->product();
-        $data = $this->checkoutData($this->saveCart($product), ['fulfillment' => 'delivery', 'address' => 'Delivery address', 'delivery_fee' => 0]);
+        $this->get(route('customer.checkout'))->assertOk()->assertSee('id="address"', false)
+            ->assertSee('id="deliveryLandmarks"', false)->assertDontSee('<iframe', false);
+        $data = $this->checkoutData($this->saveCart($product), ['fulfillment' => 'delivery', 'address' => 'Delivery address',
+            'delivery_landmark' => 'Blue gate', 'delivery_fee' => 0]);
         $this->postJson('/customer/checkout', $data)->assertOk();
         $order = Order::firstOrFail();
         $this->assertEquals('250.50', $order->total_amount);
         $this->assertEquals('50.00', $order->delivery_fee);
         $this->assertSame('Delivery address', $order->address);
+        $this->assertSame('Blue gate', $order->delivery_landmark);
         app(StaffOrderService::class)->changeStatus($order, 'Cancelled', 1);
         $this->assertSame(10, $product->fresh()->stock);
         $this->assertDatabaseCount('sales', 0);
+    }
+
+    public function test_customer_must_select_a_supported_payment_method_and_staff_can_see_it(): void
+    {
+        $product = $this->product();
+        $checkout = $this->get(route('customer.checkout'))->assertOk();
+        foreach (Order::PAYMENT_METHODS as $method) {
+            $checkout->assertSee('<option value="'.$method.'">'.$method.'</option>', false);
+        }
+
+        $cart = $this->saveCart($product);
+        foreach ([null, 'Charge', 'Credit Card'] as $invalid) {
+            $this->postJson('/customer/checkout', $this->checkoutData($cart, ['payment_method' => $invalid]))
+                ->assertUnprocessable()->assertJsonValidationErrors('payment_method');
+        }
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(10, $product->fresh()->stock);
+
+        foreach (['Online', 'Cheque'] as $method) {
+            $this->postJson('/customer/checkout', $this->checkoutData($cart, ['payment_method' => $method]))->assertOk();
+            $this->assertDatabaseHas('orders', ['payment_method' => $method, 'payment_status' => 'Unpaid', 'paid_amount' => 0]);
+            $cart = $this->saveCart($product);
+        }
+        $this->assertDatabaseCount('order_payments', 0);
+
+        $staff = Staff::create(['name' => 'Cashier', 'username' => 'checkout.cashier',
+            'password' => 'password123', 'role' => 'Staff', 'is_active' => true]);
+        $order = Order::where('payment_method', 'Cheque')->firstOrFail();
+        $this->actingAs($staff, 'staff')->get(route('staff.orders.show', $order))->assertOk()
+            ->assertSee('<dd>Cheque</dd>', false)->assertSee('<option selected>Cheque</option>', false);
     }
 
     public function test_stock_failure_rolls_back_all_items_and_preserves_cart(): void

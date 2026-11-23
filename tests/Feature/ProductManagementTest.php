@@ -191,7 +191,7 @@ class ProductManagementTest extends AuthenticationTestCase
         $staff = Staff::create(['name' => 'Staff', 'username' => 'image.staff', 'role' => 'Staff',
             'password' => 'password123', 'is_active' => true, 'permissions' => ['pos', 'inventory']]);
         $this->actingAs($staff, 'staff');
-        $this->get(route('pos'))->assertOk()->assertViewHas('products', fn ($products) => $products->first()->image_url === $url);
+        $this->get(route('pos'))->assertOk()->assertViewHas('products', fn ($products) => $products->first()['image_url'] === $url);
         $this->getJson(route('staff.catalog'))->assertOk()->assertJsonPath('0.image_url', $url);
         $this->get(route('staff.inventory'))->assertOk()->assertSee('src="'.$url.'"', false);
 

@@ -19,6 +19,15 @@
     window.addEventListener('pageshow', () => {
         document.querySelectorAll('[data-customer-action]').forEach(link => link.removeAttribute('aria-busy'));
         if (location.hash === '#customerForm') document.getElementById('customerForm')?.focus();
+        const scrollKey = `tmta:order-scroll:${location.pathname}`;
+        try {
+            const savedScroll = sessionStorage.getItem(scrollKey);
+            if (savedScroll !== null) {
+                sessionStorage.removeItem(scrollKey);
+                const scrollY = Number(savedScroll);
+                if (Number.isFinite(scrollY) && scrollY >= 0) requestAnimationFrame(() => window.scrollTo(0, scrollY));
+            }
+        } catch { /* Storage may be unavailable in private browsing. */ }
     });
     setInterval(updateClock, 1000);
     let dirty = false;
@@ -28,6 +37,19 @@
     document.querySelectorAll('form[data-confirm]').forEach(form => form.addEventListener('submit', event => {
         if (!window.confirm(form.dataset.confirm)) event.preventDefault();
     }));
+    document.querySelectorAll('form[data-preserve-scroll]').forEach(form => form.addEventListener('submit', event => {
+        if (event.defaultPrevented) return;
+        try { sessionStorage.setItem(`tmta:order-scroll:${location.pathname}`, String(window.scrollY)); }
+        catch { /* Storage may be unavailable in private browsing. */ }
+    }));
+    document.querySelectorAll('[data-auto-dismiss]').forEach(notice => {
+        const dismiss = () => {
+            notice.classList.add('is-dismissing');
+            window.setTimeout(() => notice.remove(), 220);
+        };
+        notice.querySelector('.notice-dismiss')?.addEventListener('click', dismiss);
+        window.setTimeout(dismiss, Number(notice.dataset.autoDismiss) || 5000);
+    });
     // Refresh read-only lists without interrupting filters, customer edits, or payments.
     if (document.querySelector('[data-auto-refresh]')) {
         setInterval(() => { if (!dirty && !document.hidden) window.location.reload(); }, 60000);

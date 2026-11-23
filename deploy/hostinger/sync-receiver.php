@@ -13,12 +13,19 @@ function syncAllowed(string $path): bool
     if (preg_match('/(?:~|\.(?:tmp|swp|bak))$/i', $path)) return false;
     return (bool) preg_match('#^(app|bootstrap|config|resources|routes|public|docs)/#', $path)
         || (bool) preg_match('#^database/(migrations|factories|seeders)/#', $path)
-        || in_array($path, ['artisan', 'composer.json', 'composer.lock', 'package.json', 'package-lock.json', 'vite.config.js', 'deploy/hostinger/index.php'], true);
+        || in_array($path, ['artisan', 'composer.json', 'composer.lock', 'package.json', 'package-lock.json', 'vite.config.js', 'deploy/hostinger/index.php', 'deploy/hostinger/sync-receiver.php'], true);
 }
 
 function syncTargets(string $site, string $path): array
 {
     if (!syncAllowed($path)) throw new RuntimeException('Excluded or invalid path: '.$path);
+    if ($path === 'deploy/hostinger/sync-receiver.php') {
+        $home = getenv('HOME');
+        if (!$home) throw new RuntimeException('Cannot locate private receiver directory.');
+        $target = $home.'/tmta-sync/receiver.php';
+        if (is_link($target) || is_link(dirname($target))) throw new RuntimeException('Refusing symbolic-link receiver destination.');
+        return [$target];
+    }
     $targets = [$site.'/capstone/'.$path];
     if (str_starts_with($path, 'public/') && $path !== 'public/index.php') {
         array_unshift($targets, $site.'/public_html/'.substr($path, 7));
@@ -55,6 +62,9 @@ function syncSnapshot(string $site): array
     // deploy/hostinger is intentionally not part of the general recursive scan.
     $entry = 'deploy/hostinger/index.php';
     if (is_file($site.'/public_html/index.php')) $files[$entry] = hash_file('sha256', $site.'/public_html/index.php');
+    $receiver = 'deploy/hostinger/sync-receiver.php';
+    $receiverPath = getenv('HOME').'/tmta-sync/receiver.php';
+    if (is_file($receiverPath)) $files[$receiver] = hash_file('sha256', $receiverPath);
     ksort($files);
     return $files;
 }
@@ -74,6 +84,11 @@ function syncCaches(string $site): void
     foreach (['config:cache', 'route:cache', 'view:cache'] as $command) {
         syncCommand([PHP_BINARY, 'artisan', $command, '--no-interaction'], $site.'/capstone');
     }
+}
+
+function syncMigrations(string $site): void
+{
+    syncCommand([PHP_BINARY, 'artisan', 'migrate', '--force', '--no-interaction'], $site.'/capstone');
 }
 
 function syncApply(string $site, string $syncRoot, string $bundle, callable $refresh): array
@@ -116,6 +131,13 @@ function syncApply(string $site, string $syncRoot, string $bundle, callable $ref
     $zip->close();
     file_put_contents($batch.'/manifest.json', json_encode($prepared, JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
     $changed = [];
+    $needsMigrations = false;
+    foreach (array_keys($seen) as $path) {
+        if (str_starts_with($path, 'database/migrations/')) {
+            $needsMigrations = true;
+            break;
+        }
+    }
     try {
         foreach ($prepared as $item) {
             $target = $item['target'];
@@ -132,6 +154,7 @@ function syncApply(string $site, string $syncRoot, string $bundle, callable $ref
             $changed[] = $item;
         }
         $refresh($site);
+        if ($needsMigrations) syncMigrations($site);
     } catch (Throwable $failure) {
         foreach (array_reverse($changed) as $item) {
             if ($item['existed']) {
@@ -148,11 +171,10 @@ function syncApply(string $site, string $syncRoot, string $bundle, callable $ref
     }
     $warnings = [];
     foreach (array_keys($seen) as $path) {
-        if (str_starts_with($path, 'database/migrations/')) $warnings[] = 'Migration file uploaded; review and run migrations separately.';
         if (in_array($path, ['composer.json', 'composer.lock'], true)) $warnings[] = 'Composer file uploaded; install locked dependencies separately.';
         if (in_array($path, ['package.json', 'package-lock.json', 'vite.config.js'], true) || preg_match('#^resources/(css|js)/#', $path)) $warnings[] = 'Vite source uploaded; build locally and sync public/build when needed.';
     }
-    return ['ok' => true, 'count' => count($seen), 'backup' => $batch, 'warnings' => array_values(array_unique($warnings))];
+    return ['ok' => true, 'count' => count($seen), 'migrated' => $needsMigrations, 'backup' => $batch, 'warnings' => array_values(array_unique($warnings))];
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
@@ -168,7 +190,9 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             $result = ['ok' => true, 'files' => syncSnapshot($site)];
         } elseif (($argv[1] ?? '') === 'apply' && preg_match('/^[a-f0-9]{32}\.zip$/', $argv[2] ?? '')) {
             $bundle = $syncRoot.'/'.$argv[2];
-            $result = syncApply($site, $syncRoot, $bundle, 'syncCaches');
+            $result = syncApply($site, $syncRoot, $bundle, function (string $site): void {
+                syncCaches($site);
+            });
         } else {
             throw new RuntimeException('Unknown receiver command.');
         }

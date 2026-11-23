@@ -13,7 +13,7 @@
     body.customer-theme :is(.nav-item, .order-category, .fulfillment-option, .dashboard-page, .workspace-icon-button) {
         transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
     }
-    body.customer-theme :is(.category-card, .product-card, .shop-promo, .more-card) {
+    body.customer-theme :is(.category-card, .product-card, .more-card) {
         transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
     }
     body.customer-theme :is(.add-product, .cart-button, .checkout-button, .cart-checkout-button, .place-order-button, .slide-cta, .continue-shopping, .back-cart-button, .quantity-button, .carousel-arrows button) {
@@ -22,7 +22,7 @@
     body.customer-theme :is(input, select, textarea) { transition: border-color 180ms ease, box-shadow 180ms ease; }
     body.customer-theme .storefront-search { transition: border-color 180ms ease, box-shadow 180ms ease; }
     body.customer-theme .storefront-search:focus-within { box-shadow: 0 0 0 5px rgb(22 131 245 / 10%); }
-    body.customer-theme :is(.nav-item .customer-nav-icon, .category-icon, .shop-promo-art, .shop-promo a span, .slide-cta span) {
+    body.customer-theme :is(.nav-item .customer-nav-icon, .category-icon, .slide-cta span) {
         transition: transform 220ms ease;
     }
     body.customer-theme .product-card { animation: customer-card-enter 340ms ease-out backwards; }
@@ -38,16 +38,15 @@
     body.customer-theme :is(button, .slide-cta, .dashboard-page):not(:disabled):not([aria-disabled="true"]):active { transform: translateY(1px) scale(.98); }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-    body.customer-theme :is(.category-card, .product-card, .shop-promo, .more-card):hover:not(:disabled) {
+    body.customer-theme :is(.category-card, .product-card, .more-card):hover:not(:disabled) {
         transform: translateY(-3px); box-shadow: 0 8px 22px rgb(16 33 61 / 10%);
     }
     body.customer-theme .category-card:hover .category-icon { transform: rotate(-5deg); }
-    body.customer-theme .shop-promo:hover .shop-promo-art { transform: translateY(-4px) rotate(-2deg); }
-    body.customer-theme :is(.shop-promo a:hover span, .slide-cta:hover span) { transform: translateX(4px); }
+    body.customer-theme .slide-cta:hover span { transform: translateX(4px); }
     body.customer-theme .nav-item:hover .customer-nav-icon { transform: translateY(-2px); }
     body.customer-theme :is(.add-product, .cart-button, .checkout-button, .cart-checkout-button, .place-order-button, .slide-cta):hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgb(16 33 61 / 14%); }
 }
 @media (prefers-reduced-motion: reduce) {
     body.customer-theme *, body.customer-theme *::before, body.customer-theme *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-    body.customer-theme :is(.category-card, .product-card, .shop-promo, .more-card):hover { transform: none; }
+    body.customer-theme :is(.category-card, .product-card, .more-card):hover { transform: none; }
 }

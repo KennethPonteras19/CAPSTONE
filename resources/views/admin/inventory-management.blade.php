@@ -210,7 +210,7 @@
                     <tr>
                         <td>{{ $product->name }}</td>
                         <td>{{ $product->category ?? 'N/A' }}</td>
-                        <td><strong>{{ $product->stock }} {{ $product->stock_unit ?? '' }}</strong></td>
+                        <td><strong>{{ $product->boxStockLabel() ?? trim($product->stock.' '.$product->stock_unit) }}</strong></td>
                         <td class="{{ $class }}">{{ $status }}</td>
                         <td>{{ $product->updated_at ? $product->updated_at->format('M d, Y h:i A') : 'N/A' }}</td>
                         <td>
@@ -327,7 +327,7 @@
             <thead><tr><th>Product</th><th>Warehouse quantity</th><th>Transfer to store</th></tr></thead>
             <tbody>
             @forelse($warehouseStocks as $warehouseStock)
-                <tr><td>{{ $warehouseStock->product->name }}</td><td>{{ $warehouseStock->quantity }} {{ $warehouseStock->product->stock_unit }}</td>
+                <tr><td>{{ $warehouseStock->product->name }}</td><td>{{ $warehouseStock->product->boxStockLabel($warehouseStock->quantity) ?? trim($warehouseStock->quantity.' '.$warehouseStock->product->stock_unit) }}</td>
                     <td><form method="POST" action="{{ route('inventory.warehouse.transfer') }}">@csrf
                         <input type="hidden" name="product_id" value="{{ $warehouseStock->product_id }}">
                         <input type="number" name="quantity" min="1" max="{{ $warehouseStock->quantity }}" required aria-label="Transfer quantity for {{ $warehouseStock->product->name }}">
@@ -495,8 +495,21 @@
                 <input type="text" name="name" id="consumable_name" placeholder="Example: Sand" required>
             </div>
             <div class="consumable-form-group">
-                <label for="consumable_category">Category</label>
-                <input type="text" name="category" id="consumable_category" placeholder="Example: Construction Material">
+                <label for="consumable_category_select">Category</label>
+                <input type="hidden" name="category" id="consumable_category">
+                <select id="consumable_category_select" onchange="updateConsumableCategory()">
+                    <option value="">Select Category</option>
+                    <option value="Construction Materials">
+                        Construction Materials
+                    </option>
+                    @foreach($consumables->pluck('category')->filter()->unique()->sort() as $category)
+                        @if($category !== 'Construction Materials')
+                            <option value="{{ $category }}">{{ $category }}</option>
+                        @endif
+                    @endforeach
+                    <option value="__other__">Other (enter a category)</option>
+                </select>
+                <input type="text" id="consumable_custom_category" placeholder="Enter category" hidden oninput="updateConsumableCategory()">
             </div>
 
             <div class="consumable-form-row">
@@ -697,7 +710,7 @@ function updateReceiveQuantityLimit() {
     quantityInput.placeholder = 'Enter quantity';
 
     productInfo.textContent =
-        `Ordered: ${ordered} | Already received: ${received} | Current stock: ${stock} ${unit}`;
+        `Ordered: ${ordered} ${unit} | Already received: ${received} ${unit} | Current stock: ${stock} ${unit}`;
     quantityInfo.textContent = '';
 }
 
@@ -740,6 +753,30 @@ function openConsumableModal() {
     document.getElementById('consumableModal').style.display = 'flex';
 }
 
+function setConsumableCategory(value) {
+    const select = document.getElementById('consumable_category_select');
+    const customInput = document.getElementById('consumable_custom_category');
+    const categoryInput = document.getElementById('consumable_category');
+    const known = [...select.options].some(option => option.value === value && option.value !== '__other__');
+
+    select.value = known ? value : value ? '__other__' : '';
+    customInput.hidden = select.value !== '__other__';
+    customInput.required = select.value === '__other__';
+    customInput.value = select.value === '__other__' ? value : '';
+    categoryInput.value = select.value === '__other__' ? customInput.value : select.value;
+}
+
+function updateConsumableCategory() {
+    const select = document.getElementById('consumable_category_select');
+    const customInput = document.getElementById('consumable_custom_category');
+    const categoryInput = document.getElementById('consumable_category');
+    const isCustom = select.value === '__other__';
+
+    customInput.hidden = !isCustom;
+    customInput.required = isCustom;
+    categoryInput.value = isCustom ? customInput.value.trim() : select.value;
+}
+
 function closeConsumableModal() {
     document.getElementById('consumableModal').style.display = 'none';
 }
@@ -755,7 +792,7 @@ function openAddConsumableForm() {
     document.getElementById('consumableSaveText').innerText = 'Add Consumable';
 
     document.getElementById('consumable_name').value = '';
-    document.getElementById('consumable_category').value = '';
+    setConsumableCategory('');
     document.getElementById('consumable_unit').value = 'pcs';
     document.getElementById('consumable_stock').value = '0';
     document.getElementById('consumable_minimum_stock').value = '0';
@@ -779,7 +816,7 @@ function openEditConsumableForm(consumable) {
     document.getElementById('consumableSaveText').innerText = 'Save Changes';
 
     document.getElementById('consumable_name').value = consumable.name ?? '';
-    document.getElementById('consumable_category').value = consumable.category ?? '';
+    setConsumableCategory(consumable.category ?? '');
     document.getElementById('consumable_unit').value = consumable.unit ?? 'pcs';
     document.getElementById('consumable_stock').value = consumable.stock ?? '0';
     document.getElementById('consumable_minimum_stock').value = consumable.minimum_stock ?? '0';

@@ -31,11 +31,14 @@ html body.customer-theme .storefront-header .navigation .nav-item.active .custom
 html body.customer-theme .storefront-header .navigation .nav-item:hover:not(.active) { background: var(--tmta-blue-soft); color: var(--tmta-link); }
 html body.customer-theme :is(.add-product, .cart-button, .checkout-button, .cart-checkout-button, .place-order-button, .empty-cart button) { background: var(--tmta-action); border-color: var(--tmta-action); color: #fff; }
 html body.customer-theme :is(.add-product, .cart-button, .checkout-button, .cart-checkout-button, .place-order-button, .empty-cart button):hover:not(:disabled) { background: var(--tmta-action-hover); border-color: var(--tmta-action-hover); color: #fff; }
+html body.customer-theme .choose-options {
+    --tmta-action: #15803d;
+    --tmta-action-hover: #166534;
+}
 html body.customer-theme .order-category.selected { background: var(--tmta-blue); border-color: var(--tmta-blue); color: #fff; }
 html body.customer-theme .fulfillment-option.selected { background: var(--tmta-blue-soft); border-color: var(--tmta-link); color: var(--shop-ink); }
-html body.customer-theme :is(.section-heading a, .shop-promo a, .storefront-help a, .service-dialog-content a) { color: var(--tmta-link); }
-html body.customer-theme :is(.section-heading a, .shop-promo a, .storefront-help a, .service-dialog-content a):hover { color: var(--shop-ink); }
-html body.customer-theme .home-project-cta { border-bottom: 0; }
+html body.customer-theme :is(.section-heading a, .storefront-help a, .service-dialog-content a) { color: var(--tmta-link); }
+html body.customer-theme :is(.section-heading a, .storefront-help a, .service-dialog-content a):hover { color: var(--shop-ink); }
 html body.customer-theme .remove-cart-item { text-decoration: none; }
 
 /* Home hero and department accents. */
@@ -59,25 +62,7 @@ html body.customer-theme.customer-home .category-icon.electrical { background: #
 html body.customer-theme.customer-home .category-icon.tools { background: #d8e9ff; color: var(--tmta-blue); }
 html body.customer-theme.customer-home .category-icon.hardware { background: #ffdde0; color: #a61e26; }
 html body.customer-theme.customer-home .category-icon.others { background: #d8e9ff; color: var(--tmta-blue); }
-html body.customer-theme.customer-home .home-project-tools { background: var(--tmta-yellow); color: #10213d; }
-html body.customer-theme.customer-home .home-project-build { background: var(--tmta-blue); color: #fff; }
 
 /* Branded promotional panels and the existing vector artwork. */
-html body.customer-theme .shop-promo-visual { background: var(--tmta-yellow); }
-html body.customer-theme .shop-promo-delivery .shop-promo-visual { background: var(--tmta-blue-soft); }
-html body.customer-theme .shop-promo-online .shop-promo-visual { background: var(--tmta-red-soft); }
-html body.customer-theme .shop-promo-help .shop-promo-visual { background: var(--tmta-yellow); }
-html body.customer-theme .shop-promo-delivery .shop-promo-visual::before,
-html body.customer-theme .shop-promo-online .shop-promo-visual::before { background: var(--tmta-red); }
-html body.customer-theme .shop-promo-art [fill="#f4cf55"] { fill: var(--tmta-yellow); }
-html body.customer-theme .shop-promo-art [fill="#172d45"] { fill: var(--tmta-blue); }
-html body.customer-theme .shop-promo-art [fill="#294b70"] { fill: var(--tmta-blue-hover); }
-html body.customer-theme .shop-promo-banner { background: var(--tmta-blue); border-color: var(--tmta-blue); border-left: 6px solid var(--tmta-red); }
-html body.customer-theme .shop-promo-banner > strong,
-html body.customer-theme .shop-promo-banner-brand,
-html body.customer-theme .shop-promo-banner a { color: var(--tmta-yellow); }
-html body.customer-theme .shop-promo-banner-brand > span { color: #d6e5fb; }
-html body.customer-theme .shop-promo-banner > div { border-color: #81a5d5; }
 html body.customer-theme .more-main :is(.contact-icon, .services-heading-icon, .service-arrow, .about-icon, .hero-label) { color: var(--tmta-link); }
-html body.customer-theme .more-main .map-link { color: var(--tmta-link) !important; }
 html body.customer-theme :focus-visible { outline-color: var(--tmta-link); }

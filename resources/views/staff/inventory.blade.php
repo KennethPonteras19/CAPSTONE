@@ -13,7 +13,7 @@
 </form>
 <section class="panel"><div class="table-scroll"><table class="workspace-table">
 <thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Unit Price</th><th>Status</th></tr></thead>
-<tbody>@forelse($products as $product)<tr><td>@if($product->image_url)<img class="product-thumbnail" src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">@endif{{ $product->name }}</td><td>{{ $product->category }}</td><td>{{ $product->stock }}</td><td>₱{{ number_format($product->price, 2) }}</td><td><span class="badge {{ $product->stock <= 0 ? 'out' : ($product->stock <= $product->reorder_threshold ? 'low' : 'good') }}">{{ $product->stock <= 0 ? 'Out of Stock' : ($product->stock <= $product->reorder_threshold ? 'Low Stock' : 'Available') }}</span></td></tr>
+<tbody>@forelse($products as $product)<tr><td>@if($product->image_url)<img class="product-thumbnail" src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">@endif{{ $product->name }}</td><td>{{ $product->category }}</td><td>{{ $product->boxStockLabel() ?? $product->stock }}</td><td>₱{{ number_format($product->price, 2) }}@if($product->units_per_box) / {{ $product->stock_unit }}@endif</td><td><span class="badge {{ $product->stock <= 0 ? 'out' : ($product->stock <= $product->reorder_threshold ? 'low' : 'good') }}">{{ $product->stock <= 0 ? 'Out of Stock' : ($product->stock <= $product->reorder_threshold ? 'Low Stock' : 'Available') }}</span></td></tr>
 @empty<tr><td colspan="5" class="empty-state">No products match these filters.</td></tr>@endforelse</tbody>
 </table></div>@include('staff.partials.pagination', ['paginator' => $products])</section>
 <p class="muted">Stock refreshes every minute. Contact an administrator to receive stock or edit products.</p>

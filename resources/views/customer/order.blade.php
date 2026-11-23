@@ -24,39 +24,12 @@
         </header>
 
         <!-- CATEGORIES -->
-        <div class="order-categories">
-
-            <button
-                class="order-category"
-                data-category="All">
-                All
-            </button>
-
-            <button
-                class="order-category"
-                data-category="Electrical">
-                Electrical
-            </button>
-
-            <button
-                class="order-category"
-                data-category="Tools">
-                Tools
-            </button>
-
-            <button
-                class="order-category"
-                data-category="Hardware">
-                Hardware
-            </button>
-
-            <button
-                class="order-category"
-                data-category="Others">
-                Others
-            </button>
-
-        </div>
+        <nav class="order-categories" aria-label="Product categories">
+            <button type="button" class="order-category" data-category="" aria-pressed="true">All categories</button>
+            @foreach (collect($products)->pluck('category')->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE) as $category)
+                <button type="button" class="order-category" data-category="{{ $category }}" aria-pressed="false">{{ $category }}</button>
+            @endforeach
+        </nav>
 
         <!-- PRODUCT COUNT -->
         <div class="product-heading">
@@ -308,8 +281,12 @@ const categoryButtons =
 const urlParams =
     new URLSearchParams(window.location.search);
 
-let currentCategory =
-    urlParams.get("category") || "All";
+function categoryFromUrl(params) {
+    const requested = (params.get('category') || '').trim().toLowerCase();
+    return [...categoryButtons].find(button => button.dataset.category.toLowerCase() === requested)?.dataset.category || '';
+}
+
+let currentCategory = categoryFromUrl(urlParams);
 
 const productsPerPage = 6;
 let currentPage = Math.max(1, Number.parseInt(urlParams.get('page'), 10) || 1);
@@ -320,7 +297,7 @@ const catalogNext = document.getElementById('catalogNext');
 
 function saveCatalogLocation() {
     const url = new URL(window.location.href);
-    for (const [key, value] of Object.entries({category: currentCategory === 'All' ? '' : currentCategory,
+    for (const [key, value] of Object.entries({category: currentCategory,
         search: searchInput.value.trim(), page: currentPage > 1 ? String(currentPage) : ''})) {
         if (value) url.searchParams.set(key, value);
         else url.searchParams.delete(key);
@@ -329,43 +306,16 @@ function saveCatalogLocation() {
 }
 
 
-const validCategories = [
-    "All",
-    "Electrical",
-    "Tools",
-    "Hardware",
-    "Others"
-];
-
-
-if (!validCategories.includes(currentCategory)) {
-    currentCategory = "All";
-}
-
-
 /* =====================================
    SET ACTIVE CATEGORY
 ===================================== */
 
 function updateCategoryButtons() {
-
     categoryButtons.forEach(button => {
-
-        if (
-            button.dataset.category ===
-            currentCategory
-        ) {
-
-            button.classList.add("selected");
-
-        } else {
-
-            button.classList.remove("selected");
-
-        }
-
+        const selected = button.dataset.category === currentCategory;
+        button.classList.toggle('selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
     });
-
 }
 
 
@@ -384,16 +334,16 @@ function displayProducts() {
     const filteredProducts =
         products.filter(product => {
 
-            const categoryMatch =
-                currentCategory === "All" ||
-                (currentCategory === "Others" ? !["Electrical", "Tools", "Hardware"].includes(product.category) : product.category === currentCategory);
+            const categoryMatch = !currentCategory || product.category === currentCategory;
 
 
             const searchMatch =
                 product.name.toLowerCase().includes(searchText) ||
+                product.category.toLowerCase().includes(searchText) ||
                 product.variants.some(variant =>
                     variant.name.toLowerCase().includes(searchText) ||
-                    (variant.variant_label || '').toLowerCase().includes(searchText)
+                    (variant.variant_label || '').toLowerCase().includes(searchText) ||
+                    (variant.brand || '').toLowerCase().includes(searchText)
                 );
 
 
@@ -448,7 +398,12 @@ function displayProducts() {
         const isVariantGroup = variants.length > 1;
         const firstAvailable = variants.find(variant => variant.stock > 0) || variants[0];
         const availableVariants = variants.filter(variant => variant.stock > 0).length;
+        const canOrder = availableVariants > 0;
+        const actionLabel = isVariantGroup
+            ? (canOrder ? 'Choose options' : 'View options')
+            : (canOrder ? 'Add to Order' : 'Out of stock');
         const lowestPrice = Math.min(...variants.map(variant => variant.price));
+        const commonUnit = variants.every(variant => variant.unit === firstAvailable.unit) ? firstAvailable.unit : '';
 
         const card =
             document.createElement("div");
@@ -476,6 +431,7 @@ function displayProducts() {
 
                 <span class="product-category">
                     ${CustomerWorkspace.escape(product.category)}
+                    ${firstAvailable.brand ? ' · ' + CustomerWorkspace.escape(firstAvailable.brand) : ''}
                 </span>
 
                 <h3>
@@ -484,7 +440,7 @@ function displayProducts() {
 
                 <p class="product-price">
                     ${isVariantGroup ? 'From ' : ''}₱${lowestPrice.toFixed(2)}
-                    ${isVariantGroup ? '' : `/ ${CustomerWorkspace.escape(firstAvailable.unit)}`}
+                    ${commonUnit ? `/ ${CustomerWorkspace.escape(commonUnit)}` : ''}
                 </p>
 
                 <p class="product-stock">
@@ -494,10 +450,10 @@ function displayProducts() {
                 </p>
 
                 <button
-                    class="add-product"
-                    type="button" ${availableVariants <= 0 ? "disabled" : ""}>
+                    class="add-product${isVariantGroup ? ' choose-options' : ''}"
+                    type="button" ${!isVariantGroup && !canOrder ? "disabled" : ""}>
 
-                    ${availableVariants <= 0 ? 'Out of stock' : isVariantGroup ? 'Choose options' : 'Add to Order'}
+                    ${actionLabel}
 
                 </button>
 
@@ -532,20 +488,7 @@ categoryButtons.forEach(button => {
         currentPage = 1;
 
 
-        const newUrl =
-            currentCategory === "All"
-                ? "{{ route('customer.order') }}"
-                : "{{ route('customer.order') }}?category=" +
-                  encodeURIComponent(
-                      currentCategory
-                  );
-
-
-        window.history.pushState(
-            {},
-            "",
-            newUrl
-        );
+        window.history.pushState({}, '', window.location.href);
 
 
         updateCategoryButtons();
@@ -581,7 +524,7 @@ catalogPrevious.addEventListener('click', () => changeCatalogPage(-1));
 catalogNext.addEventListener('click', () => changeCatalogPage(1));
 window.addEventListener('popstate', () => {
     const params = new URLSearchParams(window.location.search);
-    currentCategory = validCategories.includes(params.get('category')) ? params.get('category') : 'All';
+    currentCategory = categoryFromUrl(params);
     searchInput.value = params.get('search') || '';
     currentPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
     updateCategoryButtons();
@@ -666,12 +609,12 @@ function variantSelections() {
         const raw = input.value.trim();
         const quantity = raw === '' ? 0 : Number(raw);
         const maximum = availableQuantityFor(product);
-        const valid = raw === '' || (
-            Number.isInteger(quantity) &&
-            quantity >= 0 &&
-            quantity <= maximum
-        );
-        input.setCustomValidity(valid ? '' : `Enter a whole number from 0 to ${maximum}.`);
+        const wholeUnits = product.item_type !== 'consumable';
+        const valid = quantity >= 0 && quantity <= maximum &&
+            (wholeUnits ? Number.isInteger(quantity) : Number(quantity.toFixed(3)) === quantity);
+        const message = wholeUnits ? `Enter a whole number from 0 to ${maximum}.`
+            : `Enter a quantity from 0 to ${maximum}, up to 3 decimal places.`;
+        input.setCustomValidity(valid ? '' : message);
         input.setAttribute('aria-invalid', String(!valid));
         return {product, quantity: valid ? quantity : 0, valid, input};
     });
@@ -723,7 +666,7 @@ function addToOrder(productId, itemType = 'product') {
     variantSelectionError.textContent = '';
 
     const maximum = availableQuantity();
-    if (maximum < 1) {
+    if (maximum < (selectedProduct.item_type === 'consumable' ? 0.001 : 1)) {
         alert('All available stock for this product is already in your cart.');
         return;
     }
@@ -760,7 +703,6 @@ function addToOrder(productId, itemType = 'product') {
 }
 
 function addVariantGroupToOrder(group) {
-    if (!group.variants.some(variant => availableQuantityFor(variant) > 0)) return;
     selectedProduct = null;
     selectedVariantGroup = group;
     modalTrigger = document.activeElement;
@@ -773,12 +715,26 @@ function addVariantGroupToOrder(group) {
 
     const firstAvailable = group.variants.find(variant => variant.stock > 0) || group.variants[0];
     CustomerWorkspace.setProductImage(document.querySelector('.modal-product-image'), firstAvailable);
-    modalProductPrice.textContent = `${group.variants.length} options · choose quantities`;
+    const hasAvailableOptions = group.variants.some(variant => availableQuantityFor(variant) > 0);
+    modalProductPrice.textContent = `${group.variants.length} options · ${hasAvailableOptions ? 'choose quantities' : 'none available to add'}`;
 
     group.variants.forEach(product => {
         const available = availableQuantityFor(product);
         const row = document.createElement('div');
         row.className = 'variant-option';
+
+        const details = document.createElement('div');
+        details.className = 'variant-option-details';
+        if (product.image_url) {
+            const photo = document.createElement('img');
+            photo.src = product.image_url;
+            photo.width = 48;
+            photo.height = 48;
+            photo.alt = '';
+            photo.loading = 'lazy';
+            photo.addEventListener('error', () => photo.remove(), { once: true });
+            details.appendChild(photo);
+        }
 
         const info = document.createElement('div');
         info.className = 'variant-option-info';
@@ -787,12 +743,13 @@ function addVariantGroupToOrder(group) {
         const priceAndStock = document.createElement('small');
         priceAndStock.textContent = `₱${product.price.toFixed(2)} / ${product.unit} · ${available} in stock`;
         info.append(name, priceAndStock);
+        details.appendChild(info);
 
         const quantity = document.createElement('input');
         quantity.type = 'number';
         quantity.min = '0';
         quantity.max = String(available);
-        quantity.step = '1';
+        quantity.step = product.item_type === 'consumable' ? '0.001' : '1';
         quantity.value = '0';
         quantity.disabled = available <= 0;
         quantity.dataset.productId = String(product.id);
@@ -800,7 +757,7 @@ function addVariantGroupToOrder(group) {
         quantity.addEventListener('input', () => validateVariantSelection());
         quantity.addEventListener('change', () => validateVariantSelection());
 
-        row.append(info, quantity);
+        row.append(details, quantity);
         variantOptions.appendChild(row);
     });
 

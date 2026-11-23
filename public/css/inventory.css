@@ -266,6 +266,26 @@ tr:hover {
   margin-right: 5px;
 }
 
+/* Disabled receive fields need their own dark surface and readable text. */
+html[data-theme="dark"] body.admin-workspace #receiveModal :is(#receiveProductId:disabled, #receiveQuantity:disabled) {
+  background: #22364e;
+  border-color: #536d8a;
+  color: #c1cfe2;
+  -webkit-text-fill-color: #c1cfe2;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+html[data-theme="dark"] body.admin-workspace #receiveModal #receiveQuantity:disabled::placeholder {
+  color: #a9bad2;
+  -webkit-text-fill-color: #a9bad2;
+  opacity: 1;
+}
+
+html[data-theme="dark"] body.admin-workspace #receiveModal .receive-help-text {
+  color: #a9bad2;
+}
+
 /* ==================================================
    STATUS
 ================================================== */

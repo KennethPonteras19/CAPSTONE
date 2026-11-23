@@ -96,14 +96,14 @@ function Test-SyncPath([string]$path) {
     if ($path -match '(^|/)\.env' -or $path -match '(^|/)\.\.?(/|$)' -or $path -match '[\x00-\x1f\\]') { return $false }
     if ($path -match '^(bootstrap/cache|public/storage)(/|$)' -or $path -eq 'public/hot') { return $false }
     if ($path -match '(~|\.(tmp|swp|bak))$') { return $false }
-    return ($path -match '^(app|bootstrap|config|resources|routes|public|docs)/' -or $path -match '^database/(migrations|factories|seeders)/' -or $path -in @('artisan','composer.json','composer.lock','package.json','package-lock.json','vite.config.js','deploy/hostinger/index.php'))
+    return ($path -match '^(app|bootstrap|config|resources|routes|public|docs)/' -or $path -match '^database/(migrations|factories|seeders)/' -or $path -in @('artisan','composer.json','composer.lock','package.json','package-lock.json','vite.config.js','deploy/hostinger/index.php','deploy/hostinger/sync-receiver.php'))
 }
 
 $fingerprintCache = @{}
 function Get-LocalFiles {
     $files = @{}
     $folders = @('app','bootstrap','config','resources','routes','public','docs','database/migrations','database/factories','database/seeders')
-    $singleFiles = @('artisan','composer.json','composer.lock','package.json','package-lock.json','vite.config.js','deploy/hostinger/index.php')
+    $singleFiles = @('artisan','composer.json','composer.lock','package.json','package-lock.json','vite.config.js','deploy/hostinger/index.php','deploy/hostinger/sync-receiver.php')
     $items = @($folders | ForEach-Object {
         $folder = Join-Path $projectRoot $_
         if (Test-Path -LiteralPath $folder) { Get-ChildItem -LiteralPath $folder -File -Recurse -Force }
@@ -192,7 +192,8 @@ try {
                             else { $state.files[$change.path] = $change.hash }
                         }
                         Save-SyncState
-                        Write-SyncLog ('Synced ' + $batch.Count + ' file(s): ' + (($batch | ForEach-Object path) -join ', '))
+                        $migrationNote = if ($result.migrated) { ' and applied pending database migrations' } else { '' }
+                        Write-SyncLog ('Synced ' + $batch.Count + ' file(s)' + $migrationNote + ': ' + (($batch | ForEach-Object path) -join ', '))
                         foreach ($warning in $result.warnings) { Write-SyncLog ('ACTION NEEDED: ' + $warning) }
                     } finally {
                         if (Test-Path -LiteralPath $bundlePath) { Remove-Item -LiteralPath $bundlePath }

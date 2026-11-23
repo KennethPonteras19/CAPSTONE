@@ -29,6 +29,7 @@
                 <div><dt>Delivery date</dt><dd>{{ $order->completed_at?->format('d M Y') ?? 'Not recorded' }}</dd></div>
                 <div><dt>Customer</dt><dd>{{ $order->customer_name }}</dd></div>
                 <div><dt>Address</dt><dd>{{ $order->address ?? 'Not recorded' }}</dd></div>
+                @if($order->delivery_landmark)<div><dt>Landmarks / directions</dt><dd>{{ $order->delivery_landmark }}</dd></div>@endif
                 @if($order->delivery_zone)<div><dt>Delivery zone</dt><dd>{{ $order->delivery_zone }}</dd></div>@endif
                 <div><dt>Delivery status</dt><dd>{{ $order->status === 'Completed' ? 'Delivered' : $order->status }}</dd></div>
             @elseif($template === 'quotation')

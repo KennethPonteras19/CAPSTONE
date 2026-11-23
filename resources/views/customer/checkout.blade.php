@@ -8,13 +8,6 @@
 
     @include('customer.partials.assets')
     <link rel="stylesheet" href="{{ asset('css/costumerkiosk_css/checkout.css') . '?v=' . filemtime(public_path('css/costumerkiosk_css/checkout.css')) }}">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-          crossorigin="">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-            crossorigin="" defer></script>
-    <script src="{{ asset('js/customer-checkout-map.js') . '?v=' . filemtime(public_path('js/customer-checkout-map.js')) }}" defer></script>
 </head>
 
 <body class="dashboard-theme customer-theme">
@@ -164,78 +157,24 @@
 
 
                     <!-- =========================
-                         DELIVERY LOCATION MAP
+                         DELIVERY ADDRESS
                     ========================== -->
 
-                    <div class="checkout-card" id="checkoutDeliveryMapCard" style="display: none;">
+                    <div class="checkout-card" id="checkoutDeliveryAddressCard" style="display: none;">
 
-                        <h2>Delivery Location &amp; Access</h2>
+                        <h2>Delivery Address &amp; Landmarks</h2>
 
-                        <div class="checkout-location-layout">
-                            <div class="checkout-location-details">
-                                <p class="schedule-description">
-                                    Pin the delivery point on the map. The detected location will appear below.
-                                </p>
-
-                                <div class="checkout-map-controls">
-                                    <p id="checkoutMapStatus" role="status" aria-live="polite">
-                                        Click the map to place a delivery pin.
-                                    </p>
-                                </div>
-
-                                <p class="checkout-pinned-location">
-                                    <strong>Pinned location:</strong>
-                                    <span id="checkoutPinnedLocation" aria-live="polite">No location pinned</span>
-                                </p>
-
-                                <input type="hidden" id="address">
-
-                                <div class="checkout-delivery-fields">
-                                    <div class="checkout-field">
-                                        <label for="deliveryBlock">Building / Block (optional)</label>
-                                        <input
-                                            type="text"
-                                            id="deliveryBlock"
-                                            maxlength="255"
-                                            placeholder="Building name, block, or subdivision">
-                                    </div>
-
-                                    <div class="checkout-field">
-                                        <label for="deliveryFloor">Floor (optional)</label>
-                                        <input
-                                            type="text"
-                                            id="deliveryFloor"
-                                            maxlength="255"
-                                            placeholder="e.g., 2nd floor">
-                                    </div>
-
-                                    <div class="checkout-field">
-                                        <label for="deliveryUnit">Unit / Lot (optional)</label>
-                                        <input
-                                            type="text"
-                                            id="deliveryUnit"
-                                            maxlength="255"
-                                            placeholder="e.g., Unit 201 or Lot 8">
-                                    </div>
-
-                                    <div class="checkout-field">
-                                        <label for="deliveryDriverNotes">Landmarks / Delivery Instructions (optional)</label>
-                                        <textarea
-                                            id="deliveryDriverNotes"
-                                            rows="3"
-                                            maxlength="500"
-                                            placeholder="Nearby landmarks, gate instructions, or directions for the driver"></textarea>
-                                    </div>
-                                </div>
+                        <div class="schedule-fields">
+                            <div class="checkout-field">
+                                <label for="address">Exact delivery address</label>
+                                <textarea id="address" rows="3" maxlength="2000" minlength="8" required
+                                    aria-describedby="deliveryAddressHelp" autocomplete="shipping street-address">{{ $customer->address }}</textarea>
+                                <small class="address-help" id="deliveryAddressHelp">Include the house or building number, street, barangay, and city or municipality.</small>
                             </div>
-
-                            <div class="checkout-map-frame">
-                                <div
-                                    id="checkoutDeliveryMap"
-                                    role="application"
-                                    aria-label="Map for choosing the delivery location"
-                                    data-reverse-url="{{ config('services.delivery_map.reverse_url') }}">
-                                </div>
+                            <div class="checkout-field">
+                                <label for="deliveryLandmarks">Landmarks and directions (optional)</label>
+                                <textarea id="deliveryLandmarks" rows="3" maxlength="1000"
+                                    placeholder="Nearby landmark, gate color, or other helpful directions"></textarea>
                             </div>
                         </div>
 
@@ -309,7 +248,7 @@
 
                         <p class="schedule-description">
 
-                            Select your preferred delivery date and time.
+                            Select your preferred delivery date.
 
                         </p>
 
@@ -402,9 +341,21 @@
                     </div>
 
 
+                    <div class="checkout-card">
+                        <h2>Payment</h2>
+                        <div class="checkout-field">
+                            <label for="customerPaymentMethod">Payment method</label>
+                            <select id="customerPaymentMethod" required aria-describedby="paymentHelp">
+                                <option value="" selected disabled>Choose a payment method</option>
+                                @foreach ($paymentMethods as $method)
+                                    <option value="{{ $method }}">{{ $method }}</option>
+                                @endforeach
+                            </select>
+                            <small class="payment-help" id="paymentHelp">Your order will be marked unpaid until the store records your payment.</small>
+                        </div>
+                    </div>
+
                 </div>
-
-
 
                 <!-- =========================
                      ORDER SUMMARY
@@ -726,9 +677,9 @@
                 );
 
 
-            const deliveryMapCard =
+            const deliveryAddressCard =
                 document.getElementById(
-                    "checkoutDeliveryMapCard"
+                    "checkoutDeliveryAddressCard"
                 );
 
 
@@ -756,7 +707,7 @@
                     "none";
 
 
-                deliveryMapCard.style.display =
+                deliveryAddressCard.style.display =
                     "none";
 
             }
@@ -782,10 +733,8 @@
                     "block";
 
 
-                deliveryMapCard.style.display =
+                deliveryAddressCard.style.display =
                     "block";
-
-                window.initCheckoutDeliveryMap?.();
 
             }
 
@@ -1049,13 +998,11 @@
                  * ADDRESS
                  */
 
-                if (!address) {
+                if (address.length < 8) {
 
-                    alert(
-                        "Pin your delivery location on the map and wait for the address to be detected."
-                    );
+                    alert("Enter the full delivery address, including street or house number and city.");
 
-                    document.getElementById("checkoutDeliveryMap").scrollIntoView({
+                    document.getElementById("address").scrollIntoView({
                         behavior: "smooth",
                         block: "center"
                     });
@@ -1072,29 +1019,22 @@
                ORDER SUCCESS
             ====================================== */
 
+            const paymentMethod = document.getElementById('customerPaymentMethod');
+            if (!paymentMethod.reportValidity()) return;
+
             placingOrder = true;
             const button = document.querySelector('.place-order-button');
             button.disabled = true;
-            const deliveryAddress = [
-                document.getElementById('address').value.trim(),
-                ...[
-                    ['Building / Block', document.getElementById('deliveryBlock').value.trim()],
-                    ['Floor', document.getElementById('deliveryFloor').value.trim()],
-                    ['Unit / Lot', document.getElementById('deliveryUnit').value.trim()],
-                    ['Landmarks / Delivery Instructions', document.getElementById('deliveryDriverNotes').value.trim()]
-                ]
-                    .filter(([, value]) => value)
-                    .map(([label, value]) => `${label}: ${value}`)
-            ].filter(Boolean).join(', ');
-
             try {
                 const result = await CustomerWorkspace.request("{{ route('customer.checkout.store') }}", 'POST', {
                     request_key: customerCart.checkout_key,
                     version: customerCart.version,
                     fulfillment: fulfillmentMethod,
+                    payment_method: paymentMethod.value,
                     name: customerName,
                     phone: customerContact,
-                    address: fulfillmentMethod === 'delivery' ? deliveryAddress : null,
+                    address: fulfillmentMethod === 'delivery' ? document.getElementById('address').value.trim() : null,
+                    delivery_landmark: fulfillmentMethod === 'delivery' ? document.getElementById('deliveryLandmarks').value.trim() : null,
                     date: document.getElementById(fulfillmentMethod + 'Date').value,
                     time: '08:00',
                     items: cart.map(item => ({item_type: item.item_type, item_id: item.id, quantity: item.quantity, expected_price: item.price}))

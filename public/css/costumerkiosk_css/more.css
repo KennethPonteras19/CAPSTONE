@@ -285,55 +285,8 @@
 
 /* STORE LOCATION */
 
-.location-panel {
-    display: grid;
-    grid-template-columns: minmax(165px, .6fr) minmax(0, 1.4fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 12px 16px;
-    padding: 17px;
-}
-
-.location-panel > h2 {
-    grid-column: 1 / -1;
-    margin-bottom: 0;
-}
-
-.location-panel .visit-hours {
-    grid-column: 1;
-    grid-row: 2 / span 2;
-}
-
-.store-map {
-    grid-column: 2;
-    grid-row: 2;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    min-height: 320px;
-    max-height: 460px;
-    overflow: hidden;
-    border-radius: 7px;
-}
-
-.store-map iframe {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border: 0;
-}
-
-.map-link {
-    grid-column: 2;
-    grid-row: 3;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 13px 4px 3px;
-    color: #ff4054 !important;
-    font-size: 12px;
-    font-weight: 650;
-}
+.location-panel h2 { margin-bottom: 10px; }
+.store-address { color: inherit; font-size: 14px; margin: 0 0 16px; }
 
 /* ABOUT TMTA */
 
@@ -533,11 +486,6 @@
         flex-direction: column;
         gap: 10px;
         padding: 12px;
-    }
-
-    .store-map {
-        aspect-ratio: 4 / 3;
-        min-height: 280px;
     }
 
     .services-grid {

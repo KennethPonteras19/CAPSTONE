@@ -14,7 +14,7 @@
         @php
             $isActive = $moduleRole === 'staff'
                 ? match ($moduleKey) {
-                    'pos' => request()->routeIs('pos', 'pos.*', 'newsales', 'staff.catalog', 'delivery-zone.lookup'),
+                    'pos' => request()->routeIs('pos', 'pos.*', 'newsales', 'staff.catalog'),
                     'transactions' => request()->routeIs('transactions', 'staff.receipt', 'staff.receipts.*'),
                     'orders' => request()->routeIs('orders', 'staff.orders.*'),
                     default => request()->routeIs(...$definition['routes']),

@@ -1,5 +1,5 @@
 // Browser regression checks using the real POS markup, scripts and styles.
-// Network/Leaflet fixtures isolate UI behavior; this does not replace Laravel tests.
+// Network fixtures isolate UI behavior.
 // Run: node tests/Browser/pos-workflow.cjs (Chrome installed, or CHROME_PATH set).
 // Without PHP 8.2/Composer, POS_STATIC_FIXTURE=1 checks client behavior only.
 const fs = require('node:fs');
@@ -10,31 +10,23 @@ const {spawn, spawnSync} = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const staticFixture = process.env.POS_STATIC_FIXTURE === '1';
-const render = staticFixture ? {status: 0, stdout: require('./pos-static-fixture.cjs')(read)} : spawnSync(process.env.PHP_PATH || 'php', ['tests/Browser/staff-delivery-map.php', '--render-only'], {cwd: root, encoding: 'utf8', windowsHide: true});
+const render = staticFixture ? {status: 0, stdout: require('./pos-static-fixture.cjs')(read)} : spawnSync(process.env.PHP_PATH || 'php', ['tests/Browser/render-staff-pos.php'], {cwd: root, encoding: 'utf8', windowsHide: true});
 if (render.status !== 0 || !render.stdout.includes('id="posApp"')) throw new Error(render.stderr || render.stdout || 'POS Blade render failed');
 const markup = render.stdout.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
-    .replace(/data-checkout="[^"]*"/, 'data-checkout="/checkout"').replace(/data-catalog="[^"]*"/, 'data-catalog="/catalog"')
-    .replace(/data-zone-url="[^"]*"/, 'data-zone-url="/zone"').replace(/data-reverse-url="[^"]*"/, 'data-reverse-url="https://fixture.test/reverse"');
+    .replace(/data-checkout="[^"]*"/, 'data-checkout="/checkout"').replace(/data-catalog="[^"]*"/, 'data-catalog="/catalog"');
 const fixture = `
 window.errors = []; addEventListener('error', e => errors.push(e.message));
-window.staffPosData = {products: Array.from({length: 30}, (_, i) => ({id: i + 1, name: 'Product ' + (i + 1) + (i === 29 ? ' Extra long construction material SuperLongUnbrokenProductNameForWrapping' : ''), category: 'Materials', price: 100, stock: 10, stock_unit: 'bags'})), customers: [{id: 1, name: 'Buyer', phone: '09171234567', address: 'Silang, Cavite'}], draft: null};
+window.staffPosData = {products: Array.from({length: 30}, (_, i) => ({id: i + 1, item_type: 'product', name: 'Product ' + (i + 1) + (i === 29 ? ' Extra long construction material SuperLongUnbrokenProductNameForWrapping' : ''), category: 'Materials', price: 100, stock: 10, stock_unit: 'bags'})), customers: [{id: 1, name: 'Buyer', phone: '09171234567', address: 'Silang, Cavite'}], draft: null};
 if (location.search.includes('draft')) staffPosData.draft = {id: 12, version: 2, items: [{product_id: 1, name: 'Product 1', quantity: 2, discount_percent: 10}]};
-window.mapResizes = 0; window.mapEvents = {}; window.saves = []; window.saveErrors = null;
-const point = {lat: 14.2, lng: 120.9, wrap() {return this;}};
-const map = {setView() {return this;}, on(n, fn) {mapEvents[n] = fn;}, invalidateSize() {mapResizes++;}, removeLayer() {}, getCenter() {return point;}};
-window.L = {map: () => map, tileLayer: () => ({addTo() {}}), latLng: () => point, marker: () => ({addTo() {return this;}, on() {}, setLatLng() {}, dragging: {enable() {}, disable() {}}})};
+window.saves = []; window.saveErrors = null;
 window.fetch = async (url, options = {}) => {
  const json = data => new Response(JSON.stringify(data), {headers: {'Content-Type': 'application/json'}});
  if (url === '/catalog') return json(staffPosData.products);
  if (url === '/checkout') {saves.push(JSON.parse(options.body)); await new Promise(r => setTimeout(r, 150)); return new Response(JSON.stringify({message: 'Fixture save rejected for retry testing.', errors: window.saveErrors}), {status: 422, headers: {'Content-Type': 'application/json'}});}
- if (url === '/zone') return json({success: true, zone: {zone_name: 'Silang', fee: 500}});
- return json({features: [{geometry: {coordinates: [120.9, 14.2]}, properties: {city: 'Silang', state: 'Cavite'}}]});
+ throw new Error('Unexpected request: ' + url);
 };`;
-const html = markup.replace('</body>', `<script>${fixture}</script><script>${read('public/js/staff-delivery-map.js')}</script><script>${read('public/js/staff-pos.js')}</script></body>`);
-const mapFixturePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tmta-pos-fixture-')), 'delivery.html');
-const mapRender = staticFixture ? {status: 0} : spawnSync(process.env.PHP_PATH || 'php', ['tests/Browser/staff-delivery-map.php', mapFixturePath], {cwd: root, encoding: 'utf8', windowsHide: true});
-if (mapRender.status !== 0) throw new Error(mapRender.stderr || mapRender.stdout);
-const server = http.createServer((req, res) => {res.setHeader('Content-Type', 'text/html'); res.end(req.url === '/delivery-check' ? fs.readFileSync(mapFixturePath) : html);});
+const html = markup.replace('</body>', `<script>${fixture}</script><script>${read('public/js/staff-pos.js')}</script></body>`);
+const server = http.createServer((req, res) => {res.setHeader('Content-Type', 'text/html'); res.end(html);});
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tmta-pos-browser-'));
 let browser;
 let socket;
@@ -83,23 +75,23 @@ let socket;
         assert(byId('itemCount').textContent === '3', 'Quantity plus button');
         click('[aria-label="Decrease quantity of Product 1"]');
         assert(byId('itemCount').textContent === '2', 'Quantity minus button');
-        edit('cart-1-quantity', '0'); click('#tab-customer');
-        assert(!byId('step-order').hidden && byId('cart-1-quantityError').textContent && document.activeElement.id === 'cart-1-quantity', 'Invalid quantity stays visible with inline feedback');
+        edit('cart-product-1-quantity', '0'); click('#tab-customer');
+        assert(!byId('step-order').hidden && byId('cart-product-1-quantityError').textContent && document.activeElement.id === 'cart-product-1-quantity', 'Invalid quantity stays visible with inline feedback');
         assert(byId('tab-order').querySelector('.step-check').hidden, 'Invalid quantity clears completed indicator');
-        edit('cart-1-quantity', '2'); assert(!byId('cart-1-quantityError'), 'Editing clears stale field feedback');
-        edit('cart-1-quantity', '11'); click('#tab-customer'); assert(!byId('step-order').hidden && byId('posError').textContent.includes('only 10'), 'Stock validation before advancing'); edit('cart-1-quantity', '2');
-        edit('cart-1-discount_percent', '10'); assert(byId('grandTotal').textContent.includes('180.00'), 'Live discount total'); edit('cart-1-discount_percent', '0');
+        edit('cart-product-1-quantity', '2'); assert(!byId('cart-product-1-quantityError'), 'Editing clears stale field feedback');
+        edit('cart-product-1-quantity', '11'); click('#tab-customer'); assert(!byId('step-order').hidden && byId('posError').textContent.includes('only 10'), 'Stock validation before advancing'); edit('cart-product-1-quantity', '2');
+        edit('cart-product-1-discount_percent', '10'); assert(byId('grandTotal').textContent.includes('180.00'), 'Live discount total'); edit('cart-product-1-discount_percent', '0');
         document.querySelectorAll('.catalog-card')[1].click(); click('[aria-label="Remove Product 2"]'); assert(byId('itemCount').textContent === '2', 'Remove item recalculates totals');
         edit('productSearch', 'Product 30'); assert(document.querySelectorAll('.catalog-card').length === 1, 'Catalog search'); edit('productSearch', '');
         click('#tab-customer'); assert(!byId('step-customer').hidden, 'Customer tab');
-        assert(byId('deliveryDetails').hidden, 'Walk-in delivery fields hidden');
+        assert(byId('deliveryDetails').hidden, 'Delivery fields hidden for pickup');
         byId('customerId').value = '1'; byId('customerId').dispatchEvent(new Event('change'));
         assert(byId('customerPhone').value === '09171234567', 'Saved customer contact');
-        edit('orderType', 'Delivery'); await wait();
-        assert(!byId('deliveryDetails').hidden && byId('deliveryFee').value === '500.00', 'Saved address zone lookup');
-        const address = byId('deliveryAddress').value;
-        click('#expandDeliveryMap'); assert(byId('deliveryMapDialog').open && byId('deliveryMapDialog').contains(byId('deliveryMap')), 'Expanded delivery map');
-        click('#closeDeliveryMap'); await wait(); assert(!byId('deliveryMapDialog').open && byId('deliveryMapHome').contains(byId('deliveryMap')) && byId('deliveryAddress').value === address, 'Map restored with address preserved');
+        edit('orderType', 'Delivery');
+        assert(!byId('deliveryDetails').hidden && byId('deliveryAddress').value === 'Silang, Cavite', 'Saved delivery address');
+        edit('deliveryAddress', 'Manual Silang address');
+        edit('deliveryLandmark', 'Blue gate');
+        edit('deliveryFee', '500.00');
         assert(byId('grandTotal').textContent.includes('700.00'), 'Shared delivery total');
         click('#tab-payment'); edit('paymentMethod', 'Online'); edit('amountTendered', '700');
         click('[data-save="checkout"]'); assert(byId('paymentReference').getAttribute('aria-invalid') === 'true', 'Online reference validation');
@@ -107,12 +99,12 @@ let socket;
         click('#tab-order'); click('#tab-payment');
         assert(byId('orderNotes').value === 'Keep this note' && byId('amountTendered').value === '700', 'Payment retained across tabs');
         assert(saves.length === 0, 'Tab switches never save');
-        click('#tab-customer'); const resizes = mapResizes; click('#tab-payment'); click('#tab-customer'); await wait(); assert(mapResizes > resizes, 'Map resized on tab return');
-        edit('deliveryAddress', 'Manual Silang address'); await wait(); assert(byId('deliveryZoneName').textContent === 'Silang', 'Manual address zone');
-        mapEvents.click({latlng: point}); await wait(); assert(byId('deliveryAddress').value.includes('Silang'), 'Map pin fills address');
+        click('#tab-customer');
+        assert(byId('deliveryAddress').value === 'Manual Silang address' && byId('deliveryFee').value === '500.00', 'Delivery details persist across tabs');
         click('#tab-payment'); edit('paymentMethod', 'Cash'); edit('amountTendered', '800'); assert(byId('changeDue').textContent.includes('100.00'), 'Cash change');
         click('[data-save="checkout"]'); click('[data-save="checkout"]'); await wait(); assert(saves.length === 1, 'Duplicate save prevented');
         assert(saves[0].reference === 'REF-123' && saves[0].customer_id === '1' && saves[0].items[0].quantity === 2, 'Original checkout payload retained');
+        assert(saves[0].address === 'Manual Silang address' && saves[0].delivery_landmark === 'Blue gate' && Number(saves[0].delivery_fee) === 500, 'Manual delivery details submitted');
         edit('paymentMethod', 'Charge'); assert(byId('amountTendered').disabled, 'Charge disables amount');
         click('[data-save="hold"]'); await wait(); assert(saves[1].action === 'hold', 'Hold order action');
         click('[data-save="quote"]'); await wait(); assert(saves[2].action === 'quote', 'Quotation action');
@@ -122,7 +114,7 @@ let socket;
         saveErrors = null; byId('customerId').dispatchEvent(new Event('change'));
         click('#refreshCatalog'); await wait(); assert(byId('itemCount').textContent === '2', 'Catalog refresh retains cart');
         assert(!errors.length, errors.join('; '));
-        return 'PASS: cart, navigation, saved customer, delivery, map pin/resize, cash/online/charge, persistence, duplicate save, hold, quotation, refresh';
+        return 'PASS: cart, navigation, saved customer, manual delivery, cash/online/charge, persistence, duplicate save, hold, quotation, refresh';
     })()`));
     if (process.env.POS_SCREENSHOT) {
         await evaluate('document.getElementById("tab-order").click()');
@@ -154,7 +146,7 @@ let socket;
                 byId('openPosNavigation').click();
                 assert(byId('posNavigationDialog').open && byId('posNavigationContent').querySelector('.admin-sidebar'), 'Navigation drawer');
                 byId('closePosNavigation').click();
-                const quantity = byId('cart-1-quantity');
+                const quantity = byId('cart-product-1-quantity');
                 const previousQuantity = quantity.value;
                 quantity.value = '0'; quantity.dispatchEvent(new Event('input', {bubbles: true}));
                 byId('tab-customer').click();
@@ -218,16 +210,7 @@ let socket;
     await navigate('?draft');
     console.log(await evaluate(`(() => {if (document.getElementById('itemCount').textContent !== '2' || !document.getElementById('discountTotal').textContent.includes('20.00')) throw new Error('Draft not restored'); return 'PASS: resumed draft and discount totals';})()`));
     await evaluate('window.confirm = () => true; document.getElementById("clearCart").click();');
-    if (staticFixture) { console.log('LIMITATION: static Blade fixture; Laravel rendering and live services not verified.'); return; }
-    await send('Page.navigate', {url: 'http://127.0.0.1:' + server.address().port + '/delivery-check'});
-    let deliveryResult;
-    for (let attempt = 0; attempt < 150; attempt++) {
-        deliveryResult = await evaluate('document.getElementById("result")?.textContent');
-        if (deliveryResult) break;
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    if (!deliveryResult?.startsWith('PASS:')) throw new Error(deliveryResult || 'Delivery map regression timed out');
-    console.log(deliveryResult);
+    if (staticFixture) console.log('LIMITATION: static Blade fixture; Laravel rendering and live services not verified.');
 })().catch(error => {console.error(error); process.exitCode = 1;}).finally(() => {
     socket?.close(); browser?.kill(); server.close();
     // Chrome may still hold profile files briefly; the OS temp directory owns them.

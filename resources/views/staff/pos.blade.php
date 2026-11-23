@@ -12,8 +12,6 @@
 @endsection
 
 @push('styles')
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<link rel="stylesheet" href="{{ asset('css/staff/delivery-map.css') }}?v={{ filemtime(public_path('css/staff/delivery-map.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/staff/pos-workflow.css') }}?v={{ filemtime(public_path('css/staff/pos-workflow.css')) }}">
 @endpush
 
@@ -70,7 +68,7 @@
         <label class="full" for="customerType">
             Customer Type
             <select id="customerType">
-                <option value="walkin" @selected(!$draft?->customer_id)>Walk-in / New Customer</option>
+                <option value="walkin" @selected(!$draft?->customer_id)>New Customer</option>
                 <option value="existing" @selected((bool) $draft?->customer_id)>Existing Customer</option>
             </select>
         </label>
@@ -99,7 +97,7 @@
                 maxlength="255"
                 placeholder="Type or select a customer"
                 list="customerOptions"
-                value="{{ $draft?->customer_name === 'Walk-in' ? '' : $draft?->customer_name }}"
+                value="{{ in_array($draft?->customer_name, ['Walk-in', 'POS Customer'], true) ? '' : $draft?->customer_name }}"
             >
             <datalist id="customerOptions">
                 @foreach($customers as $customer)
@@ -127,129 +125,25 @@
 
             <label class="full" for="orderType">Order Type
                 <select id="orderType" name="type" required>
-                    <option value="Walk-in" @selected(($draft?->type ?? 'Walk-in') === 'Walk-in')>Walk-in</option>
-                    <option value="Pickup" @selected(($draft?->type ?? '') === 'Pickup')>Pickup</option>
+                    <option value="Pickup" @selected(in_array($draft?->type, [null, 'Walk-in', 'Pickup'], true))>Pickup</option>
                     <option value="Delivery" @selected(($draft?->type ?? '') === 'Delivery')>Delivery</option>
                 </select>
             </label>
 
             <!-- DELIVERY LOCATION -->
             <div class="full delivery-location" id="deliveryDetails" hidden>
-        <label for="deliveryFee">Delivery Fee
-            <input
-                id="deliveryFee"
-                type="number"
-                min="0"
-                max="1000000"
-                step="0.01"
-                value="{{ $draft?->delivery_fee ?? 0 }}"
-                required
-            >
-        </label>
-            <div class="full" id="deliveryMapHome"><div class="delivery-location" id="deliveryMapPanel">
-                <label for="deliveryAddress">Delivery Address (required for Delivery)</label>
-
-                <textarea
-                    id="deliveryAddress"
-                    maxlength="2000"
-                    rows="3"
-                    placeholder="Type the complete delivery address"
-                    aria-describedby="deliveryAddressHelp"
-                >{{ $draft?->address }}</textarea>
-
-                <p id="deliveryAddressHelp" class="delivery-map-help">
-                    Type freely, or select a map location. Add a house number, unit, or landmark.
-                </p><button type="button" class="secondary" id="expandDeliveryMap" aria-haspopup="dialog" aria-controls="deliveryMapDialog">Expand map</button>
-                <details id="deliveryMapTools" class="delivery-map-tools">
-                <summary id="deliveryMapLabel" class="delivery-map-label">Search or pin a delivery location</summary>
-
-                <p class="delivery-map-help" id="deliveryMapHelp">
-                    Search for an address or click the map to place a pin. Drag the pin to update the delivery zone. Scroll over the map to zoom in or out.
-                </p>
-
-                <label for="deliveryLocationSearch">Search Location</label>
-
-                <div class="delivery-search-row">
-                    <input
-                        type="search"
-                        id="deliveryLocationSearch"
-                        maxlength="200"
-                        placeholder="Search town, street, or landmark..."
-                        autocomplete="off"
-                        aria-describedby="deliverySearchHelp"
-                    >
-
-                    <button type="button" class="secondary" id="searchDeliveryLocation">
-                        Search
-                    </button>
-                </div>
-
-                <p id="deliverySearchHelp" class="delivery-map-help">
-                    Choose a search result to move the pin to that location.
-                </p>
-
-                <div
-                    id="deliverySearchResults"
-                    class="delivery-search-results"
-                    role="group"
-                    aria-label="Location search results"
-                    hidden
-                ></div>
-
-                <div class="delivery-map-frame">
-                    <div
-                        id="deliveryMap"
-                        aria-labelledby="deliveryMapLabel"
-                        aria-describedby="deliveryMapHelp"
-                        data-reverse-url="{{ config('services.delivery_map.reverse_url') }}"
-                        data-zone-url="{{ route('delivery-zone.lookup') }}"
-                    ></div>
-
-                    <div id="deliveryMapOverlay" class="delivery-map-overlay">
-                        Select Delivery to pin a location.
-                    </div>
-                </div>
-
-                <div class="delivery-map-actions">
-                    <button type="button" class="secondary" id="locateDelivery">
-                        Use my location
-                    </button>
-
-                    <button type="button" class="secondary" id="pinDeliveryCenter">
-                        Pin map center
-                    </button>
-                </div>
-
-                </details>
-                <p id="deliveryMapStatus" class="delivery-map-help" role="status" aria-live="polite"></p>
-
-                <label for="deliveryZoneManual">Delivery Zone (use the detected zone or type manually)
-                    <input
-                        id="deliveryZoneManual"
-                        type="text"
-                        maxlength="100"
-                        placeholder="Type a delivery zone"
-                        value="{{ $draft?->delivery_zone }}"
-                    >
+                <label for="deliveryAddress">Exact Delivery Address
+                    <textarea id="deliveryAddress" maxlength="2000" minlength="8" rows="3" aria-describedby="deliveryAddressHelp">{{ $draft?->address }}</textarea>
                 </label>
-                <p class="delivery-map-help">Enter a fee for a manually typed zone. Mapped zones use their configured fee.</p>
-
-                <div id="deliveryZoneInfo" class="delivery-zone-info" aria-live="polite">
-                    <p>
-                        <strong>Mapped Zone:</strong>
-                        <span id="deliveryZoneName">Not selected</span>
-                    </p>
-                    <p>
-                        <strong>Zone Fee:</strong>
-                        <span id="deliveryZoneFee">Not calculated</span>
-                    </p>
-                </div>
-
-
+                <p id="deliveryAddressHelp" class="delivery-address-help">Include the house or building number, street, barangay, and city or municipality.</p>
+                <label for="deliveryLandmark">Landmarks and Directions (optional)
+                    <textarea id="deliveryLandmark" maxlength="1000" rows="3" placeholder="Nearby landmark, gate color, or other helpful directions">{{ $draft?->delivery_landmark }}</textarea>
+                </label>
+                <label for="deliveryFee">Delivery Fee
+                    <input id="deliveryFee" type="number" min="0" max="1000000" step="0.01"
+                        value="{{ $draft?->delivery_fee ?? 0 }}" required>
+                </label>
             </div>
-            </div>
-            </div>
-        </div>
 
 </div>
                 <footer class="pos-step-actions"><button type="button" class="secondary" data-step="0">Back to Order Details</button><button type="button" class="primary" data-step="2">Continue to Payment</button></footer>
@@ -334,10 +228,6 @@
         <header><h2 id="posNavigationTitle">Navigation</h2><button type="button" class="secondary" id="closePosNavigation">Close</button></header>
         <div id="posNavigationContent"></div>
     </dialog>
-    <dialog id="deliveryMapDialog" class="delivery-map-dialog" aria-labelledby="expandedMapTitle">
-        <header class="delivery-dialog-header"><h2 id="expandedMapTitle">Delivery Location</h2><button type="button" class="secondary" id="closeDeliveryMap">Close map</button></header>
-        <div id="expandedMapContent"></div>
-    </dialog>
 </div>
 @endsection
 
@@ -350,11 +240,5 @@
     };
 </script>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-        crossorigin=""
-        defer></script>
-
-<script src="{{ asset('js/staff-delivery-map.js') }}?v={{ filemtime(public_path('js/staff-delivery-map.js')) }}" defer></script>
 <script src="{{ asset('js/staff-pos.js') }}?v={{ filemtime(public_path('js/staff-pos.js')) }}" defer></script>
 @endpush

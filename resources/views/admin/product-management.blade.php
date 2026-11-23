@@ -76,45 +76,55 @@
 
     </div>
 
-    <form class="product-filters" method="GET" action="{{ route('product.management') }}" role="search" aria-label="Filter products">
-        <label for="productSearch">Search
-            <input type="search" name="search" id="productSearch" value="{{ request('search') }}"
-                   aria-controls="productTable" placeholder="Name, category or brand">
-        </label>
-        <label for="categoryFilter">Category
-            <select name="category" id="categoryFilter" aria-controls="productTable">
-                <option value="">All categories</option>
-                @foreach($filterCategories as $filterCategory)
-                    <option value="{{ $filterCategory }}" @selected(request('category') === $filterCategory)>{{ $filterCategory }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label for="brandFilter">Brand
-            <select name="brand" id="brandFilter" aria-controls="productTable">
-                <option value="">All brands</option>
-                @foreach($filterBrands as $filterBrand)
-                    <option value="{{ $filterBrand }}" @selected(request('brand') === $filterBrand)>{{ $filterBrand }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label for="statusFilter">Stock Status
-            <select name="status" id="statusFilter" aria-controls="productTable">
-                <option value="">All statuses</option>
-                @foreach(['Available', 'Low Stock', 'Out of Stock'] as $status)
-                    <option value="{{ $status }}" @selected(request('status') === $status)>{{ $status }}</option>
-                @endforeach
-            </select>
-        </label>
-        <button type="submit">Filter</button>
-        <a href="{{ route('product.management') }}">Clear filters</a>
-    </form>
-    <form method="POST" action="{{ route('products.import') }}" enctype="multipart/form-data" class="product-import-form">
-        @csrf
-        <label for="productCsv">Import inventory from Excel CSV</label>
-        <input type="file" name="file" id="productCsv" accept=".csv,text/csv" required>
-        <button type="submit">Import CSV</button>
-        <small>Save an Excel workbook as CSV with columns: name, category, stock, stock_unit, price. Optional: brand, reorder_threshold.</small>
-    </form>
+    <section class="inventory-tools" aria-label="Inventory search and import">
+        <form class="product-filters" method="GET" action="{{ route('product.management') }}" role="search" aria-label="Filter products">
+            <label for="productSearch">Search
+                <input type="search" name="search" id="productSearch" value="{{ request('search') }}"
+                       aria-controls="productTable" placeholder="Name, category or brand">
+            </label>
+            <label for="categoryFilter">Category
+                <select name="category" id="categoryFilter" aria-controls="productTable">
+                    <option value="">All categories</option>
+                    @foreach($filterCategories as $filterCategory)
+                        <option value="{{ $filterCategory }}" @selected(request('category') === $filterCategory)>{{ $filterCategory }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label for="brandFilter">Brand
+                <select name="brand" id="brandFilter" aria-controls="productTable">
+                    <option value="">All brands</option>
+                    @foreach($filterBrands as $filterBrand)
+                        <option value="{{ $filterBrand }}" @selected(request('brand') === $filterBrand)>{{ $filterBrand }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label for="statusFilter">Stock Status
+                <select name="status" id="statusFilter" aria-controls="productTable">
+                    <option value="">All statuses</option>
+                    @foreach(['Available', 'Low Stock', 'Out of Stock'] as $status)
+                        <option value="{{ $status }}" @selected(request('status') === $status)>{{ $status }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <div class="product-filter-actions">
+                <button type="submit"><i class="fa-solid fa-filter" aria-hidden="true"></i> Filter</button>
+                <a href="{{ route('product.management') }}">Clear</a>
+            </div>
+        </form>
+        <form method="POST" action="{{ route('products.import') }}" enctype="multipart/form-data" class="product-import-form">
+            @csrf
+            <div class="product-import-heading">
+                <span class="product-import-icon" aria-hidden="true"><i class="fa-solid fa-file-csv"></i></span>
+                <span><strong>Import products</strong><small>Upload a CSV file to add or update inventory.</small></span>
+            </div>
+            <div class="product-import-file">
+                <label for="productCsv">Choose a CSV file</label>
+                <input type="file" name="file" id="productCsv" accept=".csv,text/csv" required>
+            </div>
+            <button class="product-import-submit" type="submit"><i class="fa-solid fa-upload" aria-hidden="true"></i> Import CSV</button>
+            <p class="product-import-help">Columns: name, category, stock, stock_unit, price. Optional: brand, reorder_threshold.</p>
+        </form>
+    </section>
     <p id="productResultsCount" class="product-results-count" role="status" aria-live="polite">
         Showing {{ $products->count() }} of {{ $products->total() }} matching products
     </p>
@@ -184,11 +194,7 @@
 
                         <!-- STOCK -->
                         <td data-sort-value="{{ $product->stock }}">
-
-                            {{ $product->stock }}
-
-                            {{ $product->stock_unit ?? 'item' }}
-
+                            {{ $product->boxStockLabel() ?? $product->stock.' '.($product->stock_unit ?? 'item') }}
                         </td>
 
 
@@ -197,6 +203,7 @@
                         <td data-sort-value="{{ $product->price }}">
 
                             ₱{{ number_format($product->price, 2) }}
+                            @if($product->units_per_box) / {{ $product->stock_unit }} @endif
 
                         </td>
 
@@ -235,7 +242,7 @@
                             <button
                                 type="button"
                                 class="edit-btn"
-                                data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'price', 'image_url'])) }}">
+                                data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'units_per_box', 'price', 'image_url'])) }}">
 
                                 Edit
 
@@ -423,6 +430,7 @@
                         step="0.01"
                         placeholder="Example: 10"
                         required>
+                    <small id="boxedStockHelp" hidden></small>
 
                 </div>
 
@@ -671,6 +679,7 @@ function openModal()
 
     document.getElementById("stock_unit").value = "item";
     document.getElementById("reorder_threshold").value = "5";
+    setBoxedStockFields();
 
     title.innerText = "Add Product";
 
@@ -736,6 +745,7 @@ function editProduct(product)
         stockUnit ?? 'item';
 
     document.getElementById("reorder_threshold").value = reorderThreshold;
+    setBoxedStockFields(product.units_per_box);
 
 
 
@@ -748,6 +758,18 @@ function editProduct(product)
 }
 
 
+
+function setBoxedStockFields(unitsPerBox) {
+    const unit = document.getElementById('stock_unit');
+    const help = document.getElementById('boxedStockHelp');
+    const boxed = Number(unitsPerBox) > 0;
+    document.getElementById('stock').step = boxed ? '1' : '0.01';
+    for (const option of unit.options) {
+        option.disabled = boxed && option.value !== unit.value;
+    }
+    help.hidden = !boxed;
+    help.textContent = boxed ? `Enter stock in ${unit.value}. Each box holds ${unitsPerBox} ${unit.value}.` : '';
+}
 
 window.onclick = function(event)
 {
@@ -797,6 +819,7 @@ updateDateTime();
 @if($errors->any())
 const previousProduct = {{ \Illuminate\Support\Js::from(old()) }};
 previousProduct.image_url = {{ \Illuminate\Support\Js::from($products->firstWhere('id', old('id'))?->image_url) }};
+previousProduct.units_per_box = {{ \Illuminate\Support\Js::from($products->firstWhere('id', old('id'))?->units_per_box) }};
 editProduct(previousProduct);
 document.getElementById('modalTitle').innerText = previousProduct.id ? 'Edit Product' : 'Add Product';
 @endif

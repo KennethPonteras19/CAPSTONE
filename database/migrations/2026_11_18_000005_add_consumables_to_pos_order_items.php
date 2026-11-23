@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    // Keep fractional consumable quantities and their selected units on POS lines.
     public function up(): void
     {
         Schema::table('order_items', function (Blueprint $table) {

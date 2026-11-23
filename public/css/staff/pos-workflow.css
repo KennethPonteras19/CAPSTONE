@@ -36,10 +36,7 @@
 #posApp [aria-invalid="true"] { border-color: #9f2626; outline-color: #9f2626; }
 #posApp .field-error { display: block; color: #9f2626; font-size: 12px; line-height: 1.4; }
 #posApp .delivery-location { border-top: 1px solid var(--line); padding-top: 14px; }
-#posApp #deliveryMap { height: clamp(240px, 38vh, 400px); }
-#posApp .delivery-map-dialog #deliveryMap { height: clamp(320px, 55dvh, 650px); }
-#posApp .delivery-map-dialog, #posApp .delivery-search-results { scrollbar-width: none; }
-#posApp .delivery-map-dialog::-webkit-scrollbar, #posApp .delivery-search-results::-webkit-scrollbar, #posApp .summary-products > div::-webkit-scrollbar { display: none; }
+#posApp .summary-products > div::-webkit-scrollbar { display: none; }
 #posApp .cart-row-fields { grid-column: 3; grid-row: 1 / 4; display: flex; flex-direction: column; gap: 0; }
 #posApp .catalog-card { background: #fff; color: var(--ink); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 112px minmax(54px, 1fr) auto auto auto; align-content: start; align-items: start; min-height: 0; padding: 14px; gap: 8px; border: 1px solid var(--line); border-radius: 12px; box-shadow: none; text-align: left; transition: border-color .15s ease, box-shadow .15s ease; }
 #posApp .catalog-card:enabled:hover { background: #fff; border-color: #93b4e5; box-shadow: 0 4px 12px #10213d0a; }
@@ -70,7 +67,8 @@ body:has(.pos-mobile-dialog[open]) { overflow: hidden; }
 #posApp .pos-summary > :is(#summaryCustomer, #summaryOrderType, .summary-products, #orderReview) { display: none; }
 
 /* Keep secondary POS instructions readable on the light order surfaces. */
-#posApp :is(small, .sync-note, .delivery-map-help, .step-number, .stock-status, .field-error) { font-size: max(12px, 1em); line-height: 1.45; }
+#posApp :is(small, .sync-note, .step-number, .stock-status, .field-error) { font-size: max(12px, 1em); line-height: 1.45; }
+#posApp .delivery-address-help { margin: 4px 0 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 #posApp .summary-list > div { font-size: 14px; margin: 0; align-items: baseline; }
 #posApp #discountTotal { color: #329b28; }
 #posApp .grand-total { background: #e3f0ff; border: 0; border-radius: 8px; padding: 14px 12px; align-items: center; }
@@ -140,8 +138,6 @@ body:has(.pos-mobile-dialog[open]) { overflow: hidden; }
     #posApp .form-grid { grid-template-columns: minmax(0, 1fr); }
     #posApp .pos-step-actions > button { flex: 1 1 180px; }
     #posApp .pos-scroll.panel { padding: 14px; }
-    #posApp .delivery-dialog-header { flex-wrap: wrap; }
-    #posApp .delivery-map-dialog #deliveryMap { height: min(55dvh, 400px); min-height: 180px; }
     #posApp :is(input, select, textarea) { font-size: 16px; }
     #posApp .pos-summary { padding: 16px; }
 }
@@ -167,4 +163,4 @@ body:has(.pos-mobile-dialog[open]) { overflow: hidden; }
 @media (max-width: 359px) {
     #posApp #productGrid.catalog-grid { grid-template-columns: minmax(0, 1fr); }
     #posApp .pos-mobile-tools button { padding: 10px 8px; font-size: 13px; }
-}
+}\n

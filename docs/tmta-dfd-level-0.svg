@@ -1,0 +1,219 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1650" height="1100" viewBox="0 0 1650 1100" role="img" aria-labelledby="title description">
+<title id="title">TMTA Web-Based POS, Inventory Management, and Sales Forecasting — Data Flow Diagram Level 0</title>
+<desc id="description">Four external roles interact with access management, sales and order processing, product and inventory management, and reporting and forecasting. Six logical data stores support these processes. Order fulfillment is recorded at checkout.</desc>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#536a81"/></marker></defs>
+<style>
+    text { font-family: "Segoe UI", Arial, sans-serif; fill: #102a43; }
+    .heading { font-size: 33px; font-weight: 700; }
+    .subtitle { font-size: 18px; fill: #48627b; }
+    .column { font-size: 13px; font-weight: 700; letter-spacing: 1.5px; fill: #3e5f79; }
+    .band { fill: #f7f9fc; stroke: #d8e3ee; }
+    .entity { fill: #fff; stroke: #8398ad; stroke-width: 1.3; }
+    .process { fill: #174879; }
+    .process-id { font-size: 14px; font-weight: 700; fill: #a7ddff; }
+    .process-title { font-size: 24px; font-weight: 650; fill: white; }
+    .process-note { font-size: 14px; fill: #dfedfa; }
+    .store-bg { fill: #eaf3ef; }
+    .store-rule { fill: none; stroke: #547969; stroke-width: 1.3; }
+    .node-id { font-size: 13px; font-weight: 700; fill: #4b6379; }
+    .store-id { font-size: 13px; font-weight: 700; fill: #335d4d; }
+    .node-name { font-size: 15px; font-weight: 600; }
+    .flow { stroke: #536a81; stroke-width: 1.3; fill: none; }
+    .flow-label { font-size: 13px; fill: #294861; }
+    .note { font-size: 15px; fill: #3e5f79; }
+</style>
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="45" y="53" class="heading" text-anchor="start">TMTA Web-Based POS, Inventory Management, and Sales Forecasting</text>
+<text x="45" y="83" class="subtitle" text-anchor="start">Data Flow Diagram · Level 0</text>
+<text x="55" y="126" class="column" text-anchor="start">EXTERNAL ENTITIES</text>
+<text x="815" y="126" class="column" text-anchor="middle">SYSTEM PROCESSES</text>
+<text x="1385" y="126" class="column" text-anchor="start">LOGICAL DATA STORES</text>
+<g aria-label="1.0 Authenticate &amp; Manage Access">
+<rect x="38" y="144" width="1574" height="256" rx="14" class="band"/>
+<rect x="660" y="154" width="310" height="236" rx="12" class="process"/>
+<text x="815" y="224" class="process-id" text-anchor="middle">1.0</text>
+<text x="815" y="256" class="process-title" text-anchor="middle">Authenticate &amp;</text>
+<text x="815" y="283" class="process-title" text-anchor="middle">Manage Access</text>
+<text x="815" y="309" class="process-note" text-anchor="middle">Sign-in, account setup,</text>
+<text x="815" y="327" class="process-note" text-anchor="middle">and role permissions</text>
+<rect x="55" y="163" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="190" class="node-id" text-anchor="start">E1</text>
+<text x="102" y="190" class="node-name" text-anchor="start">Super Admin</text>
+<path d="M235,178 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="173" class="flow-label" text-anchor="middle">Credentials and account or permission changes</text>
+<path d="M660,201 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="196" class="flow-label" text-anchor="middle">Sign-in result and account records</text>
+<rect x="55" y="221" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="248" class="node-id" text-anchor="start">E2</text>
+<text x="102" y="248" class="node-name" text-anchor="start">Admin</text>
+<path d="M235,236 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="231" class="flow-label" text-anchor="middle">Credentials and new account details</text>
+<path d="M660,259 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="254" class="flow-label" text-anchor="middle">Sign-in result and account confirmation</text>
+<rect x="55" y="279" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="306" class="node-id" text-anchor="start">E3</text>
+<text x="102" y="306" class="node-name" text-anchor="start">Staff</text>
+<path d="M235,294 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="289" class="flow-label" text-anchor="middle">Credentials</text>
+<path d="M660,317 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="312" class="flow-label" text-anchor="middle">Sign-in result</text>
+<rect x="55" y="337" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="364" class="node-id" text-anchor="start">E4</text>
+<text x="102" y="364" class="node-name" text-anchor="start">Customer</text>
+<path d="M235,352 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="347" class="flow-label" text-anchor="middle">Credentials</text>
+<path d="M660,375 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="370" class="flow-label" text-anchor="middle">Sign-in result</text>
+<rect x="1385" y="250" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,250 H1385 v44 H1595 M1427,250 v44" class="store-rule"/>
+<text x="1397" y="277" class="store-id" text-anchor="start">D1</text>
+<text x="1439" y="277" class="node-name" text-anchor="start">User Accounts</text>
+<path d="M970,265 H1385" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="260" class="flow-label" text-anchor="middle">New accounts and access changes</text>
+<path d="M1385,288 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="283" class="flow-label" text-anchor="middle">Account records and permissions</text>
+</g>
+<g aria-label="2.0 Process Sales, Orders &amp; Payments">
+<rect x="38" y="415" width="1574" height="256" rx="14" class="band"/>
+<rect x="660" y="425" width="310" height="236" rx="12" class="process"/>
+<text x="815" y="495" class="process-id" text-anchor="middle">2.0</text>
+<text x="815" y="527" class="process-title" text-anchor="middle">Process Sales, Orders</text>
+<text x="815" y="554" class="process-title" text-anchor="middle">&amp; Payments</text>
+<text x="815" y="580" class="process-note" text-anchor="middle">Customer checkout, staff POS,</text>
+<text x="815" y="598" class="process-note" text-anchor="middle">and payment recording</text>
+<rect x="55" y="463" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="490" class="node-id" text-anchor="start">E4</text>
+<text x="102" y="490" class="node-name" text-anchor="start">Customer</text>
+<path d="M235,478 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="473" class="flow-label" text-anchor="middle">Catalog queries, cart items, and checkout details</text>
+<path d="M660,501 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="496" class="flow-label" text-anchor="middle">Product options, cart totals, and order number</text>
+<rect x="55" y="521" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="548" class="node-id" text-anchor="start">E3</text>
+<text x="102" y="548" class="node-name" text-anchor="start">Staff</text>
+<path d="M235,536 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="531" class="flow-label" text-anchor="middle">POS sales, order updates, and payments received</text>
+<path d="M660,559 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="554" class="flow-label" text-anchor="middle">Orders, transactions, and receipts</text>
+<rect x="55" y="579" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="606" class="node-id" text-anchor="start">E2</text>
+<text x="102" y="606" class="node-name" text-anchor="start">Admin</text>
+<path d="M235,594 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="589" class="flow-label" text-anchor="middle">Sales queries and payment details</text>
+<path d="M660,617 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="612" class="flow-label" text-anchor="middle">Sales records and receipts</text>
+<rect x="1385" y="434" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,434 H1385 v44 H1595 M1427,434 v44" class="store-rule"/>
+<text x="1397" y="461" class="store-id" text-anchor="start">D2</text>
+<text x="1439" y="461" class="node-name" text-anchor="start">Orders &amp; Sales</text>
+<path d="M970,449 H1385" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="444" class="flow-label" text-anchor="middle">Orders, sales, and order updates</text>
+<path d="M1385,472 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="467" class="flow-label" text-anchor="middle">Order and transaction records</text>
+<rect x="1385" y="492" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,492 H1385 v44 H1595 M1427,492 v44" class="store-rule"/>
+<text x="1397" y="519" class="store-id" text-anchor="start">D3</text>
+<text x="1439" y="510" class="node-name" text-anchor="start">Products &amp;</text>
+<text x="1439" y="527" class="node-name" text-anchor="start">Inventory</text>
+<path d="M970,507 H1385" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="502" class="flow-label" text-anchor="middle">Stock deductions and restorations</text>
+<path d="M1385,530 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="525" class="flow-label" text-anchor="middle">Product, price, and availability data</text>
+<rect x="1385" y="550" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,550 H1385 v44 H1595 M1427,550 v44" class="store-rule"/>
+<text x="1397" y="577" class="store-id" text-anchor="start">D4</text>
+<text x="1439" y="577" class="node-name" text-anchor="start">Payments</text>
+<path d="M970,565 H1385" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="560" class="flow-label" text-anchor="middle">Confirmed payment records</text>
+<path d="M1385,588 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="583" class="flow-label" text-anchor="middle">Amounts and payment references</text>
+<rect x="1385" y="608" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,608 H1385 v44 H1595 M1427,608 v44" class="store-rule"/>
+<text x="1397" y="635" class="store-id" text-anchor="start">D5</text>
+<text x="1439" y="635" class="node-name" text-anchor="start">Customers &amp; Carts</text>
+<path d="M970,623 H1385" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="618" class="flow-label" text-anchor="middle">Customer details and saved cart items</text>
+<path d="M1385,646 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="641" class="flow-label" text-anchor="middle">Customer profiles and cart contents</text>
+</g>
+<g aria-label="3.0 Manage Products &amp; Inventory">
+<rect x="38" y="686" width="1574" height="151" rx="14" class="band"/>
+<rect x="660" y="696" width="310" height="131" rx="12" class="process"/>
+<text x="815" y="713.5" class="process-id" text-anchor="middle">3.0</text>
+<text x="815" y="745.5" class="process-title" text-anchor="middle">Manage Products</text>
+<text x="815" y="772.5" class="process-title" text-anchor="middle">&amp; Inventory</text>
+<text x="815" y="798.5" class="process-note" text-anchor="middle">Catalog maintenance, purchasing,</text>
+<text x="815" y="816.5" class="process-note" text-anchor="middle">stock receipts, and transfers</text>
+<rect x="55" y="710.5" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="737.5" class="node-id" text-anchor="start">E2</text>
+<text x="102" y="737.5" class="node-name" text-anchor="start">Admin</text>
+<path d="M235,725.5 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="720.5" class="flow-label" text-anchor="middle">Product, supplier, purchase order, and stock updates</text>
+<path d="M660,748.5 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="743.5" class="flow-label" text-anchor="middle">Catalog, stock, and purchasing records</text>
+<rect x="55" y="768.5" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="795.5" class="node-id" text-anchor="start">E3</text>
+<text x="102" y="795.5" class="node-name" text-anchor="start">Staff</text>
+<path d="M235,783.5 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="778.5" class="flow-label" text-anchor="middle">Inventory queries</text>
+<path d="M660,806.5 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="801.5" class="flow-label" text-anchor="middle">Stock availability</text>
+<rect x="1385" y="710.5" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,710.5 H1385 v44 H1595 M1427,710.5 v44" class="store-rule"/>
+<text x="1397" y="737.5" class="store-id" text-anchor="start">D3</text>
+<text x="1439" y="728.5" class="node-name" text-anchor="start">Products &amp;</text>
+<text x="1439" y="745.5" class="node-name" text-anchor="start">Inventory</text>
+<path d="M970,725.5 H1385" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="720.5" class="flow-label" text-anchor="middle">Product changes and stock movements</text>
+<path d="M1385,748.5 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="743.5" class="flow-label" text-anchor="middle">Product, consumable, and stock records</text>
+<rect x="1385" y="768.5" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,768.5 H1385 v44 H1595 M1427,768.5 v44" class="store-rule"/>
+<text x="1397" y="795.5" class="store-id" text-anchor="start">D6</text>
+<text x="1439" y="786.5" class="node-name" text-anchor="start">Suppliers &amp;</text>
+<text x="1439" y="803.5" class="node-name" text-anchor="start">Purchase Orders</text>
+<path d="M970,783.5 H1385" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="778.5" class="flow-label" text-anchor="middle">Supplier and purchase order changes</text>
+<path d="M1385,806.5 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="801.5" class="flow-label" text-anchor="middle">Supplier and purchase order records</text>
+</g>
+<g aria-label="4.0 Report &amp; Forecast Sales">
+<rect x="38" y="852" width="1574" height="151" rx="14" class="band"/>
+<rect x="660" y="862" width="310" height="131" rx="12" class="process"/>
+<text x="815" y="879.5" class="process-id" text-anchor="middle">4.0</text>
+<text x="815" y="911.5" class="process-title" text-anchor="middle">Report &amp; Forecast</text>
+<text x="815" y="938.5" class="process-title" text-anchor="middle">Sales</text>
+<text x="815" y="964.5" class="process-note" text-anchor="middle">Sales reports, dashboards,</text>
+<text x="815" y="982.5" class="process-note" text-anchor="middle">and sales forecasts</text>
+<rect x="55" y="876.5" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="903.5" class="node-id" text-anchor="start">E2</text>
+<text x="102" y="903.5" class="node-name" text-anchor="start">Admin</text>
+<path d="M235,891.5 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="886.5" class="flow-label" text-anchor="middle">Report and forecast filters</text>
+<path d="M660,914.5 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="909.5" class="flow-label" text-anchor="middle">Sales reports, stock alerts, and sales forecasts</text>
+<rect x="55" y="934.5" width="180" height="44" rx="5" class="entity"/>
+<text x="68" y="961.5" class="node-id" text-anchor="start">E3</text>
+<text x="102" y="961.5" class="node-name" text-anchor="start">Staff</text>
+<path d="M235,949.5 H660" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="944.5" class="flow-label" text-anchor="middle">Dashboard request</text>
+<path d="M660,972.5 H235" class="flow" marker-end="url(#arrow)"/>
+<text x="447.5" y="967.5" class="flow-label" text-anchor="middle">Sales, order, and stock summaries</text>
+<rect x="1385" y="876.5" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,876.5 H1385 v44 H1595 M1427,876.5 v44" class="store-rule"/>
+<text x="1397" y="903.5" class="store-id" text-anchor="start">D2</text>
+<text x="1439" y="903.5" class="node-name" text-anchor="start">Orders &amp; Sales</text>
+<path d="M1385,903.5 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="898.5" class="flow-label" text-anchor="middle">Order records and historical sales</text>
+<rect x="1385" y="934.5" width="210" height="44" rx="0" class="store-bg"/>
+<path d="M1595,934.5 H1385 v44 H1595 M1427,934.5 v44" class="store-rule"/>
+<text x="1397" y="961.5" class="store-id" text-anchor="start">D3</text>
+<text x="1439" y="952.5" class="node-name" text-anchor="start">Products &amp;</text>
+<text x="1439" y="969.5" class="node-name" text-anchor="start">Inventory</text>
+<path d="M1385,961.5 H970" class="flow" marker-end="url(#arrow)"/>
+<text x="1177.5" y="956.5" class="flow-label" text-anchor="middle">Current stock and reorder thresholds</text>
+</g>
+<path d="M45,1026 H1595" stroke="#d8e3ee"/>
+<text x="45" y="1054" class="note" text-anchor="start">Checkout details include pickup or delivery, the requested schedule, a typed delivery address when required, and Cash, Online, or Cheque.</text>
+<text x="45" y="1077" class="note" text-anchor="start">Repeated IDs refer to the same external entity or logical data store.</text>
+</svg>

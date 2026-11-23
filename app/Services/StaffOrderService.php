@@ -16,8 +16,6 @@ use Illuminate\Validation\ValidationException;
 
 class StaffOrderService
 {
-    public function __construct(private readonly DeliveryZoneService $deliveryZoneService) {}
-
     public static function cents($amount): int
     {
         return (int) round((float) $amount * 100);
@@ -84,11 +82,7 @@ class StaffOrderService
                 ? trim($data['customer_phone'])
                 : null;
 
-            if (
-                !$customer &&
-                $customerName !== '' &&
-                strcasecmp($customerName, 'Walk-in') !== 0
-            ) {
+            if (!$customer && $customerName !== '') {
                 $customer = Customer::where('name', $customerName)
                     ->where('is_active', true)
                     ->first();
@@ -121,17 +115,13 @@ class StaffOrderService
                     ? null
                     : $customer?->address
             );
-            $deliveryZone = filled($data['delivery_zone'] ?? null)
-                ? trim($data['delivery_zone'])
-                : null;
-
             if (
                 !$draft &&
                 $data['type'] === 'Delivery' &&
-                (!$customer || !filled($address) || !$deliveryZone)
+                (!$customer || !filled($address))
             ) {
                 $this->fail(
-                    'Delivery orders need a customer, delivery address, and delivery zone.'
+                    'Delivery orders need a customer and delivery address.'
                 );
             }
 
@@ -143,23 +133,13 @@ class StaffOrderService
                 $this->fail('Charge orders need a customer.');
             }
 
-            // Known zones use their configured fee; custom zones use the validated staff-entered fee.
             $fee = 0;
 
-            if ($data['type'] === 'Delivery' && $deliveryZone) {
-                $zone = $this->deliveryZoneService->findZone($deliveryZone);
-
-                if ($zone) {
-                    $fee = self::cents($zone['fee']);
-                } elseif (filled($data['delivery_fee'] ?? null)) {
-                    $fee = self::cents($data['delivery_fee']);
-                } elseif (!$draft) {
-                    $this->fail(
-                        'Enter a delivery fee for a custom delivery zone.'
-                    );
+            if ($data['type'] === 'Delivery') {
+                if (!$draft && !filled($data['delivery_fee'] ?? null)) {
+                    $this->fail('Enter the delivery fee.');
                 }
-            } elseif ($data['type'] === 'Delivery' && !$draft) {
-                $this->fail('Enter a delivery zone.');
+                $fee = self::cents($data['delivery_fee'] ?? 0);
             }
 
             if ($data['type'] === 'Delivery' && !$draft && !filled($address)) {
@@ -318,12 +298,13 @@ class StaffOrderService
                 'staff_id' => $staff->id,
                 'staff_name' => $staff->name,
                 'customer_id' => $customer?->id,
-                'customer_name' => $customer?->name ?? ($customerName ?: 'Walk-in'),
+                'customer_name' => $customer?->name ?? ($customerName ?: 'POS Customer'),
                 'phone' => $customer?->phone ?? $customerPhone,
                 'address' => $address,
-                'delivery_zone' => $data['type'] === 'Delivery'
-                    ? $deliveryZone
+                'delivery_landmark' => $data['type'] === 'Delivery'
+                    ? ($data['delivery_landmark'] ?? null)
                     : null,
+                'delivery_zone' => null,
                 'type' => $data['type'],
 
                 'status' => $draft
@@ -333,9 +314,7 @@ class StaffOrderService
                             : 'Held'
                     )
                     : (
-                        $data['type'] === 'Walk-in'
-                            ? 'Completed'
-                            : 'Pending'
+                        'Pending'
                     ),
 
                 'payment_method' => $draft
@@ -359,11 +338,7 @@ class StaffOrderService
                 'notes' => $data['notes'] ?? null,
                 'placed_at' => $draft ? null : now(),
 
-                'completed_at' => (
-                    !$draft && $data['type'] === 'Walk-in'
-                )
-                    ? now()
-                    : null,
+                'completed_at' => null,
 
                 'version' => $order->exists
                     ? $order->version + 1
@@ -486,6 +461,15 @@ class StaffOrderService
             if (!in_array($status, $allowed, true)) {
                 $this->fail(
                     'That status transition is not available.'
+                );
+            }
+
+            if (
+                $status === 'Completed' &&
+                self::cents($order->balance) > 0
+            ) {
+                $this->fail(
+                    'Record the full remaining payment before completing this order.'
                 );
             }
 

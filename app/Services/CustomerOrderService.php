@@ -44,46 +44,44 @@ class CustomerOrderService
 
     public function catalog(Collection $products, ?Collection $consumables = null): array
     {
-        $entries = [];
         $families = [];
-        $consumables ??= collect();
+        foreach ($products->concat($consumables ?? []) as $stockItem) {
+            $item = $stockItem instanceof Product ? $this->product($stockItem) : $this->consumable($stockItem);
+            $item['category'] = $this->catalogCategory($item['category']);
+            $item['brand'] = $stockItem->brand ?? null;
+            $variant = $this->variantDetails($item['name']);
 
-        foreach ($products as $product) {
-            $item = $this->product($product);
-            $variant = $this->variantDetails($product);
-
-            if (!$variant) {
-                $entries[] = [
-                    'name' => $item['name'],
-                    'category' => $item['category'],
-                    'variants' => [$item],
-                ];
-                continue;
-            }
-
-            $key = mb_strtolower(implode('|', [
-                $product->category,
-                $product->brand ?? '',
-                $variant['family'],
-            ]));
+            $key = json_encode([
+                $item['item_type'],
+                $this->catalogKey($item['category']),
+                $this->catalogKey($item['brand'] ?? ''),
+                $this->catalogKey($variant['family'] ?? $item['name']),
+            ]);
 
             $families[$key] ??= [
-                'name' => $variant['family'],
-                'category' => $product->category,
+                'name' => $variant['family'] ?? $item['name'],
+                'category' => $item['category'],
                 'variants' => [],
             ];
             $families[$key]['variants'][] = array_merge($item, [
-                'variant_label' => $variant['label'],
+                'variant_label' => $variant['label'] ?? null,
             ]);
         }
 
-        foreach ($consumables as $consumable) {
-            $item = $this->consumable($consumable);
-            $entries[] = ['name' => $item['name'], 'category' => $item['category'], 'variants' => [$item]];
-        }
-
+        $entries = [];
         foreach ($families as $family) {
             if (count($family['variants']) > 1) {
+                $labels = array_count_values(array_filter(array_column($family['variants'], 'variant_label')));
+                foreach ($family['variants'] as &$item) {
+                    $label = $item['variant_label'];
+                    if ($label === null || $labels[$label] > 1) {
+                        $item['variant_label'] = $item['name'];
+                    }
+                }
+                unset($item);
+                usort($family['variants'], fn (array $left, array $right): int => strnatcasecmp(
+                    $left['variant_label'], $right['variant_label']
+                ));
                 $entries[] = $family;
                 continue;
             }
@@ -107,22 +105,45 @@ class CustomerOrderService
         return $entries;
     }
 
-    private function variantDetails(Product $product): ?array
+    private function catalogCategory(?string $category): string
     {
-        $name = trim($product->name);
+        $key = $this->catalogKey($category ?? '');
 
-        if (preg_match('/^(.+?)[\s\-–—,:]+(\d+(?:\.\d+)?\s*mm)$/iu', $name, $matches)) {
-            return [
-                'family' => trim($matches[1]),
-                'label' => preg_replace('/\s+/u', '', $matches[2]),
-            ];
-        }
+        return match ($key) {
+            'building materials', 'construction materials' => 'Construction Materials',
+            'pipe', 'pipes', 'plumbing' => 'Plumbing',
+            '', 'other', 'others', 'uncategorized' => 'Others',
+            default => Str::title($key),
+        };
+    }
 
-        if (preg_match('/^(.+?)[\s\-–—,:]*#\s*(\d+(?:\.\d+)?)$/u', $name, $matches)) {
-            return [
-                'family' => trim($matches[1]),
-                'label' => '#'.$matches[2],
-            ];
+    private function catalogKey(string $value): string
+    {
+        return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $value)));
+    }
+
+    private function variantDetails(string $name): ?array
+    {
+        $number = '\d+(?:\.\d+|(?:[ -]\d+)?\/\d+)?';
+        $unit = <<<'REGEX'
+        mm|cm|m|in(?:ch(?:es)?)?|ft|feet|kg|g|lb(?:s)?|ml|l(?:it(?:er|re)s?)?|gal(?:lons?)?|oz|awg|ga|sq\.?\s?mm|pcs?|pieces?|packs?|["″′']
+        REGEX;
+        $dimension = "$number(?:\s*(?:$unit))?";
+        $measure = "(?:$dimension\s*[x×]\s*)+$dimension|$number\s*(?:$unit)";
+        $separator = '[\s\-–—,:]+';
+        $patterns = [
+            '/^(?<family>.+?)[\s\-–—,:]*#\s*(?<label>'.$number.')$/u',
+            '/^(?<family>.+?)'.$separator.'\(?(?<label>'.$measure.')\)?$/iu',
+            '/^(?<label>'.$measure.')'.$separator.'(?<family>.+)$/iu',
+        ];
+
+        foreach ($patterns as $index => $pattern) {
+            if (preg_match($pattern, trim($name), $matches)) {
+                return [
+                    'family' => trim($matches['family']),
+                    'label' => $index === 0 ? '#'.$matches['label'] : preg_replace('/^(\d+(?:\.\d+)?)\s*mm$/iu', '$1mm', $matches['label']),
+                ];
+            }
         }
 
         return null;
@@ -248,8 +269,9 @@ class CustomerOrderService
                 'request_key' => $data['request_key'], 'staff_name' => 'Customer order',
                 'customer_id' => $customer->id, 'customer_name' => $data['name'], 'phone' => $data['phone'],
                 'address' => $data['fulfillment'] === 'delivery' ? $data['address'] : null,
+                'delivery_landmark' => $data['fulfillment'] === 'delivery' ? ($data['delivery_landmark'] ?? null) : null,
                 'type' => $data['fulfillment'] === 'delivery' ? 'Delivery' : 'Pickup',
-                'status' => 'Pending', 'payment_method' => 'Charge', 'payment_status' => 'Unpaid',
+                'status' => 'Pending', 'payment_method' => $data['payment_method'], 'payment_status' => 'Unpaid',
                 'subtotal' => $subtotal / 100, 'delivery_fee' => $fee / 100,
                 'total_amount' => ($subtotal + $fee) / 100, 'paid_amount' => 0,
                 'placed_at' => now(), 'scheduled_at' => $schedule,

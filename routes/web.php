@@ -22,7 +22,6 @@ use App\Http\Controllers\StoreSettingController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\ConsumableController;
-use App\Http\Controllers\DeliveryZoneController;
 
 /*
 |--------------------------------------------------------------------------
@@ -525,10 +524,6 @@ Route::middleware([
 
     Route::post('/pos/checkout', [StaffWorkspaceController::class, 'checkout'])
         ->name('pos.checkout');
-   Route::post('/delivery-zone/lookup', [
-    DeliveryZoneController::class,
-    'lookup',
-])->name('delivery-zone.lookup');
 });
 
 

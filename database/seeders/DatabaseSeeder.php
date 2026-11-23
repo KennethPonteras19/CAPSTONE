@@ -27,6 +27,7 @@ class DatabaseSeeder extends Seeder
             CustomerAccountSeeder::class,
             StaffAccountSeeder::class,
             SuperAdminSeeder::class,
+            CommonNailsSeeder::class,
         ]);
     }
 }

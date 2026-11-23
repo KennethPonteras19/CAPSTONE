@@ -115,7 +115,6 @@ return [
             'staff.catalog',
             'staff.orders.show',
             'staff.receipts.*',
-            'delivery-zone.lookup',
             ],
         ],
 

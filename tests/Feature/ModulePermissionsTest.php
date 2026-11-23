@@ -91,26 +91,24 @@ class ModulePermissionsTest extends AuthenticationTestCase
         }
     }
 
-    public function test_delivery_zone_lookup_uses_the_existing_pos_permission(): void
+    public function test_manual_delivery_uses_pos_permission_and_the_old_lookup_is_removed(): void
     {
-        $url = route('delivery-zone.lookup');
-        $this->postJson($url, ['address' => 'Silang, Cavite'])->assertUnauthorized();
+        $this->assertFalse(Route::has('delivery-zone.lookup'));
+        $this->postJson('/delivery-zone/lookup', ['address' => 'Silang, Cavite'])->assertNotFound();
 
         foreach ([['pos'], ['sales'], null] as $permissions) {
             $staff = $this->account('staff', $permissions);
             $this->actingAs($staff, 'staff')->get(route('pos'))->assertOk()
-                ->assertSee('id="customerId"', false)
-                ->assertSee('data-zone-url="'.$url.'"', false);
-            $this->postJson($url, ['address' => 'Silang, Cavite'])->assertOk()
-                ->assertJsonPath('zone.zone_id', 'silang')
-                ->assertJsonPath('zone.fee', 500);
+                ->assertSee('id="deliveryAddress"', false)
+                ->assertSee('id="deliveryFee"', false)
+                ->assertDontSee('data-address-map-preview', false);
+            $this->postJson('/delivery-zone/lookup', ['address' => 'Silang, Cavite'])->assertNotFound();
             $this->assertSame($permissions, $staff->fresh()->permissions);
         }
 
         foreach ([['dashboard'], ['orders'], ['transactions'], []] as $permissions) {
             $staff = $this->account('staff', $permissions);
             $this->actingAs($staff, 'staff')->get(route('pos'))->assertForbidden();
-            $this->postJson($url, ['address' => 'Silang, Cavite'])->assertForbidden();
             $this->assertSame($permissions, $staff->fresh()->permissions);
         }
         $this->assertSame(config('modules.staff'), ModuleAccess::catalog('staff'));
@@ -243,16 +241,16 @@ class ModulePermissionsTest extends AuthenticationTestCase
             'label' => 'Dispatch Center', 'route' => 'admin.delivery_plans.index',
             'routes' => ['admin.delivery_plans.*'],
         ]]);
-        Route::get('/pos/delivery-map', fn () => 'Delivery map')
-            ->middleware(['auth:staff', 'module.access:staff'])->name('pos.delivery_map');
+        Route::get('/pos/review', fn () => 'Order review')
+            ->middleware(['auth:staff', 'module.access:staff'])->name('pos.review');
         Route::getRoutes()->refreshNameLookups();
 
         $this->assertSame(config('modules.admin'), ModuleAccess::catalog('admin'));
         $this->assertSame(config('modules.staff'), ModuleAccess::catalog('staff'));
         $this->actingAs($this->account('staff', ['pos']), 'staff');
-        $this->get('/pos/delivery-map')->assertOk();
+        $this->get('/pos/review')->assertOk();
         $this->actingAs($this->account('staff', ['inventory']), 'staff');
-        $this->get('/pos/delivery-map')->assertForbidden();
+        $this->get('/pos/review')->assertForbidden();
     }
 
     public function test_discovery_works_with_laravels_compiled_route_collection(): void

@@ -38,6 +38,40 @@
 .staff-receipt-dialog__actions { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid #dce5ef; background: rgb(255 255 255 / 90%); }
 .staff-receipt-dialog__actions button { min-height: 42px; padding: 9px 16px; border-radius: 8px; }
 .staff-receipt-dialog [hidden] { display: none !important; }
+
+/* The receipt itself stays paper-white in its preview iframe; style the dialog chrome to match dark mode. */
+html[data-theme="dark"] .staff-receipt-dialog {
+    color-scheme: dark;
+    border-color: #425d7b;
+    background: #1a293d;
+    color: #e1eafb;
+    box-shadow: 0 28px 90px rgb(0 0 0 / 60%);
+}
+html[data-theme="dark"] .staff-receipt-dialog__header,
+html[data-theme="dark"] .staff-receipt-dialog__actions {
+    border-color: #3b526d;
+    background: #17263b;
+}
+html[data-theme="dark"] .staff-receipt-dialog__header h2,
+html[data-theme="dark"] .staff-receipt-dialog__type,
+html[data-theme="dark"] .staff-receipt-dialog__status { color: #e1eafb; }
+html[data-theme="dark"] .staff-receipt-dialog__eyebrow { color: #a9bad2; }
+html[data-theme="dark"] .staff-receipt-dialog__type select {
+    border-color: #536d8a;
+    background: #132236;
+    color: #e1eafb;
+}
+html[data-theme="dark"] .staff-receipt-dialog__type select option {
+    background: #132236;
+    color: #e1eafb;
+}
+html[data-theme="dark"] .staff-receipt-dialog__close {
+    border-color: #536d8a;
+    background: #22364e;
+    color: #e1eafb;
+}
+html[data-theme="dark"] .staff-receipt-dialog__close:hover { background: #294b70; }
+
 @media (max-width: 640px) {
     .staff-receipt-dialog { width: calc(100vw - 20px); max-height: 92dvh; border-radius: 14px; }
     .staff-receipt-dialog__header { padding: 12px 14px; }

@@ -184,21 +184,21 @@
                 </button>
 
 
-                <!-- OTHERS -->
+                <!-- CONSTRUCTION MATERIALS -->
                 <button
                     class="category-card"
-                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) onclick="goToCategory('Others')">
+                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) onclick="goToCategory('Construction Materials')">
 
                     <div class="category-icon others">
                         @include('customer.partials.icon', ['icon' => 'Others'])
                     </div>
 
                     <h3>
-                        Others
+                        Construction Materials
                     </h3>
 
                     <p>
-                        Other available products
+                        Cement, concrete blocks, and other building supplies
                     </p>
 
                 </button>
@@ -208,22 +208,6 @@
 
         </section>
 
-        @module('customer', 'order')
-        <section class="home-projects" aria-labelledby="homeProjectsTitle">
-            <div class="section-heading"><div><p class="storefront-eyebrow">WHAT'S ON YOUR TO-DO LIST?</p><h2 id="homeProjectsTitle">A little inspiration. A lot of possibility.</h2></div></div>
-            <div class="home-project-grid">
-                <a class="home-project home-project-tools" href="{{ route('customer.order', ['category' => 'Tools']) }}">
-                    <div class="home-project-copy"><span class="home-project-label">THE WEEKEND FIX</span><h3>Small fixes.<br>Big difference.</h3><p>Get the tools to tackle your next repair.</p><span class="home-project-cta">Explore tools <span aria-hidden="true">↗</span></span></div>
-                    <div class="home-project-art">@include('customer.partials.promo-art', ['art' => 'help'])</div>
-                </a>
-                <a class="home-project home-project-build" href="{{ route('customer.order', ['category' => 'Hardware']) }}">
-                    <div class="home-project-copy"><span class="home-project-label">FROM THE GROUND UP</span><h3>Bring your<br>big plans to life.</h3><p>Start strong with construction essentials.</p><span class="home-project-cta">Shop hardware <span aria-hidden="true">↗</span></span></div>
-                    <div class="home-project-art"><img src="{{ asset('images/products/hollow-block-6-cutout.png') }}" alt="Concrete hollow block" loading="lazy" width="1536" height="1024"></div>
-                </a>
-            </div>
-        </section>
-        @endmodule
-        @include('customer.partials.shopping-promos')
     </main>
 
 </div>

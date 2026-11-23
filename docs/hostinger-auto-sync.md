@@ -32,11 +32,11 @@ The sync excludes all `.env` files, generated Laravel caches, `vendor`, `node_mo
 
 ## Changes requiring an explicit deployment step
 
-- **Database schema:** migration files upload, but migrations are not executed automatically. Review them and run `php artisan migrate --force` over SSH when appropriate. The legacy purchase-order-item migration chain still requires care for a fresh database; the current hosted database was imported with its full schema.
+- **Database schema:** when a changed migration file is saved, the receiver applies pending migrations with `php artisan migrate --force` after publishing the file and rebuilding Laravel caches. If a migration fails, the source batch is restored and retried; migrations that completed before a later migration failed are not automatically rolled back. Review production migrations before saving them. This automatic migration behavior requires the updated private receiver at `~/tmta-sync/receiver.php`.
 - **PHP packages:** `composer.json` and `composer.lock` upload, but installing dependencies is a separate `composer install --no-dev --prefer-dist --optimize-autoloader` step on Hostinger. Deploy coordinated dependency changes with the watcher paused, then resume after installation.
 - **Vite:** changes to `resources/css`, `resources/js`, or build manifests need a local `npm run build` before their compiled output changes. The generated `public/build` files sync automatically. The existing directly served `public/css` and `public/js` files need no build.
 - **Environment variables and uploaded data:** update these separately in the appropriate environment; they are intentionally excluded from code sync.
-- **Sync tooling:** changes to `sync-receiver.php` require uploading it to `/home/u136313885/tmta-sync/receiver.php`. Restart the watcher after changing its PowerShell script or `sync.json`.
+- **Sync tooling:** after the updated receiver has been installed once, changes to `deploy/hostinger/sync-receiver.php` publish to the private receiver automatically. Restart the watcher after changing its PowerShell script or `sync.json` so the running process loads the new script or settings.
 
 ## Validation and recovery
 

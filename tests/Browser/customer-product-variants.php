@@ -24,15 +24,15 @@ $customer = App\Models\Customer::create([
 Illuminate\Support\Facades\Auth::guard('customer')->setUser($customer);
 
 foreach ([
-    ['Steel Bar 10mm', 100, 8],
-    ['Steel Bar 12mm', 120, 5],
-    ['Hollow Block #4', 30, 20],
-    ['Hollow Block #6', 40, 15],
-    ['Boysen 1L', 250, 10],
-    ['Boysen 4L', 900, 6],
-] as [$name, $price, $stock]) {
+    ['Steel Bar 10mm', 'Hardware', 100, 8],
+    ['Steel Bar 12mm', 'Hardware', 120, 5],
+    ['Hollow Block #4', 'Building Materials', 30, 20],
+    ['Hollow Block #6', 'Construction Materials', 40, 15],
+    ['Boysen 1L', 'Paint', 250, 10],
+    ['Boysen 4L', 'Paint', 900, 6],
+] as [$name, $category, $price, $stock]) {
     App\Models\Product::create([
-        'name' => $name, 'category' => 'Hardware', 'price' => $price,
+        'name' => $name, 'category' => $category, 'price' => $price,
         'stock' => $stock, 'stock_unit' => 'piece', 'status' => 'Available',
     ]);
 }
@@ -76,8 +76,19 @@ window.fetch = async (url, options = {}) => {
     const assert = (condition, message) => { if (!condition) throw new Error(message); };
     try {
         const cards = [...document.querySelectorAll('.product-card')];
-        assert(cards.length === 4, 'Size families should reduce six SKUs to four catalog cards');
-        const steelCard = cards.find(card => card.querySelector('h3').textContent.trim() === 'Steel Bar');
+        assert(cards.length === 3, 'Size families should reduce six SKUs to three catalog cards');
+        const paintCategory = document.querySelector('[data-category="Paint"]');
+        paintCategory.click();
+        assert(paintCategory.getAttribute('aria-pressed') === 'true', 'Paint category is selected');
+        assert(document.querySelectorAll('.product-card').length === 1, 'Paint filter shows just the paint family');
+        document.querySelector('[data-category=""]').click();
+        const search = document.getElementById('searchInput');
+        search.value = '12mm';
+        search.dispatchEvent(new Event('input', {bubbles: true}));
+        assert(document.querySelectorAll('.product-card').length === 1, 'Searching for a size finds its product family');
+        search.value = '';
+        search.dispatchEvent(new Event('input', {bubbles: true}));
+        const steelCard = [...document.querySelectorAll('.product-card')].find(card => card.querySelector('h3').textContent.trim() === 'Steel Bar');
         assert(steelCard?.querySelector('.add-product').textContent.includes('Choose options'), 'Steel Bar offers variant choices');
         steelCard.querySelector('.add-product').click();
         const quantities = [...document.querySelectorAll('#variantOptions input')];

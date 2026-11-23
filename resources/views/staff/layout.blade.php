@@ -22,8 +22,8 @@
             <time id="dateTime" class="workspace-clock">{{ now('Asia/Manila')->format('n/j/Y | g:i:s A') }}</time>
         </header>
         <div class="workspace-heading"><div><h1>@yield('title')</h1><p>@yield('subtitle')</p></div><div class="no-print">@yield('actions')</div></div>
-        @if(session('success'))<div class="notice success" role="status">{{ session('success') }}</div>@endif
-        @if($errors->any())<div class="notice error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+        @if(session('success'))<div class="notice success" role="status" data-auto-dismiss="3600"><span>{{ session('success') }}</span><button type="button" class="notice-dismiss" aria-label="Dismiss notification">×</button></div>@endif
+        @if($errors->any())<div class="notice error" role="alert" data-auto-dismiss="6000"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul><button type="button" class="notice-dismiss" aria-label="Dismiss notification">×</button></div>@endif
         @yield('content')
     </main>
 </div>

@@ -29,7 +29,7 @@ class StaffWorkflowTest extends TestCase
 
     private function payload(Product $product, array $overrides = []): array
     {
-        return array_merge(['request_key' => (string) Str::uuid(), 'action' => 'checkout', 'type' => 'Walk-in',
+        return array_merge(['request_key' => (string) Str::uuid(), 'action' => 'checkout', 'type' => 'Pickup',
             'payment_method' => 'Cash', 'amount_tendered' => '1000.00',
             'items' => [['product_id' => $product->id, 'quantity' => 2, 'discount_percent' => 0]]], $overrides);
     }
@@ -118,7 +118,7 @@ class StaffWorkflowTest extends TestCase
         $this->postJson('/pos/checkout', $this->payload($this->product()))->assertOk();
         $walkIn = Order::where('id', '!=', $order->id)->firstOrFail();
         $this->assertNull($walkIn->customer_id);
-        $this->assertSame('Walk-in', $walkIn->customer_name);
+        $this->assertSame('POS Customer', $walkIn->customer_name);
     }
 
     public function test_duplicate_products_invalid_quantities_and_discounts_are_rejected(): void
@@ -126,11 +126,11 @@ class StaffWorkflowTest extends TestCase
         $product = $this->product();
         $data = $this->payload($product);
         $data['items'][] = $data['items'][0];
-        $this->postJson('/pos/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('items.0.product_id');
+        $this->postJson('/pos/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('order');
         $data['items'] = [['product_id' => $product->id, 'quantity' => -1, 'discount_percent' => 101]];
         $this->postJson('/pos/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors(['items.0.quantity', 'items.0.discount_percent']);
-        $data['items'][0]['quantity'] = 1.5;
-        $this->postJson('/pos/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('items.0.quantity');
+        $data['items'][0] = ['product_id' => $product->id, 'quantity' => 1.5];
+        $this->postJson('/pos/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('order');
         $this->assertSame(10, $product->fresh()->stock);
     }
 
@@ -159,22 +159,21 @@ class StaffWorkflowTest extends TestCase
         $product = $this->product(['price' => 100]);
         $second = $this->product(['name' => 'Steel', 'price' => 50]);
         $customer = $this->customer();
-        $data = $this->payload($product, ['type' => 'Delivery', 'customer_id' => $customer->id, 'address' => 'Silang, Cavite', 'delivery_zone' => 'Silang', 'delivery_fee' => 30, 'amount_tendered' => 100,
+        $data = $this->payload($product, ['type' => 'Delivery', 'customer_id' => $customer->id, 'address' => 'Silang, Cavite', 'delivery_fee' => 30, 'amount_tendered' => 100,
             'items' => [['product_id' => $product->id, 'quantity' => 2, 'discount_percent' => 10], ['product_id' => $second->id, 'quantity' => 1]]]);
         $this->postJson('/pos/checkout', $data)->assertOk();
         $order = Order::firstOrFail();
-        // The configured Silang delivery charge overrides the submitted fee.
-        $this->assertEquals('500.00', $order->delivery_fee);
-        $this->assertEquals('730.00', $order->total_amount);
+        $this->assertEquals('30.00', $order->delivery_fee);
+        $this->assertEquals('260.00', $order->total_amount);
         $this->assertEquals('20.00', $order->discount_amount);
         $this->assertSame('Partial', $order->payment_status);
-        $this->assertEquals(730, Sale::sum('total_amount'));
+        $this->assertEquals(260, Sale::sum('total_amount'));
         $this->assertEquals(100, Sale::sum('paid_amount'));
         $payment = ['request_key' => (string) Str::uuid(), 'method' => 'Cash', 'amount' => 700];
         $this->post(route('staff.orders.payment', $order), $payment)->assertSessionHasNoErrors();
         $this->post(route('staff.orders.payment', $order), $payment)->assertSessionHasNoErrors();
         $this->assertDatabaseCount('order_payments', 2);
-        $this->assertEquals(730, Sale::sum('paid_amount'));
+        $this->assertEquals(260, Sale::sum('paid_amount'));
         $this->assertSame('Paid', $order->fresh()->payment_status);
         $this->get('/customers?customer='.$customer->id)->assertOk()
             ->assertSee('href="'.route('orders', ['customer' => $customer->id]).'"', false);
@@ -200,7 +199,7 @@ class StaffWorkflowTest extends TestCase
     public function test_paid_order_cannot_be_cancelled_and_fulfillment_follows_valid_transitions(): void
     {
         $product = $this->product();
-        $this->postJson('/pos/checkout', $this->payload($product, ['type' => 'Delivery', 'customer_id' => $this->customer()->id, 'address' => 'Silang, Cavite', 'delivery_zone' => 'Silang']))->assertOk();
+        $this->postJson('/pos/checkout', $this->payload($product, ['type' => 'Delivery', 'customer_id' => $this->customer()->id, 'address' => 'Silang, Cavite', 'delivery_fee' => 0]))->assertOk();
         $order = Order::firstOrFail();
         $this->patchJson(route('staff.orders.status', $order), ['status' => 'Cancelled', 'version' => 1])->assertUnprocessable();
         $this->patchJson(route('staff.orders.status', $order), ['status' => 'Completed', 'version' => 1])->assertUnprocessable();

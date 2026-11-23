@@ -1,7 +1,6 @@
 * { box-sizing: border-box; }
 .tmta-login {
     --ink: #10213d;
-    --muted-ink: #43536b;
     margin: 0;
     min-height: 100vh;
     min-height: 100svh;
@@ -39,7 +38,6 @@ button, a, summary, input { -webkit-tap-highlight-color: transparent; }
 .login-form-panel { position: relative; z-index: 2; width: 51%; padding: 38px 38px 32px; }
 .login-form-panel h1 { color: #071a34; font-size: 30px; font-weight: 700; letter-spacing: .1px; margin: 0 0 10px; }
 .heading-accent { width: 31px; height: 3px; border-radius: 3px; background: #1683f5; }
-.role-caption { margin: 14px 0 -27px; font-size: 13px; color: var(--muted-ink); }
 .login-form { margin-top: 25px; transition: opacity .35s ease, filter .35s ease; }
 .input-group { margin-bottom: 14px; }
 .input-box {
@@ -126,10 +124,7 @@ button, a, summary, input { -webkit-tap-highlight-color: transparent; }
 @keyframes login-spin { to { transform: rotate(360deg); } }
 @keyframes login-pulse { 0% { opacity: .65; transform: scale(.985); } 100% { opacity: 0; transform: scale(1.035); } }
 .error { color: #842626; background: #fdecec; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
-.roles { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 25px; font-size: 12px; }
-.roles a { text-decoration: none; padding: 4px 0; }
-.roles [aria-current] { font-weight: bold; border-bottom: 2px solid #2868da; }
-.master-link { display: inline-block; margin-top: 18px; font-size: 13px; }
+.master-link { display: block; width: fit-content; margin-top: 18px; font-size: 13px; }
 .login-brand { position: absolute; z-index: 1; inset: 0 0 0 48%; overflow: hidden; clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%); background: #14243b; }
 .brand-art { position: absolute; inset: -20px; overflow: hidden; background: #14243b; }
 .brand-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(9 22 42 / 43%), rgb(7 18 34 / 79%) 63%, rgb(7 18 34 / 88%)); }
