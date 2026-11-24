@@ -8,6 +8,9 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Staff;
+use App\Support\ModuleAccess;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\AuthenticationTestCase as TestCase;
 
@@ -273,6 +276,72 @@ class StaffWorkflowTest extends TestCase
         $this->assertSame('09170000001', $customer->fresh()->backup_phone);
     }
 
+    public function test_staff_can_create_a_customer_login_with_an_sms_recovery_number(): void
+    {
+        $this->get('/customers')->assertOk()
+            ->assertSeeInOrder(['Add Customer', 'Create Customer Account'])
+            ->assertSee('action="'.route('staff.customers.accounts.store').'"', false);
+
+        $this->post(route('staff.customers.accounts.store'), [
+            'full_name' => 'José Dela Cruz',
+            'username' => 'customer.login',
+            'contact_number' => '0917 123 4567',
+            'password' => 'customer-password',
+            'role' => 'Admin',
+            'is_active' => false,
+            'permissions' => [],
+            'recovery_phone' => '+639181234567',
+        ])->assertSessionHas('success')->assertSessionHasNoErrors();
+
+        $customer = Customer::where('username', 'customer.login')->sole();
+        $this->assertSame('José Dela Cruz', $customer->name);
+        $this->assertSame('0917 123 4567', $customer->phone);
+        $this->assertSame('+639171234567', $customer->recovery_phone);
+        $this->assertTrue($customer->is_active);
+        $this->assertSame(array_keys(ModuleAccess::catalog('customer')), $customer->permissions);
+        $this->assertTrue(Hash::check('customer-password', $customer->password));
+        $this->assertDatabaseMissing('admins', ['username' => $customer->username]);
+        $this->assertDatabaseMissing('users', ['username' => $customer->username]);
+
+        $this->put(route('staff.customers.update', $customer), [
+            'name' => $customer->name, 'phone' => '09181234567', 'backup_phone' => '09191234567',
+            'recovery_phone' => '+639181234567',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('+639171234567', $customer->fresh()->recovery_phone);
+
+        auth('staff')->logout();
+        Auth::forgetGuards();
+        $this->postLogin('/login/customer/process', ['username' => $customer->username, 'password' => 'customer-password'])
+            ->assertRedirect('/customer/dashboard');
+        $this->assertAuthenticatedAs($customer, 'customer');
+    }
+
+    public function test_customer_account_creation_requires_valid_fields_and_rejects_taken_usernames(): void
+    {
+        $route = route('staff.customers.accounts.store');
+        $this->from('/customers')->post($route, ['password' => 'too-short-but-redacted'])
+            ->assertRedirect(route('customers').'#customerAccountForm')
+            ->assertSessionHasErrorsIn('customerAccount', ['full_name', 'username', 'contact_number'])
+            ->assertSessionMissing('_old_input.password');
+        $valid = [
+            'full_name' => 'Customer Account', 'username' => 'customer.login',
+            'contact_number' => '09171234567', 'password' => 'customer-password',
+        ];
+        foreach ([
+            'contact_number' => '555',
+            'username' => $this->staff->username,
+            'password' => 'short',
+        ] as $field => $invalid) {
+            $this->post($route, array_replace($valid, [$field => $invalid]))
+                ->assertSessionHasErrorsIn('customerAccount', $field);
+        }
+        $this->assertDatabaseCount('customers', 0);
+
+        $this->post($route, $valid)->assertSessionHasNoErrors();
+        $this->post($route, $valid)->assertSessionHasErrorsIn('customerAccount', 'username');
+        $this->assertDatabaseCount('customers', 1);
+    }
+
     public function test_dashboard_counts_pending_deliveries_and_paginates_recent_orders(): void
     {
         $product = $this->product(['stock' => 100]);
@@ -312,6 +381,7 @@ class StaffWorkflowTest extends TestCase
         $this->actingAs($admin, 'admin');
         $this->postJson('/pos/checkout', [])->assertUnauthorized();
         $this->postJson('/staff/customers', ['name' => 'Invalid'])->assertUnauthorized();
+        $this->postJson(route('staff.customers.accounts.store'), [])->assertUnauthorized();
         $this->getJson('/staff/catalog')->assertUnauthorized();
     }
 

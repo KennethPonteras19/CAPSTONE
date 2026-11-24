@@ -25,7 +25,7 @@ class VerifyLoginCaptcha
                 throw ValidationException::withMessages([
                     'captcha' => $google
                         ? 'reCAPTCHA could not be verified. Complete the "I’m not a robot" check and try again.'
-                        : 'The CAPTCHA is incorrect or expired. Press Login to get a new code and try again.',
+                        : 'The CAPTCHA is incorrect or expired. Request a new security code and try again.',
                 ]);
             }
         }

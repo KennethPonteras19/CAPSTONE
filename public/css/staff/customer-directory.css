@@ -1,3 +1,10 @@
+.customer-forms {
+    display: grid;
+    align-self: start;
+    gap: 22px;
+    min-width: 0;
+}
+
 /* Only the customer directory: fit columns instead of scrolling sideways. */
 .workspace-main .customer-directory { container-type: inline-size; }
 .workspace-main .customer-directory .table-scroll {

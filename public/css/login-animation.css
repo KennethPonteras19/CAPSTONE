@@ -94,10 +94,6 @@ button, a, summary, input { -webkit-tap-highlight-color: transparent; }
 .login-options { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 14px 0; font-size: 13px; color: #14233b; }
 .remember { display: flex; align-items: center; gap: 8px; cursor: pointer; line-height: 20px; }
 .remember input { width: 14px; height: 14px; margin: 1px 0 0; accent-color: #075bbb; }
-.password-help { position: relative; }
-.password-help summary { color: #075bbb; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; list-style: none; line-height: 20px; }
-.password-help summary::-webkit-details-marker { display: none; }
-.password-help p { position: absolute; z-index: 4; top: 22px; right: 0; margin: 8px 0 0; width: 235px; padding: 14px; border: 1px solid #dce5f0; border-radius: 10px; background: #fff; color: var(--ink); box-shadow: 0 8px 25px #14244926; line-height: 1.5; }
 .login-btn {
     position: relative;
     width: 100%;
@@ -125,6 +121,13 @@ button, a, summary, input { -webkit-tap-highlight-color: transparent; }
 @keyframes login-pulse { 0% { opacity: .65; transform: scale(.985); } 100% { opacity: 0; transform: scale(1.035); } }
 .error { color: #842626; background: #fdecec; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
 .master-link { display: block; width: fit-content; margin-top: 18px; font-size: 13px; }
+.password-help-link { line-height: 20px; text-underline-offset: 3px; }
+.recovery-card { width: min(480px, 100%); min-height: 0; }
+.recovery-card .login-form-panel { width: 100%; }
+.recovery-unavailable .login-btn:disabled { cursor: not-allowed; opacity: .65; }
+.recovery-copy { font-size: 14px; line-height: 1.5; margin: 16px 0; }
+.recovery-card label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.recovery-card select { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid #d8e2ee; border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
 .login-brand { position: absolute; z-index: 1; inset: 0 0 0 48%; overflow: hidden; clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%); background: #14243b; }
 .brand-art { position: absolute; inset: -20px; overflow: hidden; background: #14243b; }
 .brand-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(9 22 42 / 43%), rgb(7 18 34 / 79%) 63%, rgb(7 18 34 / 88%)); }

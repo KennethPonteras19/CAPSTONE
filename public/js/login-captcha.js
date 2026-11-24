@@ -3,6 +3,7 @@ document.querySelectorAll('[data-login-captcha]').forEach(container => {
     const status = container.querySelector('[data-captcha-status]');
     const form = container.closest('form');
     const submit = form.querySelector('[type="submit"]');
+    const action = container.dataset.captchaAction || 'log in';
     const input = container.querySelector('[name="captcha"]');
     const id = container.querySelector('[data-captcha-id]');
     const image = container.querySelector('[data-captcha-image]');
@@ -50,14 +51,14 @@ document.querySelectorAll('[data-login-captcha]').forEach(container => {
             input.disabled = false;
             ready = true;
             input.focus();
-            status.textContent = 'Enter the code, then press Verify & log in.';
+            status.textContent = `Enter the security code, then press Verify & ${action}.`;
         } catch (error) {
             status.textContent = error.message;
         } finally {
             loading = false;
             button.disabled = false;
             submit.disabled = false;
-            submit.textContent = ready ? 'Verify & log in' : 'Retry CAPTCHA';
+            submit.textContent = ready ? `Verify & ${action}` : 'Retry CAPTCHA';
         }
     }
 

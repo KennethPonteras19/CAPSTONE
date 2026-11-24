@@ -43,6 +43,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['otp']);
+
         $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpException $exception, \Illuminate\Http\Request $request) {
             // A stale product form must be reviewed and submitted again with a
             // fresh token. Never replay a write that failed CSRF validation.

@@ -473,7 +473,20 @@ class ModulePermissionsTest extends AuthenticationTestCase
         }
         $this->postJson('/pos/checkout', [])->assertForbidden();
         $this->post('/staff/customers', ['name' => 'Unauthorized Customer'])->assertForbidden();
+        $this->post(route('staff.customers.accounts.store'), ['username' => 'unauthorized.customer'])->assertForbidden();
         $this->assertDatabaseMissing('customers', ['name' => 'Unauthorized Customer']);
+        $this->assertDatabaseMissing('customers', ['username' => 'unauthorized.customer']);
+    }
+
+    public function test_staff_customer_account_creation_uses_the_customers_module(): void
+    {
+        $this->actingAs($this->account('staff', ['customers']), 'staff');
+        $this->get(route('customers'))->assertOk()->assertSee('Create Customer Account');
+        $this->post(route('staff.customers.accounts.store'), [
+            'full_name' => 'New Customer', 'username' => 'allowed.customer',
+            'contact_number' => '09171234567', 'password' => 'customer-password',
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('customers', ['username' => 'allowed.customer']);
     }
 
     public function test_admin_navigation_and_write_routes_follow_permissions(): void

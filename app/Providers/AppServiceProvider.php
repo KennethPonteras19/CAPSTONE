@@ -47,6 +47,9 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(30)->by('captcha:' . $request->ip())
         );
 
+        RateLimiter::for('password-recovery-send', fn (Request $request) => Limit::perMinute(8)->by($request->ip()));
+        RateLimiter::for('password-recovery-verify', fn (Request $request) => Limit::perMinute(15)->by($request->ip()));
+
         RateLimiter::for(
             'superadmin-master',
             fn (Request $request) => $request->routeIs('login.perform') && $request->filled('username')

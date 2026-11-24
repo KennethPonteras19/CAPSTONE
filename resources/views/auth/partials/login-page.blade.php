@@ -15,7 +15,7 @@
     <script src="{{ asset('js/login-animation.js') }}?v={{ filemtime(public_path('js/login-animation.js')) }}" defer></script>
 </head>
 <body class="tmta-login">
-    <div class="login-intro" data-login-intro data-skip="{{ $errors->any() || old('username') || $masterLogin ? 'true' : 'false' }}" hidden>
+    <div class="login-intro" data-login-intro data-skip="{{ $errors->any() || old('username') || $masterLogin || session('password_reset_status') ? 'true' : 'false' }}" hidden>
         <div class="login-intro-media" aria-hidden="true">
             <video data-intro-video data-src="{{ asset('videos/tmta-login-animation.mp4') }}" muted playsinline preload="none" tabindex="-1"></video>
         </div>
@@ -26,6 +26,7 @@
         <section class="login-form-panel">
             <h1 id="login-heading">{{ $masterLogin ? 'Master sign in' : 'Sign in' }}</h1>
             <div class="heading-accent" aria-hidden="true"></div>
+            @if(session('password_reset_status'))<p class="recovery-copy" role="status">{{ session('password_reset_status') }}</p>@endif
 
             <form action="{{ $loginAction }}" method="POST" class="login-form">
                 @csrf
@@ -49,7 +50,7 @@
 
                 <div class="login-options">
                     @unless($masterLogin)<label class="remember"><input type="checkbox" name="remember" value="1" @checked(old('remember'))> Keep me signed in</label>@endunless
-                    <details class="password-help"><summary>Forgot password?</summary><p>Contact your administrator to reset your password.</p></details>
+                    @include('auth.partials.password-help')
                 </div>
                 @if($errors->any())<div class="error" role="alert">{{ $errors->first() }}</div>@endif
                 <button type="submit" class="login-btn">Sign in</button>

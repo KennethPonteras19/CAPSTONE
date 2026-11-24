@@ -25,6 +25,7 @@ class SuperAdmin extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'recovery_phone',
     ];
 
     protected function casts(): array

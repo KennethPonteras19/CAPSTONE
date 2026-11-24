@@ -6,21 +6,24 @@ use App\Models\Admin;
 use App\Models\Customer;
 use App\Models\Staff;
 use App\Models\SuperAdmin;
-use App\Support\ModuleAccess;
+use App\Services\AccountCredentials;
 use App\Services\SystemLogReader;
+use App\Support\ModuleAccess;
+use App\Support\RecoveryPhone;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SuperAdminController extends Controller
 {
-    public function __construct(private readonly SystemLogReader $logReader)
-    {
-    }
+    public function __construct(
+        private readonly SystemLogReader $logReader,
+        private readonly AccountCredentials $credentials,
+    ) {}
 
     public function dashboard(Request $request)
     {
@@ -104,15 +107,15 @@ class SuperAdminController extends Controller
             $user->is_active = !$this->isUserActive($user);
             $user->save();
 
-            foreach ($this->legacyUsers($user) as $mirror) {
+            foreach ($this->credentials->legacyUsers($user) as $mirror) {
                 $mirror->status = $user->is_active ? 'Active' : 'Inactive';
                 $mirror->save();
                 if (!$user->is_active) {
-                    $this->revokeAccountSessions($mirror);
+                    $this->credentials->revokeSessions($mirror);
                 }
             }
             if (!$user->is_active) {
-                $this->revokeAccountSessions($user);
+                $this->credentials->revokeSessions($user);
             }
         });
 
@@ -144,13 +147,13 @@ class SuperAdminController extends Controller
 
         DB::transaction(function () use ($user, $modelClass) {
             $user = $modelClass::whereNull('archived_at')->lockForUpdate()->findOrFail($user->id);
-            foreach ($this->legacyUsers($user) as $mirror) {
-                $this->revokeAccountSessions($mirror);
+            foreach ($this->credentials->legacyUsers($user) as $mirror) {
+                $this->credentials->revokeSessions($mirror);
                 $mirror->archived_at = now();
                 $mirror->status = 'Inactive';
                 $mirror->save();
             }
-            $this->revokeAccountSessions($user);
+            $this->credentials->revokeSessions($user);
             $user->archived_at = now();
             $user->is_active = false;
             $user->save();
@@ -198,11 +201,11 @@ class SuperAdminController extends Controller
             $user = $modelClass::whereNotNull('archived_at')->lockForUpdate()->findOrFail($validated['id']);
             $user->archived_at = null;
             $user->is_active = false;
-            $this->revokeAccountSessions($user);
-            foreach ($this->legacyUsers($user) as $mirror) {
+            $this->credentials->revokeSessions($user);
+            foreach ($this->credentials->legacyUsers($user) as $mirror) {
                 $mirror->archived_at = null;
                 $mirror->status = 'Inactive';
-                $this->revokeAccountSessions($mirror);
+                $this->credentials->revokeSessions($mirror);
             }
         });
 
@@ -243,28 +246,35 @@ class SuperAdminController extends Controller
         $modelClass = $this->resolveModelClassByKey($validated['role_key']);
         DB::transaction(function () use ($modelClass, $validated) {
             $user = $modelClass::whereNull('archived_at')->lockForUpdate()->findOrFail($validated['id']);
-            $user->password = Hash::make($validated['password']);
-            $user->remember_token = Str::random(60);
-            $user->save();
-
-            DB::table('account_sessions')->where('account_key', hash('sha256', $modelClass.':'.$user->getAuthIdentifier()))->delete();
-
-            // Older accounts may have a legacy users-table record. Keep its
-            // password synchronized and revoke any remaining legacy sessions.
-            if (in_array($modelClass, [Admin::class, Staff::class], true)) {
-                $role = $modelClass === Admin::class ? 'Admin' : $user->role;
-                $mirrors = \App\Models\User::where('username', $user->username)->where('role', $role)->get();
-                foreach ($mirrors as $mirror) {
-                    $mirror->password = $user->password;
-                    $mirror->remember_token = Str::random(60);
-                    $mirror->save();
-                    DB::table('account_sessions')->where('account_key', hash('sha256', get_class($mirror).':'.$mirror->id))->delete();
-                }
-            }
+            $this->credentials->replacePassword($user, $validated['password']);
         });
 
         return redirect()->route('superadmin.system.users')
             ->with('success', 'Password updated. This account must sign in again with the new password.');
+    }
+
+    public function updateRecoveryPhone(Request $request)
+    {
+        $validated = $request->validate([
+            'role_key' => ['required', Rule::in(['superadmin', 'admin', 'staff', 'customer'])],
+            'id' => ['required', 'integer', 'min:1'],
+            'recovery_phone' => ['present', 'nullable', 'string', 'max:40'],
+        ]);
+
+        $phone = $validated['recovery_phone'];
+        $normalized = $phone === null ? null : RecoveryPhone::normalize($phone);
+        if ($phone !== null && $normalized === null) {
+            throw ValidationException::withMessages(['recovery_phone' => 'Enter a valid mobile number or leave it blank to remove it.']);
+        }
+
+        $modelClass = $this->resolveModelClassByKey($validated['role_key']);
+        DB::transaction(function () use ($modelClass, $validated, $normalized) {
+            $user = $modelClass::whereNull('archived_at')->lockForUpdate()->findOrFail($validated['id']);
+            $user->recovery_phone = $normalized;
+            $user->save();
+        });
+
+        return redirect()->route('superadmin.system.users')->with('success', 'Recovery mobile number updated.');
     }
 
     public function systemLogs(Request $request)
@@ -310,6 +320,7 @@ class SuperAdminController extends Controller
                 'username' => $user->username ?? $user->name ?? ('id_' . $user->id),
                 'role' => $roleKey === 'staff' ? ($user->role ?? 'Staff') : $role,
                 'role_key' => $roleKey,
+                'recovery_phone' => $user->recovery_phone,
                 'status' => $this->resolveStatus($user),
                 'permissions' => $roleKey === 'superadmin' ? [] : ModuleAccess::permissions($user, $roleKey),
                 'archived_at' => $user->archived_at,
@@ -370,23 +381,5 @@ class SuperAdminController extends Controller
             'customer' => Customer::class,
             default => throw new \InvalidArgumentException('Invalid role key'),
         };
-    }
-
-    private function legacyUsers($user)
-    {
-        if (!$user instanceof Admin && !$user instanceof Staff) {
-            return collect();
-        }
-
-        return \App\Models\User::where('username', $user->username)
-            ->where('role', $user instanceof Admin ? 'Admin' : $user->role)->get();
-    }
-
-    private function revokeAccountSessions($user): void
-    {
-        DB::table('account_sessions')
-            ->where('account_key', hash('sha256', get_class($user).':'.$user->getAuthIdentifier()))->delete();
-        $user->remember_token = Str::random(60);
-        $user->save();
     }
 }

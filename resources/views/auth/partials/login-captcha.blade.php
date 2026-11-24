@@ -1,7 +1,7 @@
 @if (config('services.recaptcha.enabled'))
     @include('auth.partials.login-recaptcha')
 @else
-<div class="input-group captcha-group" data-login-captcha data-refresh="{{ route('login.captcha.refresh') }}" hidden>
+<div class="input-group captcha-group" data-login-captcha @isset($captchaAction) data-captcha-action="{{ $captchaAction }}" @endisset data-refresh="{{ route('login.captcha.refresh') }}" hidden>
     <label for="captcha">Security code</label>
     <div class="captcha-image-row">
         <img alt="CAPTCHA verification code" width="240" height="96" data-captcha-image hidden>
@@ -15,6 +15,6 @@
     <p id="captcha-help" class="captcha-help">Type the characters shown above. Uppercase or lowercase is accepted.</p>
     <p class="captcha-status" data-captcha-status role="status" aria-live="polite"></p>
 </div>
-<noscript><p class="error">Enable JavaScript to complete the CAPTCHA after pressing Login.</p></noscript>
-<script src="{{ asset('js/login-captcha.js') }}" defer></script>
+<noscript><p class="error">Enable JavaScript to complete the CAPTCHA.</p></noscript>
+<script src="{{ asset('js/login-captcha.js') }}?v={{ filemtime(public_path('js/login-captcha.js')) }}" defer></script>
 @endif

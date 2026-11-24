@@ -50,7 +50,7 @@
 
                 <div class="login-options">
                     @unless($masterLogin)<label class="remember"><input type="checkbox" name="remember" value="1" @checked(old('remember'))> Keep me signed in</label>@endunless
-                    <details class="password-help"><summary>Forgot password?</summary><p>Contact your administrator to reset your password.</p></details>
+                    @include('auth.partials.password-help')
                 </div>
                 @if($errors->any())<div class="error" role="alert">{{ $errors->first() }}</div>@endif
                 <button type="submit" class="login-btn">Sign in</button>

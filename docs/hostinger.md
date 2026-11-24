@@ -54,6 +54,8 @@ Copy `capstone/deploy/hostinger/.env.example` to `capstone/.env` in File Manager
 
 The template uses `APP_DEBUG=false`, HTTPS-only session cookies, database sessions/cache, and synchronous jobs so it needs no background queue worker. Keep `LOG_LEVEL=info`: the System Logs pages read activity recorded at INFO level, so `warning` suppresses those entries. Rebuild the configuration cache after changing the hosted `.env`. It leaves mail delivery in log mode; configure SMTP if you need outbound email. Copy any intentionally used Super Admin master-login settings privately. Register the production domain with reCAPTCHA before enabling it and supplying its keys.
 
+To enable SMS password recovery, save `TEXTBEE_API_KEY` in the private `capstone/.env`. Leave `TEXTBEE_DEVICE_ID` blank to use your registered default Android phone, or set it to the device ID shown in TextBee. Apply the migrations and rebuild the config cache. In **Super Admin → System Users → Edit Password**, save a recovery mobile number you have confirmed with each account holder. The registered Android phone sends the SMS and the saved recovery number receives it. Test **Forgot password?** with a dedicated account while the gateway phone is online. TextBee's free plan includes up to 50 messages per day and 300 per month. [TextBee sending guide](https://textbee.dev/docs/sending-sms/sending-sms) · [TextBee free plan](https://textbee.dev/free-sms-api)
+
 ## 4. Install and initialize through SSH
 
 Use the SSH command and account path displayed in hPanel. Replace `YOUR_HOSTINGER_USER` below with your account username. Run these commands one at a time and stop if any command fails:

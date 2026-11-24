@@ -9,10 +9,12 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\StaffOrderService;
+use App\Services\SystemAccountCreator;
 use App\Support\ReceiptTemplates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class StaffWorkspaceController extends Controller
 {
@@ -652,5 +654,17 @@ class StaffWorkspaceController extends Controller
                 'customer' => $customer->id,
             ])
             ->with('success', 'Customer saved.');
+    }
+
+    public function createCustomerAccount(Request $request, SystemAccountCreator $accounts)
+    {
+        try {
+            $customer = $accounts->createCustomer($request->only('full_name', 'username', 'contact_number', 'password'));
+        } catch (ValidationException $exception) {
+            throw $exception->redirectTo(route('customers').'#customerAccountForm');
+        }
+
+        return redirect()->route('customers', ['customer' => $customer->id])
+            ->with('success', 'Customer account created. The customer can now sign in.');
     }
 }

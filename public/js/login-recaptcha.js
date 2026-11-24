@@ -1,6 +1,7 @@
 document.querySelectorAll('[data-login-recaptcha]').forEach(container => {
     const form = container.closest('form');
     const submit = form.querySelector('[type="submit"]');
+    const action = container.dataset.captchaAction || 'log in';
     const widget = container.querySelector('[data-recaptcha-widget]');
     const status = container.querySelector('[data-recaptcha-status]');
     let widgetId;
@@ -9,7 +10,7 @@ document.querySelectorAll('[data-login-recaptcha]').forEach(container => {
     form.addEventListener('submit', event => {
         if (submitting || widgetId === undefined || !window.grecaptcha.getResponse(widgetId)) {
             event.preventDefault();
-            if (status) status.textContent = 'Complete the “I’m not a robot” check before logging in. If it does not load, check your connection and reload this page.';
+            if (status) status.textContent = 'Complete the “I’m not a robot” check to continue. If it does not load, check your connection and reload this page.';
             return;
         }
 
@@ -34,7 +35,7 @@ document.querySelectorAll('[data-login-recaptcha]').forEach(container => {
             widgetId = window.grecaptcha.render(widget, {
                 sitekey: widget.dataset.sitekey,
                 size: container.clientWidth < 304 ? 'compact' : 'normal',
-                callback: () => { status.textContent = 'Verification complete. You can log in.'; },
+                callback: () => { status.textContent = `Verification complete. You can ${action}.`; },
                 'expired-callback': () => { status.textContent = 'Verification expired. Complete the check again.'; },
                 'error-callback': loadError,
             });

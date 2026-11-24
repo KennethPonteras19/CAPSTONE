@@ -125,7 +125,7 @@
                                         <!-- Archive Account Form -->
                                         <button class="btn info btn-xs password-btn" type="button"
                                                 data-id="{{ $user['id'] }}" data-role-key="{{ $user['role_key'] }}"
-                                                data-username="{{ $user['username'] }}">
+                                                data-username="{{ $user['username'] }}" data-recovery-phone="{{ $user['recovery_phone'] }}">
                                             <i class="fa-solid fa-lock"></i> Edit Password
                                         </button>
 
@@ -281,6 +281,21 @@
                 <button class="btn warning close-modal" type="button" data-target="passwordModal">Cancel</button>
             </div>
         </form>
+        <form method="POST" action="{{ route('superadmin.system.users.recovery-phone') }}" class="modal-form" id="recoveryPhoneForm">
+            @csrf
+            @method('PUT')
+            <input type="hidden" name="_form" value="recovery_phone">
+            <input type="hidden" name="role_key" id="recoveryPhoneRoleKey">
+            <input type="hidden" name="id" id="recoveryPhoneUserId">
+            <div class="form-group">
+                <label for="accountRecoveryPhone">Recovery mobile number</label>
+                <input class="input-field" id="accountRecoveryPhone" type="tel" name="recovery_phone" maxlength="40" autocomplete="off" placeholder="09XX XXX XXXX" aria-describedby="recoveryPhoneHelp">
+                <p class="note" id="recoveryPhoneHelp">Use a mobile number you’ve confirmed belongs to this account holder. Leave it blank to remove it.</p>
+            </div>
+            <div class="modal-actions">
+                <button class="btn primary" type="submit">Save Recovery Number</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -354,10 +369,10 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 @if($errors->any())
-    @php($previousModuleInput = ['form' => old('_form'), 'role' => old('role_key'), 'id' => old('id'), 'permissions' => old('permissions', [])])
+    @php($previousModuleInput = ['form' => old('_form'), 'role' => old('role_key'), 'id' => old('id'), 'permissions' => old('permissions', []), 'recoveryPhone' => old('recovery_phone')])
     <script id="previousModuleInput" type="application/json">@json($previousModuleInput)</script>
 @endif
 <script src="{{ asset('js/module-permissions.js') }}" defer></script>
-<script src="{{ asset('js/user-password.js') }}" defer></script>
+<script src="{{ asset('js/user-password.js') }}?v={{ filemtime(public_path('js/user-password.js')) }}" defer></script>
 </body>
 </html>

@@ -34,6 +34,7 @@ use App\Http\Controllers\Auth\CustomerLoginController;
 use App\Http\Controllers\Auth\AdminLoginController;
 use App\Http\Controllers\Auth\SuperAdminLoginController;
 use App\Http\Controllers\Auth\AutoLoginController;
+use App\Http\Controllers\Auth\PasswordRecoveryController;
 
 Route::get('/', fn () => redirect()->route('login'))->name('home');
 
@@ -88,6 +89,17 @@ Route::get('/login/customer', [CustomerLoginController::class, 'showLogin'])
 Route::post('/login/customer/process', [CustomerLoginController::class, 'login'])
     ->middleware(['throttle:login', 'login.captcha'])
     ->name('login.customer.process');
+
+Route::middleware('guest:superadmin,admin,staff,customer')->group(function () {
+    Route::get('/forgot-password', [PasswordRecoveryController::class, 'create'])->name('password.recovery.create');
+    Route::post('/forgot-password', [PasswordRecoveryController::class, 'send'])
+        ->middleware(['throttle:password-recovery-send', 'login.captcha'])
+        ->block(20, 10)->name('password.recovery.send');
+    Route::get('/forgot-password/reset', [PasswordRecoveryController::class, 'edit'])->name('password.recovery.edit');
+    Route::post('/forgot-password/reset', [PasswordRecoveryController::class, 'update'])
+        ->middleware('throttle:password-recovery-verify')
+        ->block(20, 10)->name('password.recovery.update');
+});
 
 
 /*
@@ -376,6 +388,9 @@ Route::middleware([
     Route::put('/superadmin/system-users/password', [SuperAdminController::class, 'updateSystemUserPassword'])
         ->name('superadmin.system.users.password');
 
+    Route::put('/superadmin/system-users/recovery-phone', [SuperAdminController::class, 'updateRecoveryPhone'])
+        ->name('superadmin.system.users.recovery-phone');
+
     Route::patch('/superadmin/system-users/archive', [SuperAdminController::class, 'archiveSystemUser'])
         ->name('superadmin.system.users.archive');
 
@@ -491,6 +506,9 @@ Route::middleware([
 
     Route::post('/staff/customers', [StaffWorkspaceController::class, 'saveCustomer'])
         ->name('staff.customers.store');
+
+    Route::post('/staff/customers/accounts', [StaffWorkspaceController::class, 'createCustomerAccount'])
+        ->name('staff.customers.accounts.store');
 
     Route::put('/staff/customers/{customer}', [StaffWorkspaceController::class, 'saveCustomer'])
         ->name('staff.customers.update');
