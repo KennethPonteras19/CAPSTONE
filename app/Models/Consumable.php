@@ -18,8 +18,14 @@ class Consumable extends Model
 
     protected $casts = [
         'stock' => 'decimal:3',
+        'reserved_stock' => 'decimal:3',
         'minimum_stock' => 'decimal:3',
         'price' => 'decimal:2',
         'is_active' => 'boolean',
     ];
+
+    public function availableStock(): float
+    {
+        return max(0, (float) $this->stock);
+    }
 }

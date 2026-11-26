@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Consumable;
+use App\Models\OrderItem;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ConsumableController extends Controller
 {
@@ -76,21 +79,10 @@ class ConsumableController extends Controller
             'price' => 'required|numeric|min:0',
         ]);
 
-        $consumable = Consumable::findOrFail($id);
-
-        $consumable->update([
-            'name' => $validated['name'],
-
-            'category' => $validated['category'] ?? null,
-
-            'unit' => $validated['unit'],
-
-            'stock' => $validated['stock'],
-
-            'minimum_stock' => $validated['minimum_stock'],
-
-            'price' => $validated['price'],
-        ]);
+        DB::transaction(function () use ($id, $validated) {
+            $consumable = Consumable::lockForUpdate()->findOrFail($id);
+            $consumable->update($validated + ['category' => null]);
+        });
 
         return redirect()
             ->route('inventory.management')
@@ -136,9 +128,13 @@ class ConsumableController extends Controller
 
     public function destroy($id)
     {
-        $consumable = Consumable::findOrFail($id);
-
-        $consumable->delete();
+        DB::transaction(function () use ($id) {
+            $consumable = Consumable::lockForUpdate()->findOrFail($id);
+            if (OrderItem::onOpenOrders()->where('consumable_id', $consumable->id)->exists()) {
+                throw ValidationException::withMessages(['delete' => 'This consumable is on an open order and cannot be deleted.']);
+            }
+            $consumable->delete();
+        });
 
         return redirect()
             ->route('inventory.management')

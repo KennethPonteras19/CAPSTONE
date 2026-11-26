@@ -37,6 +37,11 @@ class Product extends Model
         return str_starts_with($this->image_path ?? '', 'images/products/');
     }
 
+    public function availableStock(): int
+    {
+        return max(0, (int) $this->stock);
+    }
+
     public function boxesInStock(?int $quantity = null): ?int
     {
         $unitsPerBox = (int) $this->units_per_box;

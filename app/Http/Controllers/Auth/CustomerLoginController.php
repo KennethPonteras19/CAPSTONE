@@ -4,20 +4,13 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
 class CustomerLoginController extends Controller
 {
-    public function showLogin(Request $request)
+    public function showLogin()
     {
-        if (config('customer.evaluation_mode') && $request->boolean('evaluation')) {
-            $request->session()->forget(['customer_evaluation_logged_out', 'customer_evaluation_id']);
-
-            return redirect()->route('customer.home');
-        }
-
         return view('auth.login-customer');
     }
 

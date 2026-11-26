@@ -31,14 +31,15 @@ html body.customer-theme .storefront-header .navigation .nav-item.active .custom
 html body.customer-theme .storefront-header .navigation .nav-item:hover:not(.active) { background: var(--tmta-blue-soft); color: var(--tmta-link); }
 html body.customer-theme :is(.add-product, .cart-button, .checkout-button, .cart-checkout-button, .place-order-button, .empty-cart button) { background: var(--tmta-action); border-color: var(--tmta-action); color: #fff; }
 html body.customer-theme :is(.add-product, .cart-button, .checkout-button, .cart-checkout-button, .place-order-button, .empty-cart button):hover:not(:disabled) { background: var(--tmta-action-hover); border-color: var(--tmta-action-hover); color: #fff; }
-html body.customer-theme .choose-options {
+html body.customer-theme .add-product.is-available {
     --tmta-action: #15803d;
     --tmta-action-hover: #166534;
 }
+html body.customer-theme .add-product.is-out-of-stock { opacity: 1; }
 html body.customer-theme .order-category.selected { background: var(--tmta-blue); border-color: var(--tmta-blue); color: #fff; }
 html body.customer-theme .fulfillment-option.selected { background: var(--tmta-blue-soft); border-color: var(--tmta-link); color: var(--shop-ink); }
-html body.customer-theme :is(.section-heading a, .storefront-help a, .service-dialog-content a) { color: var(--tmta-link); }
-html body.customer-theme :is(.section-heading a, .storefront-help a, .service-dialog-content a):hover { color: var(--shop-ink); }
+html body.customer-theme :is(.section-heading a, .storefront-help a, .service-dialog-content a):where(:not(.storefront-login)) { color: var(--tmta-link); }
+html body.customer-theme :is(.section-heading a, .storefront-help a, .service-dialog-content a):where(:not(.storefront-login)):hover { color: var(--shop-ink); }
 html body.customer-theme .remove-cart-item { text-decoration: none; }
 
 /* Home hero and department accents. */

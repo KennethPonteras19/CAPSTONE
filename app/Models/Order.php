@@ -2,17 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
-    public const PAYMENT_METHODS = ['Cash', 'Online', 'Cheque'];
+    public const PAYMENT_METHODS = ['Cash', 'Online'];
+
+    public const POS_PAYMENT_METHODS = [...self::PAYMENT_METHODS, 'Charge'];
 
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
         return ['placed_at' => 'datetime', 'completed_at' => 'datetime', 'scheduled_at' => 'datetime',
+            'payment_reference_due_at' => 'datetime', 'payment_reference_submitted_at' => 'datetime',
+            'payment_reference_expired_at' => 'datetime', 'stock_reserved' => 'boolean',
             'subtotal' => 'decimal:2', 'discount_amount' => 'decimal:2',
             'delivery_fee' => 'decimal:2', 'total_amount' => 'decimal:2', 'paid_amount' => 'decimal:2'];
     }
@@ -40,6 +45,41 @@ class Order extends Model
     public function isDraft(): bool
     {
         return in_array($this->status, ['Held', 'Quotation'], true);
+    }
+
+    public function scopePlacedOnline(Builder $query): Builder
+    {
+        return $query->whereNull('staff_id')->whereNotNull('scheduled_at');
+    }
+
+    public function isPlacedOnline(): bool
+    {
+        return $this->staff_id === null && $this->scheduled_at !== null;
+    }
+
+    public function hasOnlinePaymentBalance(): bool
+    {
+        return $this->isPlacedOnline() && $this->payment_method === 'Online'
+            && $this->status !== 'Cancelled' && $this->balance > 0;
+    }
+
+    public function isAwaitingPaymentReference(): bool
+    {
+        return $this->status === 'Pending' && $this->hasOnlinePaymentBalance()
+            && $this->payment_reference_due_at !== null && $this->customer_payment_reference === null
+            && (float) $this->paid_amount === 0.0;
+    }
+
+    public function paymentReferenceHasExpired(): bool
+    {
+        return $this->isAwaitingPaymentReference() && $this->payment_reference_due_at->lte(now());
+    }
+
+    public function scopeDueForPaymentReferenceExpiry(Builder $query): Builder
+    {
+        return $query->placedOnline()->where('status', 'Pending')->where('payment_method', 'Online')
+            ->whereNull('customer_payment_reference')->where('paid_amount', 0)->where('total_amount', '>', 0)
+            ->where('payment_reference_due_at', '<=', now());
     }
 
     public function getBalanceAttribute(): float

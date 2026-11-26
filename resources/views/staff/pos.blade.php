@@ -153,10 +153,9 @@
                     <div class="form-grid">
             <label for="paymentMethod">Payment Method
                 <select id="paymentMethod">
-                    <option>Cash</option>
-                    <option>Online</option>
-                    <option>Cheque</option>
-                    <option value="Charge">Charge (Pay Later)</option>
+                    @foreach(\App\Models\Order::POS_PAYMENT_METHODS as $method)
+                        <option value="{{ $method }}">{{ $method === 'Charge' ? 'Charge (Pay Later)' : $method }}</option>
+                    @endforeach
                 </select>
             </label>
 
@@ -165,7 +164,7 @@
             </label>
 
             <label class="full" for="paymentReference">Payment Reference
-                <input id="paymentReference" maxlength="255" placeholder="Required for Online / Cheque">
+                <input id="paymentReference" maxlength="255" placeholder="Required for Online">
             </label>
 
             <label class="full" for="orderNotes">Notes

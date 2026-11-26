@@ -165,11 +165,16 @@
                         <h2>Delivery Address &amp; Landmarks</h2>
 
                         <div class="schedule-fields">
-                            <div class="checkout-field">
+                            <div class="checkout-field" id="deliveryAddressField">
                                 <label for="address">Exact delivery address</label>
                                 <textarea id="address" rows="3" maxlength="2000" minlength="8" required
-                                    aria-describedby="deliveryAddressHelp" autocomplete="shipping street-address">{{ $customer->address }}</textarea>
-                                <small class="address-help" id="deliveryAddressHelp">Include the house or building number, street, barangay, and city or municipality.</small>
+                                    aria-describedby="deliveryAddressHelp" autocomplete="shipping street-address"
+                                    aria-controls="deliveryAddressSuggestions">{{ $customer->address }}</textarea>
+                                <ul id="deliveryAddressSuggestions" class="checkout-address-suggestions" aria-label="Matching delivery addresses"
+                                    data-url="{{ route('customer.checkout.address-suggestions') }}" hidden></ul>
+                                <small id="deliveryAddressSearchStatus" class="address-help checkout-address-status" role="status"></small>
+                                <small id="deliveryAddressSource" class="address-help" hidden>Address data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></small>
+                                <small class="address-help" id="deliveryAddressHelp">Type a street, barangay, or city to search. Include the house or building number in the final address.</small>
                             </div>
                             <div class="checkout-field">
                                 <label for="deliveryLandmarks">Landmarks and directions (optional)</label>
@@ -351,7 +356,7 @@
                                     <option value="{{ $method }}">{{ $method }}</option>
                                 @endforeach
                             </select>
-                            <small class="payment-help" id="paymentHelp">Your order will be marked unpaid until the store records your payment.</small>
+                            <small class="payment-help" id="paymentHelp">Online orders give you {{ config('customer.payment_reference_minutes') }} minutes after checkout to submit your payment reference. Staff verify the payment.</small>
                         </div>
                     </div>
 
@@ -428,6 +433,11 @@
                         </div>
 
 
+
+                        <label class="checkout-privacy-notice" for="checkoutPrivacyAcknowledgment">
+                            <input type="checkbox" id="checkoutPrivacyAcknowledgment" name="privacy_acknowledged" required>
+                            <span>I acknowledge that TMTA uses my name and contact number to process this order.</span>
+                        </label>
 
                         <button
                             type="button"
@@ -1022,6 +1032,9 @@
             const paymentMethod = document.getElementById('customerPaymentMethod');
             if (!paymentMethod.reportValidity()) return;
 
+            const privacyAcknowledgment = document.getElementById('checkoutPrivacyAcknowledgment');
+            if (!privacyAcknowledgment.reportValidity()) return;
+
             placingOrder = true;
             const button = document.querySelector('.place-order-button');
             button.disabled = true;
@@ -1031,6 +1044,7 @@
                     version: customerCart.version,
                     fulfillment: fulfillmentMethod,
                     payment_method: paymentMethod.value,
+                    privacy_acknowledged: privacyAcknowledgment.checked,
                     name: customerName,
                     phone: customerContact,
                     address: fulfillmentMethod === 'delivery' ? document.getElementById('address').value.trim() : null,
@@ -1039,7 +1053,6 @@
                     time: '08:00',
                     items: cart.map(item => ({item_type: item.item_type, item_id: item.id, quantity: item.quantity, expected_price: item.price}))
                 });
-                alert('Order placed successfully! Order number: ' + result.number);
                 window.location.href = result.redirect;
             } catch (error) {
                 alert(error.message);
@@ -1049,6 +1062,85 @@
         }
 
 
+
+        function initializeAddressSuggestions() {
+            const suggestions = document.getElementById('deliveryAddressSuggestions');
+            const field = document.getElementById('deliveryAddressField');
+            const address = document.getElementById('address');
+            const status = document.getElementById('deliveryAddressSearchStatus');
+            const source = document.getElementById('deliveryAddressSource');
+            let timer;
+            let search;
+
+            function dismissSuggestions() {
+                window.clearTimeout(timer);
+                search?.abort();
+                suggestions.hidden = true;
+                source.hidden = true;
+                status.textContent = '';
+            }
+
+            async function findAddresses(query) {
+                const requestSearch = new AbortController();
+                search = requestSearch;
+                status.textContent = 'Searching addresses…';
+
+                try {
+                    const result = await CustomerWorkspace.request(suggestions.dataset.url, 'POST', {query}, requestSearch.signal);
+                    if (requestSearch.signal.aborted) return;
+
+                    suggestions.replaceChildren(...result.addresses.map(label => {
+                        const item = document.createElement('li');
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.textContent = label;
+                        item.append(button);
+                        return item;
+                    }));
+                    suggestions.hidden = result.addresses.length === 0;
+                    source.hidden = suggestions.hidden;
+                    status.textContent = suggestions.hidden ? 'No matching addresses. You can enter your address manually.' : '';
+                } catch {
+                    if (!requestSearch.signal.aborted) status.textContent = 'Address suggestions are unavailable. You can enter your address manually.';
+                }
+            }
+
+            function queueAddressSearch(event) {
+                dismissSuggestions();
+                const query = address.value.replace(/\s+/g, ' ').trim();
+                if (event.isComposing || query.length < 3 || query.length > 200) return;
+
+                timer = window.setTimeout(() => findAddresses(query), 325);
+            }
+
+            address.addEventListener('input', queueAddressSearch);
+            address.addEventListener('compositionend', queueAddressSearch);
+            field.addEventListener('focusout', event => {
+                if (!field.contains(event.relatedTarget)) dismissSuggestions();
+            });
+            field.addEventListener('keydown', event => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    address.focus();
+                    dismissSuggestions();
+                } else if (!suggestions.hidden && event.key === 'ArrowDown' && event.target === address
+                    && address.selectionEnd === address.value.length) {
+                    event.preventDefault();
+                    suggestions.querySelector('button')?.focus();
+                }
+            });
+            suggestions.addEventListener('pointerdown', event => {
+                if (event.target.closest('button')) event.preventDefault();
+            });
+            suggestions.addEventListener('click', event => {
+                const choice = event.target.closest('button');
+                if (!choice) return;
+
+                address.value = choice.textContent;
+                address.focus();
+                dismissSuggestions();
+            });
+        }
 
         /* =========================================
            PAGE LOAD
@@ -1061,6 +1153,8 @@
                 setMinimumDates();
 
                 loadCart();
+
+                initializeAddressSuggestions();
 
                 changeFulfillment(
                     "pickup"

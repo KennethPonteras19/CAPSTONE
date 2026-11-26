@@ -167,9 +167,10 @@ class SalesController extends Controller
 
                 $qty = (int) $validated['qty'];
 
-                if ($qty > $product->stock) {
+                $available = $product->availableStock();
+                if ($qty > $available) {
                     throw new \RuntimeException(
-                        "Insufficient stock for {$product->name}. Available: {$product->stock}."
+                        "Insufficient stock for {$product->name}. Available: {$available}."
                     );
                 }
 
@@ -265,9 +266,10 @@ class SalesController extends Controller
                         );
                     }
 
-                    if ($qty > $product->stock) {
+                    $available = $product->availableStock();
+                    if ($qty > $available) {
                         throw new \RuntimeException(
-                            "Insufficient stock for {$product->name}. Available: {$product->stock}."
+                            "Insufficient stock for {$product->name}. Available: {$available}."
                         );
                     }
 

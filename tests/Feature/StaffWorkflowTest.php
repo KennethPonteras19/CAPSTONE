@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\Consumable;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
@@ -65,14 +66,15 @@ class StaffWorkflowTest extends TestCase
         $this->assertEquals('200.50', $order->total_amount);
         $this->assertEquals('200.50', $order->paid_amount);
         $this->assertSame('Test Cashier', $order->staff_name);
-        $this->assertSame(8, $product->fresh()->stock);
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
         $this->assertDatabaseHas('sales', ['order_id' => $order->id, 'qty' => 2, 'total_amount' => 200.50, 'paid_amount' => 200.50]);
         $this->assertDatabaseHas('order_payments', ['order_id' => $order->id, 'amount' => 200.50, 'tendered' => 1000]);
         $this->get('/dashboardstaff')->assertOk()->assertViewHas('metrics', fn ($metrics) => !array_key_exists('Items Sold Today', $metrics) && $metrics['Transactions Today'] == 1);
         $this->get('/transactions')->assertOk()->assertSee($order->number)->assertSee('200.50');
         $this->get('/staff/orders/'.$order->id)->assertOk()->assertSee('Cement')->assertSee('799.50');
         $this->get('/staff/inventory')->assertOk()->assertSee('Cement');
-        $this->getJson('/staff/catalog')->assertOk()->assertJsonFragment(['stock' => 8]);
+        $this->getJson('/staff/catalog')->assertOk()->assertJsonFragment(['stock' => 10]);
     }
 
     public function test_insufficient_stock_rolls_back_the_entire_cart(): void
@@ -115,7 +117,8 @@ class StaffWorkflowTest extends TestCase
         $this->postJson('/pos/checkout', $data)->assertOk()->assertJsonPath('number', $first);
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_payments', 1);
-        $this->assertSame(8, $product->fresh()->stock);
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
         $second = $this->postJson('/pos/checkout', $this->payload($product))->assertOk()->json('number');
         $this->assertNotSame($first, $second);
     }
@@ -162,17 +165,20 @@ class StaffWorkflowTest extends TestCase
         $order = Order::firstOrFail();
         $this->assertSame('Held', $order->status);
         $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(0, $product->fresh()->reserved_stock);
         $this->assertDatabaseCount('sales', 0);
         $this->get('/pos?order='.$order->id)->assertOk()->assertSee($order->number);
         $product->update(['price' => '125.00']);
         $this->postJson('/pos/checkout', $this->payload($product, ['order_id' => $order->id, 'version' => 1]))->assertOk();
         $this->assertEquals('250.00', $order->fresh()->total_amount);
-        $this->assertSame(8, $product->fresh()->stock);
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
         $this->assertDatabaseCount('orders', 1);
         $this->postJson('/pos/checkout', $this->payload($product, ['order_id' => $order->id, 'version' => 1]))->assertUnprocessable();
         $this->postJson('/pos/checkout', $this->payload($product, ['action' => 'quote']))->assertOk();
         $this->assertDatabaseHas('orders', ['status' => 'Quotation', 'paid_amount' => 0]);
-        $this->assertSame(8, $product->fresh()->stock);
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
     }
 
     public function test_discounts_delivery_partial_payment_and_followup_payment_reconcile(): void
@@ -188,6 +194,9 @@ class StaffWorkflowTest extends TestCase
         $this->assertEquals('260.00', $order->total_amount);
         $this->assertEquals('20.00', $order->discount_amount);
         $this->assertSame('Partial', $order->payment_status);
+        $this->postJson(route('staff.orders.payment', $order), ['request_key' => (string) Str::uuid(),
+            'method' => 'Cheque', 'amount' => 160, 'reference' => 'OLD-METHOD'])
+            ->assertUnprocessable()->assertJsonValidationErrors('method');
         $this->assertEquals(260, Sale::sum('total_amount'));
         $this->assertEquals(100, Sale::sum('paid_amount'));
         $payment = ['request_key' => (string) Str::uuid(), 'method' => 'Cash', 'amount' => 700];
@@ -203,15 +212,17 @@ class StaffWorkflowTest extends TestCase
         $this->get('/transactions?payment_status=Partial')->assertOk()->assertDontSee($order->number);
     }
 
-    public function test_unpaid_cancellation_restores_stock_once_and_removes_revenue(): void
+    public function test_unpaid_cancellation_releases_stock_once_and_removes_revenue(): void
     {
-        $product = $this->product(['stock' => 2]);
+        $product = $this->product(['stock' => 2, 'status' => 'Low Stock']);
         $this->postJson('/pos/checkout', $this->payload($product, ['type' => 'Pickup', 'customer_id' => $this->customer()->id, 'payment_method' => 'Charge', 'amount_tendered' => 0]))->assertOk();
         $order = Order::firstOrFail();
-        $this->assertSame('Out of Stock', $product->fresh()->status);
+        $this->assertSame(2, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
+        $this->assertSame('Low Stock', $product->fresh()->status);
         $this->patch(route('staff.orders.status', $order), ['status' => 'Cancelled', 'version' => 1])->assertSessionHasNoErrors();
         $this->assertSame(2, $product->fresh()->stock);
-        $this->assertSame('Low Stock', $product->fresh()->status);
+        $this->assertSame(0, $product->fresh()->reserved_stock);
         $this->assertDatabaseCount('sales', 0);
         $this->patchJson(route('staff.orders.status', $order), ['status' => 'Cancelled', 'version' => 2])->assertUnprocessable();
         $this->assertSame(2, $product->fresh()->stock);
@@ -220,27 +231,129 @@ class StaffWorkflowTest extends TestCase
     public function test_paid_order_cannot_be_cancelled_and_fulfillment_follows_valid_transitions(): void
     {
         $product = $this->product();
-        $this->postJson('/pos/checkout', $this->payload($product, ['type' => 'Delivery', 'customer_id' => $this->customer()->id, 'address' => 'Silang, Cavite', 'delivery_fee' => 0]))->assertOk();
+        $consumable = Consumable::create(['name' => 'Sealant', 'unit' => 'L', 'stock' => 2.5, 'price' => 40, 'is_active' => true]);
+        $data = $this->payload($product, ['type' => 'Delivery', 'customer_id' => $this->customer()->id, 'address' => 'Silang, Cavite', 'delivery_fee' => 0]);
+        $data['items'][] = ['item_type' => 'consumable', 'item_id' => $consumable->id, 'quantity' => 0.75];
+        $this->postJson('/pos/checkout', $data)->assertOk();
         $order = Order::firstOrFail();
         $this->patchJson(route('staff.orders.status', $order), ['status' => 'Cancelled', 'version' => 1])->assertUnprocessable();
         $this->patchJson(route('staff.orders.status', $order), ['status' => 'Completed', 'version' => 1])->assertUnprocessable();
         foreach (['Processing', 'Ready', 'Out for Delivery', 'Completed'] as $index => $status) {
             $this->patch(route('staff.orders.status', $order), ['status' => $status, 'version' => $index + 1])->assertSessionHasNoErrors();
+            $this->assertSame($status === 'Processing' ? 10 : 8, $product->fresh()->stock);
+            $this->assertEquals($status === 'Processing' ? 2.5 : 1.75, $consumable->fresh()->stock);
+            $this->assertSame($status === 'Processing', $order->fresh()->stock_reserved);
         }
         $this->assertNotNull($order->fresh()->completed_at);
         $this->assertDatabaseHas('sales', ['order_id' => $order->id, 'status' => 'Completed']);
+        $this->patchJson(route('staff.orders.status', $order), ['status' => 'Completed', 'version' => $order->fresh()->version])
+            ->assertUnprocessable();
         $this->assertSame(8, $product->fresh()->stock);
+        $this->assertSame(8, $product->fresh()->availableStock());
+        $this->assertEquals(1.75, $consumable->fresh()->stock);
+        $this->assertSame(1.75, $consumable->fresh()->availableStock());
     }
 
     public function test_delivery_charge_partial_and_electronic_payments_validate_required_details(): void
     {
         $product = $this->product();
+        $this->get(route('pos'))->assertOk()->assertDontSee('value="Cheque"', false);
+        $this->postJson('/pos/checkout', $this->payload($product, ['payment_method' => 'Cheque', 'reference' => 'OLD-METHOD']))
+            ->assertUnprocessable()->assertJsonValidationErrors('payment_method');
         foreach ([['type' => 'Delivery'], ['payment_method' => 'Charge', 'amount_tendered' => 0], ['amount_tendered' => 1]] as $overrides) {
             $this->postJson('/pos/checkout', $this->payload($product, $overrides))->assertUnprocessable();
         }
         $this->postJson('/pos/checkout', $this->payload($product, ['payment_method' => 'Online']))->assertUnprocessable()->assertJsonValidationErrors('reference');
         $this->postJson('/pos/checkout', $this->payload($product, ['payment_method' => 'Online', 'reference' => 'REF-1']))->assertUnprocessable();
         $this->postJson('/pos/checkout', $this->payload($product, ['payment_method' => 'Online', 'reference' => 'REF-1', 'amount_tendered' => 200.50]))->assertOk();
+    }
+
+    public function test_existing_orders_that_already_deducted_stock_can_complete_or_cancel(): void
+    {
+        $product = $this->product(['stock' => 6]);
+        $prior = [
+            'type' => 'Pickup', 'customer_name' => 'Buyer', 'payment_method' => 'Cash',
+            'staff_id' => $this->staff->id, 'staff_name' => $this->staff->name,
+            'subtotal' => 200.50, 'total_amount' => 200.50, 'placed_at' => now(),
+        ];
+        $paid = Order::create($prior + ['number' => 'LEGACY-PAID', 'request_key' => (string) Str::uuid(), 'status' => 'Ready',
+            'payment_status' => 'Paid', 'paid_amount' => 200.50]);
+        $unpaid = Order::create($prior + ['number' => 'LEGACY-UNPAID', 'request_key' => (string) Str::uuid(), 'status' => 'Pending',
+            'payment_status' => 'Unpaid', 'paid_amount' => 0]);
+
+        foreach ([$paid, $unpaid] as $order) {
+            $order->items()->create(['product_id' => $product->id, 'name' => $product->name,
+                'quantity' => 2, 'unit_price' => 100.25, 'total_amount' => 200.50]);
+        }
+
+        $this->patch(route('staff.orders.status', $paid), ['status' => 'Completed', 'version' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(6, $product->fresh()->stock);
+        $this->patch(route('staff.orders.status', $unpaid), ['status' => 'Cancelled', 'version' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(8, $product->fresh()->stock);
+    }
+
+    public function test_admin_can_update_or_sell_on_hand_stock_before_ready_but_cannot_delete_open_order_items(): void
+    {
+        $product = $this->product(['stock_unit' => 'bag', 'stock' => 2]);
+        $this->postJson('/pos/checkout', $this->payload($product))->assertOk();
+        $admin = Admin::create(['name' => 'Admin', 'username' => 'admin', 'email' => 'admin@example.test',
+            'password' => 'password123', 'is_active' => true]);
+        $this->actingAs($admin, 'admin');
+        $this->postJson(route('products.store'), ['id' => $product->id, 'name' => $product->name,
+            'category' => $product->category, 'stock' => 1, 'stock_unit' => 'bag', 'price' => 100.25])
+            ->assertRedirect(route('product.management'))->assertSessionHasNoErrors();
+        $this->deleteJson(route('products.delete', $product))->assertUnprocessable()->assertJsonValidationErrors('delete');
+        $this->post('/sales/store', ['product_id' => $product->id, 'qty' => 1, 'payment_status' => 'Paid'])->assertSessionHas('success');
+        $this->assertSame(0, $product->fresh()->stock);
+    }
+
+    public function test_ready_fails_atomically_if_another_order_used_the_stock_and_can_be_retried_after_restock(): void
+    {
+        $otherProduct = $this->product(['name' => 'Steel', 'stock' => 2]);
+        $product = $this->product(['stock' => 2]);
+        $this->postJson('/pos/checkout', $this->payload($product))->assertOk();
+        $first = Order::sole();
+        $data = $this->payload($product);
+        $data['items'][] = ['product_id' => $otherProduct->id, 'quantity' => 2];
+        $this->postJson('/pos/checkout', $data)->assertOk();
+        $second = Order::latest('id')->firstOrFail();
+        foreach ([$first, $second] as $order) {
+            $this->patch(route('staff.orders.status', $order), ['status' => 'Processing', 'version' => 1])
+                ->assertSessionHasNoErrors();
+        }
+        $this->assertSame(2, $product->fresh()->availableStock());
+        $this->patch(route('staff.orders.status', $first), ['status' => 'Ready', 'version' => 2])
+            ->assertSessionHasNoErrors();
+        $this->patchJson(route('staff.orders.status', $second), ['status' => 'Ready', 'version' => 2])
+            ->assertUnprocessable()->assertJsonValidationErrors('order')->assertSee('Cement has 0 in stock');
+        $this->assertSame('Processing', $second->fresh()->status);
+        $this->assertSame(2, $otherProduct->fresh()->stock);
+        $this->assertSame(2, $otherProduct->fresh()->reserved_stock);
+        $product->refresh()->update(['stock' => 2]);
+        $this->patch(route('staff.orders.status', $second), ['status' => 'Ready', 'version' => 2])
+            ->assertSessionHas('success', 'Order status updated.');
+        $this->assertSame('Ready', $second->fresh()->status);
+        $this->assertSame(0, $product->fresh()->stock);
+        $this->assertSame(0, $otherProduct->fresh()->stock);
+    }
+
+    public function test_cancelling_an_unpaid_ready_order_restores_stock_once(): void
+    {
+        $product = $this->product(['stock' => 2]);
+        $this->postJson('/pos/checkout', $this->payload($product, ['customer_id' => $this->customer()->id,
+            'payment_method' => 'Charge', 'amount_tendered' => 0]))->assertOk();
+        $order = Order::sole();
+        foreach (['Processing', 'Ready'] as $index => $status) {
+            $this->patch(route('staff.orders.status', $order), ['status' => $status, 'version' => $index + 1])
+                ->assertSessionHasNoErrors();
+        }
+        $this->assertSame(0, $product->fresh()->stock);
+        $this->patch(route('staff.orders.status', $order), ['status' => 'Cancelled', 'version' => 3])
+            ->assertSessionHasNoErrors();
+        $this->patchJson(route('staff.orders.status', $order), ['status' => 'Cancelled', 'version' => 4])
+            ->assertUnprocessable();
+        $this->assertSame(2, $product->fresh()->stock);
+        $this->assertSame(0, $product->fresh()->reserved_stock);
     }
 
     public function test_customer_contact_creation_update_and_escaping(): void
@@ -278,11 +391,18 @@ class StaffWorkflowTest extends TestCase
 
     public function test_staff_can_create_a_customer_login_with_an_sms_recovery_number(): void
     {
+        $purchase = $this->postJson('/pos/checkout', $this->payload($this->product(), [
+            'customer_name' => 'José Dela Cruz', 'customer_phone' => '0917 123 4567',
+        ]))->assertOk()->json('number');
+        $contact = Customer::sole();
+        $this->assertNull($contact->password);
+
         $this->get('/customers')->assertOk()
             ->assertSeeInOrder(['Add Customer', 'Create Customer Account'])
             ->assertSee('action="'.route('staff.customers.accounts.store').'"', false);
 
         $this->post(route('staff.customers.accounts.store'), [
+            'receipt_number' => $purchase,
             'full_name' => 'José Dela Cruz',
             'username' => 'customer.login',
             'contact_number' => '0917 123 4567',
@@ -294,6 +414,8 @@ class StaffWorkflowTest extends TestCase
         ])->assertSessionHas('success')->assertSessionHasNoErrors();
 
         $customer = Customer::where('username', 'customer.login')->sole();
+        $this->assertSame($contact->id, $customer->id);
+        $this->assertDatabaseCount('customers', 1);
         $this->assertSame('José Dela Cruz', $customer->name);
         $this->assertSame('0917 123 4567', $customer->phone);
         $this->assertSame('+639171234567', $customer->recovery_phone);
@@ -321,9 +443,13 @@ class StaffWorkflowTest extends TestCase
         $route = route('staff.customers.accounts.store');
         $this->from('/customers')->post($route, ['password' => 'too-short-but-redacted'])
             ->assertRedirect(route('customers').'#customerAccountForm')
-            ->assertSessionHasErrorsIn('customerAccount', ['full_name', 'username', 'contact_number'])
+            ->assertSessionHasErrorsIn('customerAccount', ['receipt_number', 'full_name', 'username', 'contact_number'])
             ->assertSessionMissing('_old_input.password');
+
+        $product = $this->product();
+        $purchase = $this->postJson('/pos/checkout', $this->payload($product))->assertOk()->json('number');
         $valid = [
+            'receipt_number' => $purchase,
             'full_name' => 'Customer Account', 'username' => 'customer.login',
             'contact_number' => '09171234567', 'password' => 'customer-password',
         ];
@@ -331,6 +457,7 @@ class StaffWorkflowTest extends TestCase
             'contact_number' => '555',
             'username' => $this->staff->username,
             'password' => 'short',
+            'receipt_number' => 'MISSING-RECEIPT',
         ] as $field => $invalid) {
             $this->post($route, array_replace($valid, [$field => $invalid]))
                 ->assertSessionHasErrorsIn('customerAccount', $field);
@@ -339,6 +466,49 @@ class StaffWorkflowTest extends TestCase
 
         $this->post($route, $valid)->assertSessionHasNoErrors();
         $this->post($route, $valid)->assertSessionHasErrorsIn('customerAccount', 'username');
+        $this->post($route, array_replace($valid, ['username' => 'second.account']))
+            ->assertSessionHasErrorsIn('customerAccount', 'receipt_number');
+        $this->assertDatabaseCount('customers', 1);
+        $this->assertSame(Customer::sole()->id, Order::where('number', $purchase)->sole()->customer_id);
+    }
+
+    public function test_staff_account_creation_rejects_receipts_without_a_paid_in_store_purchase(): void
+    {
+        $product = $this->product();
+        $this->postJson('/pos/checkout', $this->payload($product, ['action' => 'hold']))->assertOk();
+        $this->postJson('/pos/checkout', $this->payload($product, ['customer_name' => 'Buyer',
+            'payment_method' => 'Charge', 'amount_tendered' => 0]))->assertOk();
+        Order::create(['number' => 'ONLINE-RECEIPT', 'request_key' => (string) Str::uuid(),
+            'staff_name' => 'Customer order', 'type' => 'Pickup', 'status' => 'Completed', 'subtotal' => 100,
+            'total_amount' => 100, 'paid_amount' => 100, 'payment_status' => 'Paid', 'placed_at' => now(),
+            'scheduled_at' => now()->addDay()]);
+
+        foreach (Order::pluck('number') as $receipt) {
+            $this->post(route('staff.customers.accounts.store'), [
+                'receipt_number' => $receipt, 'full_name' => 'Buyer', 'username' => 'store.buyer',
+                'contact_number' => '09171234567', 'password' => 'customer-password',
+            ])->assertSessionHasErrorsIn('customerAccount', 'receipt_number');
+        }
+        $this->assertDatabaseMissing('customers', ['username' => 'store.buyer']);
+    }
+
+    public function test_existing_pos_placeholder_can_receive_a_customer_login_without_losing_purchase_history(): void
+    {
+        $contact = Customer::create(['name' => 'Legacy Buyer', 'username' => 'legacy-buyer-ab12cd34',
+            'email' => 'pos+ab12cd34ef56@customers.local', 'password' => Str::random(40), 'is_active' => true]);
+        $purchase = $this->postJson('/pos/checkout', $this->payload($this->product(), [
+            'customer_id' => $contact->id, 'type' => 'Delivery', 'address' => 'Silang, Cavite', 'delivery_fee' => 50,
+        ]))->assertOk()->json('number');
+        $details = ['receipt_number' => $purchase, 'full_name' => $contact->name, 'username' => 'legacy.login',
+            'contact_number' => '09171234567', 'password' => 'customer-password'];
+
+        $this->post(route('staff.customers.accounts.store'), array_replace($details, ['full_name' => 'Different Buyer']))
+            ->assertSessionHasErrorsIn('customerAccount', 'full_name');
+        $this->post(route('staff.customers.accounts.store'), $details)->assertSessionHasNoErrors();
+
+        $this->assertSame('legacy.login', $contact->fresh()->username);
+        $this->assertNull($contact->fresh()->email);
+        $this->assertSame($contact->id, Order::where('number', $purchase)->sole()->customer_id);
         $this->assertDatabaseCount('customers', 1);
     }
 

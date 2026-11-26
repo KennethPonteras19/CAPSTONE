@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OrderItem;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -259,8 +260,15 @@ class ProductController extends Controller
 
     public function destroy($id)
     {
-        $product = Product::findOrFail($id);
-        $product->delete();
+        $product = DB::transaction(function () use ($id) {
+            $product = Product::lockForUpdate()->findOrFail($id);
+            if (OrderItem::onOpenOrders()->where('product_id', $product->id)->exists()) {
+                throw ValidationException::withMessages(['delete' => 'This product is on an open order and cannot be deleted.']);
+            }
+            $product->delete();
+
+            return $product;
+        });
         if ($product->image_path && ! $product->hasBundledImage()) {
             Storage::disk('public')->delete($product->image_path);
         }

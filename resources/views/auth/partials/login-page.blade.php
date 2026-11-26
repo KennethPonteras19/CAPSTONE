@@ -56,8 +56,8 @@
                 <button type="submit" class="login-btn">Sign in</button>
             </form>
 
-            @if(config('customer.evaluation_mode'))
-                <a class="master-link" href="{{ route('login.customer', ['evaluation' => 1]) }}">Continue as evaluation visitor</a>
+            @if($role === 'customer' || (!$role && !$masterLogin))
+                <p class="recovery-copy">New to TMTA? Make your first purchase at the store. Staff provide online accounts to eligible returning customers.</p>
             @endif
 
             @if($role === 'superadmin')

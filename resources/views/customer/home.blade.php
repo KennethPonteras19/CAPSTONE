@@ -9,6 +9,11 @@
 
 <body class="dashboard-theme customer-theme customer-home">
 
+@php
+    $showShoppingLinks = ($guestStorefront ?? false) || \App\Support\ModuleAccess::allows('customer', 'order');
+    $orderRoute = ($guestStorefront ?? false) ? 'storefront.order' : 'customer.order';
+@endphp
+
 <div class="app">
 
     <!-- SIDEBAR -->
@@ -24,7 +29,7 @@
             <h1>Great projects<br>start with the<br><em>right supplies.</em></h1>
             <p class="home-welcome-description">The everyday essentials. The finishing touches. Everything you need to turn “one day” into day one.</p>
             <div class="home-welcome-actions">
-                @module('customer', 'order')<a class="home-primary-link" href="{{ route('customer.order') }}">Find your supplies <span aria-hidden="true">↗</span></a>@endmodule
+                @if($showShoppingLinks)<a class="home-primary-link" href="{{ route($orderRoute) }}">Find your supplies <span aria-hidden="true">↗</span></a>@endif
                 <a class="home-secondary-link" href="#departments">Explore departments <span aria-hidden="true">↓</span></a>
             </div>
             <div class="home-welcome-footer"><span>HARDWARE &amp; CONSTRUCTION</span><span class="home-brand-stamp" aria-hidden="true">TMTA<span>LET'S BUILD.</span></span></div>
@@ -43,8 +48,8 @@
                                 <h2>{{ $product['name'] }}</h2>
                                 <p class="slide-description">{{ $product['category'] }} supplies for your next project.</p>
                                 <p class="slide-price">₱{{ number_format($product['price'], 2) }} <span>/ {{ $product['unit'] }}</span></p>
-                                @if(\App\Support\ModuleAccess::allows('customer', 'order'))
-                                    <a class="slide-cta" href="{{ route('customer.order', ['search' => $product['name']]) }}">Shop this product <span aria-hidden="true">→</span></a>
+                                @if($showShoppingLinks)
+                                    <a class="slide-cta" href="{{ route($orderRoute, ['search' => $product['name']]) }}">Shop this product <span aria-hidden="true">→</span></a>
                                 @endif
                             </div>
 
@@ -85,8 +90,8 @@
                         <p class="slide-eyebrow">TMTA Construction Supply</p>
                         <h2>Build your next project</h2>
                         <p class="slide-product-name">Quality products for your next project.</p>
-                        @if(\App\Support\ModuleAccess::allows('customer', 'order'))
-                            <a class="slide-cta" href="{{ route('customer.order') }}">Browse products <span aria-hidden="true">→</span></a>
+                        @if($showShoppingLinks)
+                            <a class="slide-cta" href="{{ route($orderRoute) }}">Browse products <span aria-hidden="true">→</span></a>
                         @endif
                     </div>
                     <div class="product-slide-visual">
@@ -115,7 +120,7 @@
                     Shop by department
                 </h2></div>
 
-                @module('customer', 'order')<a href="{{ route('customer.order') }}">View all products →</a>@endmodule
+                @if($showShoppingLinks)<a href="{{ route($orderRoute) }}">View all products →</a>@endif
 
             </div>
 
@@ -127,7 +132,7 @@
                 <!-- ELECTRICAL -->
                 <button
                     class="category-card"
-                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) onclick="goToCategory('Electrical')">
+                    @disabled(!$showShoppingLinks) onclick="goToCategory('Electrical')">
 
                     <div class="category-icon electrical">
                         @include('customer.partials.icon', ['icon' => 'Electrical'])
@@ -147,7 +152,7 @@
                 <!-- TOOLS -->
                 <button
                     class="category-card"
-                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) onclick="goToCategory('Tools')">
+                    @disabled(!$showShoppingLinks) onclick="goToCategory('Tools')">
 
                     <div class="category-icon tools">
                         @include('customer.partials.icon', ['icon' => 'Tools'])
@@ -167,7 +172,7 @@
                 <!-- HARDWARE -->
                 <button
                     class="category-card"
-                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) onclick="goToCategory('Hardware')">
+                    @disabled(!$showShoppingLinks) onclick="goToCategory('Hardware')">
 
                     <div class="category-icon hardware">
                         @include('customer.partials.icon', ['icon' => 'Hardware'])
@@ -187,7 +192,7 @@
                 <!-- CONSTRUCTION MATERIALS -->
                 <button
                     class="category-card"
-                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) onclick="goToCategory('Construction Materials')">
+                    @disabled(!$showShoppingLinks) onclick="goToCategory('Construction Materials')">
 
                     <div class="category-icon others">
                         @include('customer.partials.icon', ['icon' => 'Others'])
@@ -274,7 +279,7 @@
 function goToCategory(category) {
 
     window.location.href =
-        "{{ route('customer.order') }}?category=" +
+        "{{ route($orderRoute) }}?category=" +
         encodeURIComponent(category);
 
 }

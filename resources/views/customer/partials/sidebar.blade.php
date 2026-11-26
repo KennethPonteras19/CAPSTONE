@@ -9,12 +9,13 @@
             <p>Supplies for every project.</p>
         </div>
     </div>
-    @module('customer', 'order')
-        <form class="storefront-search" action="{{ route('customer.order') }}" method="GET" role="search">
-            <label class="storefront-sr-only" for="{{ request()->is('customer/order') ? 'searchInput' : 'storefrontSearch' }}">Search products</label>
-            <input id="{{ request()->is('customer/order') ? 'searchInput' : 'storefrontSearch' }}" name="search" type="search" value="{{ is_string(request('search')) ? request('search') : '' }}" placeholder="What do you need for your next project?" maxlength="255" autocomplete="off">
+    @if(($guestStorefront ?? false) || \App\Support\ModuleAccess::allows('customer', 'order'))
+        @php($searchId = request()->routeIs('storefront.order', 'customer.order') ? 'searchInput' : 'storefrontSearch')
+        <form class="storefront-search" action="{{ route(($guestStorefront ?? false) ? 'storefront.order' : 'customer.order') }}" method="GET" role="search">
+            <label class="storefront-sr-only" for="{{ $searchId }}">Search products</label>
+            <input id="{{ $searchId }}" name="search" type="search" value="{{ is_string(request('search')) ? request('search') : '' }}" placeholder="What do you need for your next project?" maxlength="255" autocomplete="off">
             <button type="submit" aria-label="Search products">@include('customer.partials.icon', ['icon' => 'search'])</button>
         </form>
-    @endmodule
+    @endif
     @include('customer.partials.navigation')
 </header>

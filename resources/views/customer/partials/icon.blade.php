@@ -26,6 +26,9 @@
         @case('cart')
             <path d="M2 3h3l3 12h11l3-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>
             @break
+        @case('orders')
+            <rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h6"/>
+            @break
         @default
             <circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>
     @endswitch

@@ -2,18 +2,34 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use App\Models\Product;
+use Tests\AuthenticationTestCase;
 
-class ExampleTest extends TestCase
+class ExampleTest extends AuthenticationTestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_the_application_redirects_home_to_login(): void
+    public function test_guests_see_the_original_customer_home_and_login_button(): void
     {
-        $response = $this->get('/');
+        Product::create(['name' => 'Claw hammer', 'category' => 'Tools', 'stock' => 3, 'price' => 180]);
+        $this->get('/')->assertOk()
+            ->assertViewIs('customer.home')
+            ->assertSee('href="'.route('login').'">Log in</a>', false)
+            ->assertSee('class="storefront-search" action="'.route('storefront.order').'"', false)
+            ->assertSee('class="nav-item active"', false)
+            ->assertSeeInOrder(['<span>Menu</span>', '<span>Order</span>', '<span>Cart</span>', '<span>More</span>', '<span>My Orders</span>'], false)
+            ->assertSee('class="home-primary-link" href="'.route('storefront.order').'"', false)
+            ->assertSee('href="'.route('storefront.more').'"', false)
+            ->assertSee('Shop this product')
+            ->assertSee('aria-label="Featured products"', false)
+            ->assertSee('Shop by department')
+            ->assertSee('Claw hammer')
+            ->assertSee('₱180.00')
+            ->assertSee('data-theme-toggle', false)
+            ->assertDontSee('workspace-logout-icon', false)
+            ->assertDontSee('public-product-grid', false)
+            ->assertDontSee('Continue as evaluation visitor')
+            ->assertDontSee('href="'.route('customer.checkout.orders').'"', false);
 
-        $response->assertRedirect(route('login'));
+        $this->assertDatabaseCount('customers', 0);
+        $this->assertDatabaseCount('customer_carts', 0);
     }
 }

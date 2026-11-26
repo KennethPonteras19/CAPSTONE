@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="{{ asset('css/customer-storefront.css') }}?v={{ filemtime(public_path('css/customer-storefront.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/customer-motion.css') }}?v={{ filemtime(public_path('css/customer-motion.css')) }}">
 <script src="{{ asset('js/customer-motion.js') }}?v={{ filemtime(public_path('js/customer-motion.js')) }}" defer></script>
-@if(request()->is('customer/home'))
+@if(request()->routeIs('home', 'customer.home'))
 <link rel="stylesheet" href="{{ asset('css/customer-home.css') }}?v={{ filemtime(public_path('css/customer-home.css')) }}">
 @endif
 <link rel="stylesheet" href="{{ asset('css/customer-brand.css') }}?v={{ filemtime(public_path('css/customer-brand.css')) }}">

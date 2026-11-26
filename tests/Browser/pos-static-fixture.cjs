@@ -2,7 +2,9 @@
 // Preserves POS HTML and local CSS. Does not test Blade rendering or permissions.
 module.exports = read => {
     let pos = read('resources/views/staff/pos.blade.php').split("@section('content')")[1].split('@endsection')[0];
-    pos = pos.replace(/@foreach[\s\S]*?@endforeach/g, '<option value="1">Buyer</option>')
+    pos = pos.replace(/@foreach\(\\App\\Models\\Order::POS_PAYMENT_METHODS as \$method\)[\s\S]*?@endforeach/,
+        '<option value="Cash">Cash</option><option value="Online">Online</option><option value="Charge">Charge (Pay Later)</option>')
+        .replace(/@foreach[\s\S]*?@endforeach/g, '<option value="1">Buyer</option>')
         .replace(/@moduleRoute\([^\n]*?\)/g, '').replace(/@endmoduleRoute/g, '')
         .replace(/<x-back-link[^>]*\/>/g, '<a class="ui-back" href="#">Back to Orders</a>')
         .replace(/@selected\([^\n]*?\)\)/g, '')

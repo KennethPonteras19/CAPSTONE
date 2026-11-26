@@ -6,14 +6,19 @@ use App\Models\Product;
 use App\Models\Consumable;
 use App\Models\Order;
 use App\Services\CustomerOrderService;
+use App\Services\DeliveryAddressLookup;
 use App\Services\StaffOrderService;
-use App\Support\ModuleAccess;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class CustomerWorkspaceController extends Controller
 {
-    public function home(CustomerOrderService $service)
+    public function __construct(private readonly StaffOrderService $orderWorkflow) {}
+
+    public function storefront(CustomerOrderService $service)
     {
         $featuredProducts = Product::where('stock', '>', 0)
             ->orderBy('name')
@@ -22,22 +27,51 @@ class CustomerWorkspaceController extends Controller
             ->get()
             ->map(fn (Product $product): array => $service->product($product));
 
-        return view('customer.home', compact('featuredProducts'));
+        return view('customer.home', [
+            'featuredProducts' => $featuredProducts,
+            'guestStorefront' => auth('customer')->guest(),
+        ]);
+    }
+
+    public function home(CustomerOrderService $service)
+    {
+        $this->orderWorkflow->expireStockReservations();
+
+        return $this->storefront($service);
     }
 
     public function order(Request $request, CustomerOrderService $service)
+    {
+        $this->orderWorkflow->expireStockReservations();
+
+        return $this->orderView($service, $service->snapshot($service->cart($request->user('customer'))));
+    }
+
+    public function browse(Request $request, CustomerOrderService $service)
+    {
+        if ($request->user('customer')) {
+            return redirect()->route('customer.order', $request->only(['search', 'category', 'page', 'in_stock']));
+        }
+
+        return $this->orderView($service, null);
+    }
+
+    private function orderView(CustomerOrderService $service, ?array $cart)
     {
         return view('customer.order', [
             'products' => collect($service->catalog(
                 Product::orderBy('name')->orderBy('id')->get(),
                 Consumable::where('is_active', true)->orderBy('name')->orderBy('id')->get()
             )),
-            'customerCart' => $service->snapshot($service->cart($request->user('customer'))),
+            'customerCart' => $cart ?? ['items' => []],
+            'guestStorefront' => $cart === null,
         ]);
     }
 
     public function cart(Request $request, CustomerOrderService $service)
     {
+        $this->orderWorkflow->expireStockReservations();
+
         return view('customer.cart', ['customerCart' => $service->snapshot($service->cart($request->user('customer')))]);
     }
 
@@ -52,21 +86,97 @@ class CustomerWorkspaceController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
         ]);
 
+        $this->orderWorkflow->expireStockReservations();
+
         return response()->json($service->updateCart($request->user('customer'), $data));
     }
 
     public function checkout(Request $request, CustomerOrderService $service)
     {
+        $this->orderWorkflow->expireStockReservations();
+        $customer = $request->user('customer');
+
         return view('customer.checkout', [
-            'customerCart' => $service->snapshot($service->cart($request->user('customer'))),
-            'customer' => $request->user('customer'),
+            'customerCart' => $service->snapshot($service->cart($customer)),
+            'customer' => $customer,
             'deliveryFee' => (float) config('customer.delivery_fee'),
             'paymentMethods' => Order::PAYMENT_METHODS,
             'minimumDate' => today()->addDay()->toDateString(),
         ]);
     }
 
-    public function placeOrder(Request $request, CustomerOrderService $service, StaffOrderService $workflow)
+    public function addressSuggestions(Request $request, DeliveryAddressLookup $lookup)
+    {
+        $data = $request->validate(['query' => ['required', 'string', 'min:3', 'max:200']]);
+
+        try {
+            return response()->json(['addresses' => $lookup->suggest($data['query'])]);
+        } catch (ConnectionException|RequestException) {
+            return response()->json(['message' => 'Address lookup is unavailable right now.'], 503);
+        }
+    }
+
+    public function orders(Request $request)
+    {
+        return view('customer.orders', ['orders' => $this->orderHistory($request)]);
+    }
+
+    public function orderStatus(Request $request, string $number)
+    {
+        $order = $this->findOnlineOrder($request, $number)->load('items');
+
+        return view('customer.order-status', compact('order'));
+    }
+
+    public function orderUpdates(Request $request, ?string $number = null)
+    {
+        $content = $number === null
+            ? view('customer.partials.order-history', ['orders' => $this->orderHistory($request)])
+            : view('customer.partials.order-summary', ['order' => $this->findOnlineOrder($request, $number)]);
+
+        return response()->json(['html' => $content->render(), 'serverTime' => now()->getTimestampMs()]);
+    }
+
+    public function submitPaymentReference(Request $request, string $number)
+    {
+        $order = $this->onlineOrders($request)->where('number', $number)->firstOrFail();
+        $data = $request->validate([
+            'reference' => ['required', 'string', 'max:100', 'regex:/\A[A-Za-z0-9][A-Za-z0-9 .\/\-]*\z/'],
+        ]);
+        $this->orderWorkflow->submitCustomerPaymentReference($order, $data['reference']);
+
+        return $request->expectsJson()
+            ? response()->json(['message' => 'Payment reference submitted. Staff will verify your payment.'])
+            : redirect()->route('customer.checkout.order-status', ['number' => $number]);
+    }
+
+    private function onlineOrders(Request $request): Builder
+    {
+        return Order::placedOnline()->where('customer_id', $request->user('customer')->id);
+    }
+
+    private function findOnlineOrder(Request $request, string $number): Order
+    {
+        $order = $this->onlineOrders($request)->where('number', $number)
+            ->with('payments:id,order_id,method')->firstOrFail();
+
+        if ($order->paymentReferenceHasExpired()) {
+            $this->orderWorkflow->expirePaymentReferenceIfDue($order);
+            $order->refresh();
+        }
+
+        return $order;
+    }
+
+    private function orderHistory(Request $request)
+    {
+        $this->orderWorkflow->expireDuePaymentReferences($this->onlineOrders($request));
+
+        return $this->onlineOrders($request)->orderByDesc('id')->paginate(10)
+            ->withPath(route('customer.checkout.orders'));
+    }
+
+    public function placeOrder(Request $request, CustomerOrderService $service)
     {
         $times = [];
         for ($minutes = 8 * 60; $minutes <= 17 * 60; $minutes += 15) {
@@ -76,6 +186,7 @@ class CustomerWorkspaceController extends Controller
             'request_key' => ['required', 'uuid'], 'version' => ['required', 'integer', 'min:1'],
             'fulfillment' => ['required', Rule::in(['pickup', 'delivery'])],
             'payment_method' => ['required', Rule::in(Order::PAYMENT_METHODS)],
+            'privacy_acknowledged' => ['accepted'],
             'name' => ['required', 'string', 'max:255'], 'phone' => ['required', 'string', 'max:40'],
             'address' => ['nullable', 'required_if:fulfillment,delivery', 'string', 'min:8', 'max:2000'],
             'delivery_landmark' => ['nullable', 'string', 'max:1000'],
@@ -87,10 +198,15 @@ class CustomerWorkspaceController extends Controller
             'items.*.product_id' => ['nullable', 'integer', 'min:1'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
             'items.*.expected_price' => ['required', 'numeric', 'min:0', 'max:99999999', 'decimal:0,2'],
-        ]);
-        $order = $service->checkout($request->user('customer'), $data, $workflow);
+        ], ['privacy_acknowledged.accepted' => 'Acknowledge the privacy notice before placing your order.']);
+        $order = $service->checkout($request->user('customer'), $data, $this->orderWorkflow);
+
+        $statusParameters = ['number' => $order->number];
+        if ($order->hasOnlinePaymentBalance()) {
+            $statusParameters['payment'] = 1;
+        }
 
         return response()->json(['number' => $order->number, 'total' => $order->total_amount,
-            'redirect' => route(ModuleAccess::allows('customer', 'order') ? 'customer.order' : ModuleAccess::landingRoute('customer'))]);
+            'redirect' => route('customer.checkout.order-status', $statusParameters)]);
     }
 }

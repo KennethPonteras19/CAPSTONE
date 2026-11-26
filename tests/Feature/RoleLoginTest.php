@@ -70,6 +70,9 @@ class RoleLoginTest extends TestCase
         // Resolve the user from the session again, as a new HTTP request would.
         Auth::forgetGuards();
         if ($guard === 'customer') {
+            $this->get('/')->assertOk()->assertViewIs('customer.home')
+                ->assertDontSee('class="storefront-login"', false)
+                ->assertSee('href="'.route('customer.order').'"', false);
             $this->get($path)->assertRedirect(route('customer.home'));
             $this->get(route('customer.home'))->assertOk()->assertViewIs('customer.home');
         } else {

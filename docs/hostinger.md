@@ -81,7 +81,13 @@ Import the existing database **before** running migrations. Review pending migra
 
 The storage link deliberately targets `public_html/storage`: ordinary `php artisan storage:link` would create it under `capstone/public` for CLI commands. If `public_html/storage` already exists, inspect and back it up before replacing anything. If symlink creation is unavailable, ask Hostinger to enable it before relying on uploaded images.
 
-No scheduled application tasks are currently defined in `routes/console.php`, and the production template uses `QUEUE_CONNECTION=sync`, so this setup needs neither a scheduler cron job nor a queue worker.
+Run Laravel's scheduler every minute to cancel Online orders that miss their payment reference deadline and release their stock. In hPanel, open **Cron Jobs**, create a **Custom** job, and use the site's actual application path with this command.
+
+```sh
+/usr/bin/php /home/YOUR_HOSTINGER_USER/domains/tmta-system.io/capstone/artisan schedule:run
+```
+
+Set the minute, hour, day, month, and weekday to `*`. Verify the task appears with `php artisan schedule:list` from the application directory. For local development, run `php artisan schedule:work` alongside the web server. The production template uses `QUEUE_CONNECTION=sync`. [Hostinger Cron Jobs](https://www.hostinger.com/support/1583465-how-to-set-up-a-cron-job-at-hostinger/)
 
 ## 5. Verify before switching users over
 

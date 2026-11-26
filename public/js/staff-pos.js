@@ -157,7 +157,7 @@
         const method = byId('paymentMethod').value;
         const total = totals().total;
         const received = method === 'Charge' ? 0 : cents(byId('amountTendered').value);
-        if (['Online', 'Cheque'].includes(method) && !byId('paymentReference').value.trim()) return invalid(byId('paymentReference'), 'Enter the payment reference.');
+        if (method === 'Online' && !byId('paymentReference').value.trim()) return invalid(byId('paymentReference'), 'Enter the payment reference.');
         if (method === 'Charge' && !hasCustomerIdentity()) return invalid(customerInput(), 'Enter a customer name or select a customer for a Charge order.');
         if (method !== 'Charge' && total > 0 && received <= 0) return invalid(byId('amountTendered'), 'Enter the amount received, or select Charge for an unpaid order.');
         if (method !== 'Cash' && received > total) return invalid(byId('amountTendered'), 'Only cash payments can include change.');
@@ -349,7 +349,7 @@
         byId('deliveryLandmark').disabled = !delivery || saving;
         byId('customerId').required = existingCustomer;
         byId('existingCustomerField').hidden = !existingCustomer;
-        byId('paymentReference').required = ['Online', 'Cheque'].includes(byId('paymentMethod').value);
+        byId('paymentReference').required = byId('paymentMethod').value === 'Online';
         byId('orderReview').textContent = `${customerName} · ${byId('orderType').value} · ${byId('itemCount').textContent} items · ${money(values.total)} · ${byId('paymentMethod').value}${isCharge ? ' (Pay Later)' : ''}. Review the details before confirming.`;
         updateProgress();
         updateSaveButtons();

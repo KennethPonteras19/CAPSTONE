@@ -28,7 +28,7 @@ class CustomerOrderService
         $imageUrl = $cutout && is_file(public_path($cutout)) ? asset($cutout) : $product->image_url;
 
         return ['id' => $product->id, 'item_type' => 'product', 'name' => $product->name, 'category' => $product->category,
-            'price' => (float) $product->price, 'stock' => max(0, (int) $product->stock),
+            'price' => (float) $product->price, 'stock' => $product->availableStock(),
             'unit' => $product->stock_unit ?: 'piece', 'image_url' => $imageUrl];
     }
 
@@ -37,7 +37,7 @@ class CustomerOrderService
         return [
             'id' => (int) $consumable->id, 'item_type' => 'consumable',
             'name' => $consumable->name, 'category' => $consumable->category ?: 'Consumables',
-            'price' => (float) $consumable->price, 'stock' => max(0, (float) $consumable->stock),
+            'price' => (float) $consumable->price, 'stock' => $consumable->availableStock(),
             'unit' => $consumable->unit ?: 'pcs', 'image_url' => null,
         ];
     }
@@ -194,7 +194,7 @@ class CustomerOrderService
                 $increasing = $quantity > ($previous->get($key)['quantity'] ?? 0);
                 // Always allow removing/reducing stale lines. Otherwise two
                 // unavailable products could prevent either one being removed.
-                if ($increasing && (! $stockItem || $stockItem->stock < $quantity)) {
+                if ($increasing && (! $stockItem || $stockItem->availableStock() < $quantity)) {
                     $this->fail('An item is unavailable or has insufficient stock. Reload and review your cart.');
                 }
                 $items[] = ['item_type' => $type, 'item_id' => $id, 'quantity' => $quantity];
@@ -207,10 +207,12 @@ class CustomerOrderService
 
     public function checkout(Customer $customer, array $data, StaffOrderService $workflow): Order
     {
+        $workflow->expireStockReservations();
+
         return DB::transaction(function () use ($customer, $data, $workflow) {
             Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
             if ($existing = Order::where('request_key', $data['request_key'])->first()) {
-                abort_unless($existing->customer_id === $customer->id && $existing->staff_id === null, 403);
+                abort_unless($existing->customer_id === $customer->id && $existing->isPlacedOnline(), 403);
 
                 return $existing;
             }
@@ -234,7 +236,7 @@ class CustomerOrderService
             foreach ($cart->items as $item) {
                 ['type' => $type, 'id' => $id] = $this->reference($item);
                 $stockItem = $type === 'product' ? $products->get($id) : $consumables->get($id);
-                if (! $stockItem || $stockItem->stock < $item['quantity']) {
+                if (! $stockItem || $stockItem->availableStock() < $item['quantity']) {
                     $this->fail('An item is unavailable or has insufficient stock. Return to your cart and review it.');
                 }
                 $price = StaffOrderService::cents($stockItem->price);
@@ -264,6 +266,10 @@ class CustomerOrderService
                 $this->fail('Order total exceeds the supported amount.');
             }
             $schedule = $data['date'].' '.$data['time'].':00';
+            $placedAt = now();
+            $deadline = $data['payment_method'] === 'Online' && $subtotal + $fee > 0
+                ? $placedAt->copy()->addMinutes(config('customer.payment_reference_minutes'))
+                : null;
             $order = Order::create([
                 'number' => 'ORD-'.now()->format('Ymd').'-'.strtoupper((string) Str::ulid()),
                 'request_key' => $data['request_key'], 'staff_name' => 'Customer order',
@@ -271,24 +277,20 @@ class CustomerOrderService
                 'address' => $data['fulfillment'] === 'delivery' ? $data['address'] : null,
                 'delivery_landmark' => $data['fulfillment'] === 'delivery' ? ($data['delivery_landmark'] ?? null) : null,
                 'type' => $data['fulfillment'] === 'delivery' ? 'Delivery' : 'Pickup',
-                'status' => 'Pending', 'payment_method' => $data['payment_method'], 'payment_status' => 'Unpaid',
+                'status' => 'Pending', 'payment_method' => $data['payment_method'], 'payment_status' => $subtotal + $fee > 0 ? 'Unpaid' : 'Paid',
                 'subtotal' => $subtotal / 100, 'delivery_fee' => $fee / 100,
                 'total_amount' => ($subtotal + $fee) / 100, 'paid_amount' => 0,
-                'placed_at' => now(), 'scheduled_at' => $schedule,
+                'placed_at' => $placedAt, 'scheduled_at' => $schedule, 'stock_reserved' => true,
+                'payment_reference_due_at' => $deadline,
                 // The existing staff receipt already displays notes.
                 'notes' => 'Customer scheduled '.$data['fulfillment'].' for '.$data['date'].' at '.$data['time'].'.',
             ]);
             $order->items()->createMany($lines);
             foreach ($lines as $line) {
-                if ($line['consumable_id']) {
-                    $consumable = $consumables->get($line['consumable_id']);
-                    $consumable->stock = (float) $consumable->stock - (float) $line['quantity'];
-                    $consumable->save();
-                } else {
-                    $product = $products->get($line['product_id']);
-                    $product->stock -= $line['quantity'];
-                    $workflow->saveStock($product);
-                }
+                $stockItem = $line['consumable_id']
+                    ? $consumables->get($line['consumable_id'])
+                    : $products->get($line['product_id']);
+                $workflow->reserveStock($stockItem, $line['quantity']);
             }
             $workflow->syncSales($order);
             $cart->update(['items' => [], 'version' => $cart->version + 1, 'checkout_key' => (string) Str::uuid()]);

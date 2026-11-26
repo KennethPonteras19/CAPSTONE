@@ -17,8 +17,16 @@
         <div><dt>Phone</dt><dd>{{ $order->phone ?? '—' }}</dd></div><div><dt>Address</dt><dd>{{ $order->address ?? '—' }}</dd></div>
         @if($order->delivery_landmark)<div><dt>Landmarks / Directions</dt><dd>{{ $order->delivery_landmark }}</dd></div>@endif
         @if($order->delivery_zone)<div><dt>Delivery Zone</dt><dd>{{ $order->delivery_zone }}</dd></div>@endif
-        @if(!$order->staff_id && in_array($order->payment_method, \App\Models\Order::PAYMENT_METHODS, true))
+        @if($order->isPlacedOnline() && filled($order->payment_method))
         <div><dt>Customer's Payment Choice</dt><dd>{{ $order->payment_method }}</dd></div>
+        @endif
+        @if($order->customer_payment_reference)
+        <div><dt>Customer payment reference</dt><dd>{{ $order->customer_payment_reference }}</dd></div>
+        <div><dt>Reference submitted</dt><dd>{{ $order->payment_reference_submitted_at?->format('M d, Y h:i A') }}</dd></div>
+        @elseif($order->payment_reference_expired_at)
+        <div><dt>Cancellation reason</dt><dd>Payment reference deadline missed</dd></div>
+        @elseif($order->isAwaitingPaymentReference())
+        <div><dt>Payment reference due</dt><dd>{{ $order->payment_reference_due_at->format('M d, Y h:i A') }}</dd></div>
         @endif
     </dl>
     <div class="table-scroll"><table class="workspace-table"><thead><tr><th>Item</th><th>Qty</th><th>Unit Price</th><th>Discount</th><th>Total</th></tr></thead><tbody>
@@ -56,7 +64,9 @@
         @else
             @php($next = match($order->status) { 'Pending' => 'Processing', 'Processing' => 'Ready', 'Ready' => $order->type === 'Delivery' ? 'Out for Delivery' : 'Completed', 'Out for Delivery' => 'Completed', default => null })
             @if($next && \App\Support\ModuleAccess::allows('staff', 'orders'))
-                @if($next === 'Completed' && $order->balance > 0)
+                @if($order->isAwaitingPaymentReference())
+                    <button type="button" disabled>Waiting for payment reference</button>
+                @elseif($next === 'Completed' && $order->balance > 0)
                     <button type="button" disabled title="Record the remaining payment before completing this order">Payment required to complete</button>
                     <span class="muted order-completion-hint">Collect the remaining balance to enable completion.</span>
                 @else
@@ -77,9 +87,12 @@
     @if(!$order->isDraft() && $order->status !== 'Cancelled' && $order->balance > 0 && \App\Support\ModuleAccess::allows('staff', 'orders'))
     <section class="panel order-payment-panel"><h2>Record Payment <span class="order-balance">₱{{ number_format($order->balance, 2) }} due</span></h2><form method="POST" action="{{ route('staff.orders.payment', $order) }}" data-preserve-scroll>@csrf
         <input type="hidden" name="request_key" value="{{ old('request_key', (string) \Illuminate\Support\Str::uuid()) }}">
-        <div class="form-grid"><label>Method<select name="method">@foreach(\App\Models\Order::PAYMENT_METHODS as $method)<option @selected(old('method', !$order->staff_id ? $order->payment_method : null) === $method)>{{ $method }}</option>@endforeach</select></label>
+        <div class="form-grid"><label>Method<select name="method">@foreach(\App\Models\Order::PAYMENT_METHODS as $method)<option @selected(old('method', $order->isPlacedOnline() ? $order->payment_method : null) === $method)>{{ $method }}</option>@endforeach</select></label>
         <label>Amount Received<input name="amount" type="number" min="0.01" max="99999999" step="0.01" required value="{{ old('amount', $order->balance) }}"></label>
-        <label class="full">Reference (required for Online / Cheque)<input name="reference" maxlength="255" value="{{ old('reference') }}"></label></div>
+        <label class="full">Reference (required for Online)<input name="reference" maxlength="255" value="{{ old('reference', (float) $order->paid_amount === 0.0 ? $order->customer_payment_reference : null) }}"></label></div>
+        @if($order->customer_payment_reference && (float) $order->paid_amount === 0.0)
+            <p class="muted">Verify the customer’s reference against the transfer before recording payment.</p>
+        @endif
         <div class="form-actions"><button>Record Payment</button></div>
     </form></section>
     @endif

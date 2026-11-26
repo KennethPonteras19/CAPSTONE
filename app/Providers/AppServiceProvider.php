@@ -49,6 +49,10 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('password-recovery-send', fn (Request $request) => Limit::perMinute(8)->by($request->ip()));
         RateLimiter::for('password-recovery-verify', fn (Request $request) => Limit::perMinute(15)->by($request->ip()));
+        RateLimiter::for('customer-address-suggestions', fn (Request $request) => [
+            Limit::perMinute(45)->by('customer-address:'.$request->user('customer')->id),
+            Limit::perMinute(120)->by('customer-address:total'),
+        ]);
 
         RateLimiter::for(
             'superadmin-master',

@@ -21,9 +21,28 @@ use Tests\AuthenticationTestCase;
 
 class ModulePermissionsTest extends AuthenticationTestCase
 {
-    public function test_root_landing_page_redirects_to_login(): void
+    public function test_public_storefront_preserves_account_permissions_and_protects_checkout(): void
     {
-        $this->get('/')->assertRedirect(route('login'));
+        $this->get('/')->assertOk()->assertViewIs('customer.home');
+        $this->get(route('customer.home'))->assertRedirect(route('home'));
+        $search = ['search' => 'steel'];
+        $this->get(route('customer.order', $search))->assertRedirect(route('storefront.order', $search));
+        $this->get(route('customer.more'))->assertRedirect(route('storefront.more'));
+        $this->get(route('storefront.order', $search))->assertOk()->assertViewIs('customer.order');
+        $this->get(route('storefront.more'))->assertOk()->assertViewIs('customer.more');
+        foreach (['customer.cart', 'customer.checkout', 'customer.checkout.orders'] as $route) {
+            $this->get(route($route))->assertRedirect(route('login'));
+        }
+
+        $this->actingAs($this->account('customer', ['dashboard']), 'customer');
+        $this->get('/')->assertOk()->assertViewIs('customer.home')
+            ->assertDontSee('class="storefront-search"', false)
+            ->assertDontSee('href="'.route('customer.order').'"', false);
+        $this->get(route('customer.home'))->assertForbidden();
+        $this->get(route('customer.order'))->assertForbidden();
+        $this->get(route('customer.more'))->assertForbidden();
+        $this->followingRedirects()->get(route('storefront.order', $search))->assertForbidden();
+        $this->followingRedirects()->get(route('storefront.more'))->assertForbidden();
     }
 
     public function test_restricted_admin_cannot_create_an_admin_with_broader_permissions(): void
@@ -451,12 +470,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->get(route($dashboard))->assertRedirect(route($role.'.access'));
         $this->get(route($role.'.access'))->assertOk()->assertSee('No modules assigned')->assertSee('Logout');
         $this->getJson(route($dashboard))->assertForbidden();
-        $logout = $this->post('/logout');
-        if ($role === 'customer' && config('customer.evaluation_mode')) {
-            $logout->assertRedirect(route('login'));
-        } else {
-            $logout->assertRedirect('/');
-        }
+        $this->post('/logout')->assertRedirect('/');
     }
 
     public function test_staff_navigation_and_direct_requests_follow_permissions(): void
@@ -480,9 +494,14 @@ class ModulePermissionsTest extends AuthenticationTestCase
 
     public function test_staff_customer_account_creation_uses_the_customers_module(): void
     {
-        $this->actingAs($this->account('staff', ['customers']), 'staff');
+        $staff = $this->account('staff', ['customers']);
+        $purchase = Order::create(['number' => 'IN-STORE-RECEIPT', 'request_key' => (string) Str::uuid(),
+            'staff_id' => $staff->id, 'staff_name' => $staff->name, 'type' => 'Pickup', 'status' => 'Completed',
+            'subtotal' => 100, 'total_amount' => 100, 'paid_amount' => 100, 'payment_status' => 'Paid', 'placed_at' => now()]);
+        $this->actingAs($staff, 'staff');
         $this->get(route('customers'))->assertOk()->assertSee('Create Customer Account');
         $this->post(route('staff.customers.accounts.store'), [
+            'receipt_number' => $purchase->number,
             'full_name' => 'New Customer', 'username' => 'allowed.customer',
             'contact_number' => '09171234567', 'password' => 'customer-password',
         ])->assertSessionHas('success');
@@ -621,6 +640,8 @@ class ModulePermissionsTest extends AuthenticationTestCase
             }
             $response = $this->postJson('/customer/checkout', []);
             $module === 'checkout' ? $response->assertUnprocessable() : $response->assertForbidden();
+            $lookup = $this->postJson(route('customer.checkout.address-suggestions'), []);
+            $module === 'checkout' ? $lookup->assertUnprocessable() : $lookup->assertForbidden();
             $this->assertSame([$module], $customer->fresh()->permissions);
         }
     }
@@ -633,7 +654,36 @@ class ModulePermissionsTest extends AuthenticationTestCase
             foreach (['home', 'order', 'more'] as $navigation) {
                 $response->assertSee('href="'.route('customer.'.$navigation).'"', false);
             }
+            $response->assertSee('href="'.route('customer.checkout.orders').'"', false);
         }
+    }
+
+    public function test_customer_order_history_uses_the_checkout_permission(): void
+    {
+        $customer = $this->account('customer', ['order']);
+        $order = Order::create(['number' => 'ORDER-HISTORY-PERM', 'request_key' => (string) Str::uuid(),
+            'customer_id' => $customer->id, 'staff_name' => 'Customer order', 'type' => 'Pickup', 'status' => 'Pending',
+            'subtotal' => 100, 'total_amount' => 100, 'placed_at' => now(), 'scheduled_at' => now()->addDay()]);
+        $history = route('customer.checkout.orders');
+        $status = route('customer.checkout.order-status', ['number' => $order->number]);
+        $liveHistory = route('customer.checkout.order-updates');
+        $liveStatus = route('customer.checkout.order-updates', ['number' => $order->number]);
+        $reference = route('customer.checkout.payment-reference', ['number' => $order->number]);
+
+        $this->actingAs($customer, 'customer')->get(route('customer.order'))->assertOk()->assertDontSee($history);
+        $this->get($history)->assertForbidden();
+        $this->get($status)->assertForbidden();
+        $this->getJson($liveHistory)->assertForbidden();
+        $this->getJson($liveStatus)->assertForbidden();
+        $this->postJson($reference, ['reference' => 'REF123'])->assertForbidden();
+
+        $customer->update(['permissions' => ['checkout']]);
+        $this->get(route('customer.checkout'))->assertOk()->assertSee($history);
+        $this->get($history)->assertOk()->assertSee($order->number);
+        $this->get($status)->assertOk()->assertSee($order->number);
+        $this->getJson($liveHistory)->assertOk()->assertSee($order->number);
+        $this->getJson($liveStatus)->assertOk()->assertSee('Pending');
+        $this->postJson($reference, [])->assertUnprocessable()->assertJsonValidationErrors('reference');
     }
 
     public function test_customer_dashboard_redirects_to_home_when_menu_is_allowed(): void

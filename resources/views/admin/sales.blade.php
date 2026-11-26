@@ -315,10 +315,10 @@
                         @foreach($products as $product)
                             <option value="{{ $product->id }}"
                                     data-price="{{ $product->price }}"
-                                    data-stock="{{ $product->stock }}">
+                                    data-stock="{{ $product->availableStock() }}">
                                 {{ $product->name }}
                                 — ₱{{ number_format($product->price, 2) }}
-                                (Stock: {{ $product->stock }})
+                                (Stock: {{ $product->availableStock() }})
                             </option>
                         @endforeach
                     </select>
@@ -465,7 +465,7 @@
             'id' => $product->id,
             'name' => $product->name,
             'price' => (float) $product->price,
-            'stock' => (int) $product->stock,
+            'stock' => $product->availableStock(),
         ];
     })->values()
 ) }};

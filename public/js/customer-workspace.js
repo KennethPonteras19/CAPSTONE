@@ -18,9 +18,10 @@
             element.textContent = String(value ?? '');
             return element.innerHTML;
         },
-        async request(url, method, data) {
+        async request(url, method, data, signal) {
             const response = await fetch(url, {
                 method,
+                signal,
                 credentials: 'same-origin',
                 headers: {
                     'Accept': 'application/json',

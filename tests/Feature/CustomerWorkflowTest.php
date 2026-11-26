@@ -12,6 +12,7 @@ use App\Models\Staff;
 use App\Services\CustomerOrderService;
 use App\Services\StaffOrderService;
 use Database\Seeders\CommonNailsSeeder;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\AuthenticationTestCase;
 
@@ -46,6 +47,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
     {
         return array_merge(['request_key' => $cart['checkout_key'], 'version' => $cart['version'],
             'fulfillment' => 'pickup', 'payment_method' => 'Cash', 'name' => 'Customer One', 'phone' => '09171234567',
+            'privacy_acknowledged' => true,
             'date' => today()->addDay()->toDateString(), 'time' => '08:15',
             'items' => array_map(fn ($item) => ['product_id' => $item['id'], 'quantity' => $item['quantity'],
                 'expected_price' => $item['price']], $cart['items'])], $overrides);
@@ -164,8 +166,10 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             ['200.00', '120.00'],
             $order->items->map(fn ($item) => number_format($item->total_amount, 2))->all()
         );
-        $this->assertSame(6, $tenMillimeter->fresh()->stock);
-        $this->assertSame(4, $twelveMillimeter->fresh()->stock);
+        $this->assertSame(8, $tenMillimeter->fresh()->stock);
+        $this->assertSame(2, $tenMillimeter->fresh()->reserved_stock);
+        $this->assertSame(5, $twelveMillimeter->fresh()->stock);
+        $this->assertSame(1, $twelveMillimeter->fresh()->reserved_stock);
     }
 
     public function test_common_nails_sell_by_the_kilo_and_keep_open_boxes_in_the_inventory_count(): void
@@ -199,12 +203,13 @@ class CustomerWorkflowTest extends AuthenticationTestCase
 
         $cart = $this->saveCart($nails, 1);
         $this->postJson(route('customer.checkout.store'), $this->checkoutData($cart))->assertOk();
-        $this->assertSame('20 boxes (499 kg)', $nails->fresh()->boxStockLabel());
+        $this->assertSame('20 boxes (500 kg)', $nails->fresh()->boxStockLabel());
+        $this->assertSame(500, $nails->fresh()->availableStock());
         $this->assertDatabaseHas('order_items', [
             'product_id' => $nails->id, 'quantity' => 1, 'unit' => 'kg', 'total_amount' => 120,
         ]);
         $this->actingAs($admin, 'admin')->get(route('inventory.management'))
-            ->assertOk()->assertSee('20 boxes (499 kg)');
+            ->assertOk()->assertSee('20 boxes (500 kg)');
 
         $staff = Staff::create([
             'name' => 'Test Cashier', 'username' => 'nails.cashier', 'password' => 'password123',
@@ -216,7 +221,8 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             'items' => [['product_id' => $nails->id, 'quantity' => 24, 'discount_percent' => 0]],
         ])->assertOk();
 
-        $this->get(route('staff.inventory'))->assertOk()->assertSee('19 boxes (475 kg)');
+        $this->get(route('staff.inventory'))->assertOk()->assertSee('20 boxes (500 kg)');
+        $this->getJson(route('staff.catalog'))->assertOk()->assertJsonFragment(['id' => $nails->id, 'stock' => 500, 'stock_boxes' => 20]);
         $this->assertDatabaseHas('order_items', [
             'product_id' => $nails->id, 'quantity' => 24, 'unit' => 'kg', 'total_amount' => 2880,
         ]);
@@ -272,14 +278,23 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_payments', 0);
         $order = Order::firstOrFail();
+        $statusUrl = route('customer.checkout.order-status', ['number' => $order->number]);
+        $this->assertSame($statusUrl, $first['redirect']);
+        $this->get($statusUrl)->assertOk()->assertSee($order->number)->assertSee('Cash · Unpaid')
+            ->assertDontSee('id="online-payment-dialog"', false);
+        $this->get(route('customer.checkout.orders'))->assertOk()->assertSee($statusUrl)
+            ->assertSeeInOrder(['Order placed', 'Preparing order', 'Ready for pickup', 'Picked up'])
+            ->assertDontSee('In transit');
         $this->assertSame($this->customer->id, $order->customer_id);
         $this->assertSame('Pending', $order->status);
         $this->assertSame('Cash', $order->payment_method);
+        $this->assertNull($order->payment_reference_due_at);
         $this->assertSame('Unpaid', $order->payment_status);
         $this->assertEquals('200.50', $order->total_amount);
         $this->assertEquals('0.00', $order->paid_amount);
         $this->assertSame($data['date'].' 08:15', $order->scheduled_at->format('Y-m-d H:i'));
-        $this->assertSame(8, $product->fresh()->stock);
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
         $this->assertSame([], CustomerCart::first()->items);
         $this->assertDatabaseHas('sales', ['order_id' => $order->id, 'qty' => 2, 'total_amount' => 200.50, 'paid_amount' => 0]);
         $staff = Staff::create(['name' => 'Cashier', 'username' => 'cashier', 'password' => 'password123', 'role' => 'Staff', 'is_active' => true]);
@@ -289,9 +304,19 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             'method' => 'Cash', 'amount' => '200.50'])->assertSessionHasNoErrors();
         $this->assertSame('Paid', $order->fresh()->payment_status);
         $this->assertDatabaseHas('sales', ['order_id' => $order->id, 'paid_amount' => 200.50]);
+        foreach (['Processing', 'Ready'] as $status) {
+            $this->patch(route('staff.orders.status', $order), ['status' => $status, 'version' => $order->fresh()->version])
+                ->assertSessionHasNoErrors();
+            $this->assertSame($status === 'Ready' ? 8 : 10, $product->fresh()->stock);
+        }
+        $this->patch(route('staff.orders.status', $order), ['status' => 'Completed', 'version' => $order->fresh()->version])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(8, $product->fresh()->stock);
+        $this->actingAs($this->customer, 'customer')->get($statusUrl)->assertOk()
+            ->assertSee('Cash · Paid')->assertSee('Completed');
     }
 
-    public function test_delivery_fee_and_address_are_saved_and_cancellation_restores_stock(): void
+    public function test_delivery_fee_and_address_are_saved_and_cancellation_releases_stock(): void
     {
         $product = $this->product();
         $this->get(route('customer.checkout'))->assertOk()->assertSee('id="address"', false)
@@ -304,9 +329,73 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertEquals('50.00', $order->delivery_fee);
         $this->assertSame('Delivery address', $order->address);
         $this->assertSame('Blue gate', $order->delivery_landmark);
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
         app(StaffOrderService::class)->changeStatus($order, 'Cancelled', 1);
         $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(0, $product->fresh()->reserved_stock);
         $this->assertDatabaseCount('sales', 0);
+        $this->get(route('customer.checkout.orders'))->assertOk()->assertSee('Cancelled')
+            ->assertDontSee('class="customer-order-progress"', false);
+    }
+
+    public function test_delivery_progress_in_order_history_follows_staff_updates(): void
+    {
+        $data = $this->checkoutData($this->saveCart($this->product()), [
+            'fulfillment' => 'delivery', 'address' => '29 Manual Street, Silang',
+        ]);
+        $this->postJson(route('customer.checkout.store'), $data)->assertOk();
+        $order = Order::sole();
+        $history = route('customer.checkout.orders');
+        $updates = route('customer.checkout.order-updates');
+
+        $this->get($history)->assertOk()->assertSeeInOrder(['Order placed', 'Preparing for delivery', 'In transit', 'Delivered']);
+
+        $workflow = app(StaffOrderService::class);
+        $workflow->changeStatus($order, 'Processing', $order->version);
+        $workflow->changeStatus($order, 'Ready', $order->refresh()->version);
+        $workflow->changeStatus($order, 'Out for Delivery', $order->refresh()->version);
+
+        $html = $this->getJson($updates)->assertOk()->json('html');
+        $this->assertMatchesRegularExpression('/aria-current="step"\s*>\s*<span[^>]*><\/span>\s*In transit/', $html);
+    }
+
+    public function test_delivery_address_suggestions_use_live_philippine_map_data_without_a_saved_address(): void
+    {
+        $this->customer->update(['address' => null]);
+        $endpoint = 'https://address-search.example/api/';
+        config(['customer.address_lookup_url' => $endpoint]);
+        $street = ['properties' => ['name' => 'Aguinaldo Highway', 'city' => 'Silang', 'state' => 'Cavite', 'countrycode' => 'PH']];
+        Http::fake([$endpoint.'*' => Http::response(['features' => [
+            $street, $street,
+            ['properties' => ['street' => 'Aguinaldo Highway', 'housenumber' => '42', 'district' => 'Lalaan I', 'city' => 'Silang', 'state' => 'Cavite', 'postcode' => '4118', 'countrycode' => 'PH']],
+            ['properties' => ['name' => 'Another place', 'countrycode' => 'US']],
+        ]])]);
+
+        $route = route('customer.checkout.address-suggestions');
+        $this->get(route('customer.checkout'))->assertOk()
+            ->assertSee('aria-controls="deliveryAddressSuggestions"', false)
+            ->assertSee($route)->assertDontSee('Choose a saved address');
+        $expected = ['addresses' => ['Aguinaldo Highway, Silang, Cavite', '42 Aguinaldo Highway, Lalaan I, Silang, Cavite, 4118']];
+        $this->postJson($route, ['query' => 'Agui  Silang'])->assertOk()->assertExactJson($expected);
+        $this->postJson($route, ['query' => 'agui silang'])->assertOk()->assertExactJson($expected);
+        $this->postJson($route, ['query' => 'ag'])->assertUnprocessable()->assertJsonValidationErrors('query');
+        Http::assertSentCount(1);
+        Http::assertSent(function ($request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY), $params);
+
+            return ($params['q'] ?? null) === 'Agui Silang' && ($params['countrycode'] ?? null) === 'PH';
+        });
+    }
+
+    public function test_delivery_address_suggestions_keep_manual_checkout_available_when_provider_fails(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+
+        $this->postJson(route('customer.checkout.address-suggestions'), ['query' => 'Silang'])->assertServiceUnavailable();
+        $data = $this->checkoutData($this->saveCart($this->product()), ['fulfillment' => 'delivery', 'address' => '29 Manual Street, Silang']);
+        $this->postJson(route('customer.checkout.store'), $data)->assertOk();
+        $this->assertSame('29 Manual Street, Silang', Order::sole()->address);
     }
 
     public function test_customer_must_select_a_supported_payment_method_and_staff_can_see_it(): void
@@ -316,27 +405,192 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         foreach (Order::PAYMENT_METHODS as $method) {
             $checkout->assertSee('<option value="'.$method.'">'.$method.'</option>', false);
         }
+        $checkout->assertDontSee('value="Cheque"', false);
 
         $cart = $this->saveCart($product);
-        foreach ([null, 'Charge', 'Credit Card'] as $invalid) {
+        foreach ([null, 'Charge', 'Credit Card', 'Cheque'] as $invalid) {
             $this->postJson('/customer/checkout', $this->checkoutData($cart, ['payment_method' => $invalid]))
                 ->assertUnprocessable()->assertJsonValidationErrors('payment_method');
         }
         $this->assertDatabaseCount('orders', 0);
         $this->assertSame(10, $product->fresh()->stock);
 
-        foreach (['Online', 'Cheque'] as $method) {
-            $this->postJson('/customer/checkout', $this->checkoutData($cart, ['payment_method' => $method]))->assertOk();
-            $this->assertDatabaseHas('orders', ['payment_method' => $method, 'payment_status' => 'Unpaid', 'paid_amount' => 0]);
-            $cart = $this->saveCart($product);
-        }
+        $this->postJson('/customer/checkout', $this->checkoutData($cart, ['payment_method' => 'Online']))->assertOk();
+        $this->assertDatabaseHas('orders', ['payment_method' => 'Online', 'payment_status' => 'Unpaid', 'paid_amount' => 0]);
         $this->assertDatabaseCount('order_payments', 0);
 
         $staff = Staff::create(['name' => 'Cashier', 'username' => 'checkout.cashier',
             'password' => 'password123', 'role' => 'Staff', 'is_active' => true]);
-        $order = Order::where('payment_method', 'Cheque')->firstOrFail();
+        $order = Order::sole();
         $this->actingAs($staff, 'staff')->get(route('staff.orders.show', $order))->assertOk()
-            ->assertSee('<dd>Cheque</dd>', false)->assertSee('<option selected>Cheque</option>', false);
+            ->assertSee('<dd>Online</dd>', false)->assertSee('<option selected>Online</option>', false)
+            ->assertDontSee('<option>Cheque</option>', false);
+    }
+
+    public function test_online_payment_dialog_and_both_live_views_follow_staff_updates(): void
+    {
+        $cart = $this->saveCart($this->product());
+        $result = $this->postJson('/customer/checkout', $this->checkoutData($cart, ['payment_method' => 'Online']))->assertOk();
+        $order = Order::sole();
+        $status = route('customer.checkout.order-status', ['number' => $order->number, 'payment' => 1]);
+        $history = route('customer.checkout.order-updates');
+        $updates = route('customer.checkout.order-updates', ['number' => $order->number]);
+
+        $result->assertJsonPath('redirect', $status);
+        $this->get($status)->assertOk()->assertSee('id="online-payment-dialog"', false)
+            ->assertSee('data-reference-deadline=', false)->assertSee('Submit reference')
+            ->assertSee('customer-payment/online-payment-qr.jpg')
+            ->assertSee('aria-label="Open full-size GCash and BDO payment QR codes"', false)
+            ->assertDontSee('customer-payment/viber-qr.png')->assertDontSee('customer-payment/messenger-qr.png')
+            ->assertDontSeeText('Viber')->assertDontSeeText('Messenger');
+        $this->getJson($history)->assertOk()->assertJsonPath('html', fn ($html) => str_contains($html, 'Payment · Unpaid'));
+        $this->getJson($updates)->assertOk()->assertJsonPath('html', fn ($html) => str_contains($html, 'Online · Unpaid'));
+        $this->assertDatabaseCount('order_payments', 0);
+
+        $staff = Staff::create(['name' => 'Cashier', 'username' => 'payment.cashier', 'password' => 'password123',
+            'role' => 'Staff', 'is_active' => true]);
+        $this->actingAs($staff, 'staff')->get('/orders')->assertOk()->assertSee($order->number)->assertSee('Online order');
+        $this->post(route('staff.orders.payment', $order), ['request_key' => (string) Str::uuid(),
+            'method' => 'Online', 'amount' => '100.00', 'reference' => 'TEST-TRANSFER-1'])->assertSessionHasNoErrors();
+        $partial = $this->actingAs($this->customer, 'customer')->getJson($updates)->assertOk()
+            ->assertSee('Online payment details')->json('html');
+        $this->assertStringContainsString('Online · Partial', $partial);
+        $this->assertStringContainsString('₱100.50', $partial);
+        $this->travelTo($order->payment_reference_due_at->copy()->addSecond());
+        $this->artisan('orders:expire-payment-references')->expectsOutput('Cancelled 0 order(s) with expired payment references.')->assertSuccessful();
+
+        $this->actingAs($staff, 'staff')->post(route('staff.orders.payment', $order), ['request_key' => (string) Str::uuid(),
+            'method' => 'Cash', 'amount' => '100.50'])->assertSessionHasNoErrors();
+        $this->patch(route('staff.orders.status', $order), ['status' => 'Processing', 'version' => $order->fresh()->version])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($this->customer, 'customer')->getJson($updates)->assertOk()
+            ->assertJsonPath('html', fn ($html) => str_contains($html, 'Online / Cash · Paid'))
+            ->assertSee('The store is preparing your items.')->assertDontSee('Online payment details');
+        $this->getJson($history)->assertOk()->assertSee('Processing')
+            ->assertJsonPath('html', fn ($html) => str_contains($html, 'Payment · Paid'));
+        $this->get($status)->assertOk()->assertDontSee('id="online-payment-dialog"', false);
+    }
+
+    public function test_timely_reference_is_saved_for_staff_verification_and_prevents_expiry(): void
+    {
+        $this->freezeSecond();
+        $product = $this->product();
+        $this->postJson('/customer/checkout', $this->checkoutData($this->saveCart($product), ['payment_method' => 'Online']))->assertOk();
+        $order = Order::sole();
+        $this->assertTrue($order->payment_reference_due_at->eq($order->placed_at->copy()->addMinutes(15)));
+        $reference = route('customer.checkout.payment-reference', ['number' => $order->number]);
+        $staff = Staff::create(['name' => 'Cashier', 'username' => 'ref.cashier', 'password' => 'password123',
+            'role' => 'Staff', 'is_active' => true]);
+
+        $this->actingAs($staff, 'staff')->patchJson(route('staff.orders.status', $order), ['status' => 'Processing', 'version' => $order->version])
+            ->assertUnprocessable()->assertJsonValidationErrors('order');
+        $other = Customer::create(['name' => 'Other customer', 'is_active' => true]);
+        $this->actingAs($other, 'customer')->postJson($reference, ['reference' => 'REF123'])->assertNotFound();
+
+        $this->travelTo($order->payment_reference_due_at->copy()->subSecond());
+        $this->actingAs($this->customer, 'customer')->postJson($reference, ['reference' => '00123456789'])->assertOk();
+        $this->postJson($reference, ['reference' => '00123456789'])->assertOk();
+        $this->postJson($reference, ['reference' => 'DIFFERENT-REF'])->assertUnprocessable();
+        $this->travelTo($order->payment_reference_due_at);
+        $this->artisan('orders:expire-payment-references')->expectsOutput('Cancelled 0 order(s) with expired payment references.')->assertSuccessful();
+
+        $order->refresh();
+        $this->assertSame('00123456789', $order->customer_payment_reference);
+        $this->assertTrue($order->payment_reference_submitted_at->lt($order->payment_reference_due_at));
+        $this->assertSame('Pending', $order->status);
+        $this->assertSame('Unpaid', $order->payment_status);
+        $this->assertDatabaseCount('order_payments', 0);
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
+        $this->get(route('customer.checkout.order-status', ['number' => $order->number]))->assertOk()
+            ->assertSee('Payment reference 00123456789 submitted.')->assertDontSee('data-payment-reference-form', false);
+        $this->actingAs($staff, 'staff')->get(route('staff.orders.show', $order))->assertOk()
+            ->assertSee('Customer payment reference')->assertSee('value="00123456789"', false);
+    }
+
+    public function test_scheduler_cancels_expired_online_orders_and_releases_products_and_consumables_once(): void
+    {
+        $this->freezeSecond();
+        $product = $this->product();
+        $consumable = Consumable::create(['name' => 'Mix Additive', 'unit' => 'L', 'stock' => 2.5, 'price' => 70, 'is_active' => true]);
+        $cart = $this->putJson('/customer/cart', ['version' => 1, 'items' => [
+            ['product_id' => $product->id, 'quantity' => 2],
+            ['item_type' => 'consumable', 'item_id' => $consumable->id, 'quantity' => 0.75],
+        ]])->assertOk()->json();
+        $data = $this->checkoutData($cart, ['payment_method' => 'Online', 'items' => [
+            ['product_id' => $product->id, 'quantity' => 2, 'expected_price' => 100.25],
+            ['item_type' => 'consumable', 'item_id' => $consumable->id, 'quantity' => 0.75, 'expected_price' => 70],
+        ]]);
+        $this->postJson('/customer/checkout', $data)->assertOk();
+        $order = Order::sole();
+        $this->travelTo($order->payment_reference_due_at->copy()->subSecond());
+        $this->artisan('orders:expire-payment-references')->expectsOutput('Cancelled 0 order(s) with expired payment references.')->assertSuccessful();
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(2, $product->fresh()->reserved_stock);
+        $this->assertEquals(2.5, $consumable->fresh()->stock);
+        $this->assertEquals(0.75, $consumable->fresh()->reserved_stock);
+
+        $this->travelTo($order->payment_reference_due_at);
+        $this->artisan('orders:expire-payment-references')->expectsOutput('Cancelled 1 order(s) with expired payment references.')->assertSuccessful();
+        $this->artisan('orders:expire-payment-references')->expectsOutput('Cancelled 0 order(s) with expired payment references.')->assertSuccessful();
+        $this->assertSame('Cancelled', $order->fresh()->status);
+        $this->assertNotNull($order->fresh()->payment_reference_expired_at);
+        $this->assertSame(10, $product->fresh()->stock);
+        $this->assertSame(0, $product->fresh()->reserved_stock);
+        $this->assertEquals(2.5, $consumable->fresh()->stock);
+        $this->assertEquals(0, $consumable->fresh()->reserved_stock);
+        $this->assertDatabaseCount('sales', 0);
+        $this->getJson(route('customer.checkout.order-updates', ['number' => $order->number]))->assertOk()
+            ->assertSee('payment reference deadline passed')->assertDontSee('Online payment details');
+    }
+
+    public function test_reference_at_the_deadline_triggers_cancellation_even_before_the_scheduler_runs(): void
+    {
+        $product = $this->product();
+        $this->postJson('/customer/checkout', $this->checkoutData($this->saveCart($product), ['payment_method' => 'Online']))->assertOk();
+        $order = Order::sole();
+        $this->travelTo($order->payment_reference_due_at);
+
+        $this->postJson(route('customer.checkout.payment-reference', ['number' => $order->number]), ['reference' => 'LATE123'])
+            ->assertUnprocessable()->assertJsonValidationErrors('reference');
+        $this->assertSame('Cancelled', $order->fresh()->status);
+        $this->assertNull($order->fresh()->customer_payment_reference);
+        $this->assertSame(10, $product->fresh()->stock);
+    }
+
+    public function test_staff_catalog_releases_expired_online_reservations_before_showing_availability(): void
+    {
+        $product = $this->product(['stock' => 2]);
+        $this->postJson('/customer/checkout', $this->checkoutData($this->saveCart($product), ['payment_method' => 'Online']))->assertOk();
+        $order = Order::sole();
+        $staff = Staff::create(['name' => 'Cashier', 'username' => 'stock.cashier', 'password' => 'password123',
+            'role' => 'Staff', 'is_active' => true]);
+
+        $this->actingAs($staff, 'staff')->getJson(route('staff.catalog'))->assertOk()->assertJsonPath('0.stock', 2);
+        $this->travelTo($order->payment_reference_due_at);
+        $this->getJson(route('staff.catalog'))->assertOk()->assertJsonPath('0.stock', 2);
+        $this->assertSame('Cancelled', $order->fresh()->status);
+        $this->assertSame(2, $product->fresh()->stock);
+        $this->assertSame(0, $product->fresh()->reserved_stock);
+    }
+
+    public function test_fully_requested_product_remains_in_stock_until_the_order_is_ready(): void
+    {
+        $product = $this->product(['name' => 'Boysen Roofgard B-2580 Chocolate Brown', 'stock' => 27, 'price' => 321]);
+        $this->postJson(route('customer.checkout.store'), $this->checkoutData($this->saveCart($product, 27)))->assertOk();
+        $order = Order::sole();
+        $workflow = app(StaffOrderService::class);
+
+        foreach (['Pending' => 27, 'Processing' => 27, 'Ready' => 0] as $status => $expectedStock) {
+            if ($status !== 'Pending') {
+                $workflow->changeStatus($order, $status, $order->fresh()->version);
+            }
+            $catalog = $this->get(route('customer.order'))->assertOk()->viewData('products');
+            $this->assertSame($expectedStock, $catalog->sole()['variants'][0]['stock']);
+            $this->assertSame($expectedStock, $product->fresh()->stock);
+        }
+        $this->assertSame('Out of Stock', $product->fresh()->status);
     }
 
     public function test_stock_failure_rolls_back_all_items_and_preserves_cart(): void
@@ -384,11 +638,17 @@ class CustomerWorkflowTest extends AuthenticationTestCase
 
     public function test_checkout_validates_contact_delivery_address_and_schedule(): void
     {
+        $this->get(route('customer.checkout'))->assertOk()
+            ->assertSee('type="checkbox" id="checkoutPrivacyAcknowledgment" name="privacy_acknowledged" required', false);
         $data = $this->checkoutData($this->saveCart($this->product()));
         foreach ([['date' => today()->toDateString()], ['time' => '03:00'], ['time' => '09:03'],
             ['name' => ''], ['phone' => ''], ['fulfillment' => 'delivery'], ['fulfillment' => 'invalid']] as $invalid) {
             $this->postJson('/customer/checkout', array_merge($data, $invalid))->assertUnprocessable();
         }
+        $this->postJson('/customer/checkout', array_replace($data, ['privacy_acknowledged' => false]))
+            ->assertUnprocessable()->assertJsonValidationErrors('privacy_acknowledged');
+        unset($data['privacy_acknowledged']);
+        $this->postJson('/customer/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('privacy_acknowledged');
         $this->assertDatabaseCount('orders', 0);
     }
 
@@ -411,16 +671,64 @@ class CustomerWorkflowTest extends AuthenticationTestCase
     {
         $data = $this->checkoutData($this->saveCart($this->product()));
         $this->postJson('/customer/checkout', $data)->assertOk();
+        $order = Order::sole();
         $other = Customer::create(['name' => 'Other', 'is_active' => true]);
         $this->actingAs($other, 'customer')->postJson('/customer/checkout', $data)->assertForbidden();
+        $this->get(route('customer.checkout.orders'))->assertOk()->assertDontSee($order->number);
+        $this->get(route('customer.checkout.order-status', ['number' => $order->number]))->assertNotFound();
+        $this->getJson(route('customer.checkout.order-updates'))->assertOk()->assertDontSee($order->number);
+        $this->getJson(route('customer.checkout.order-updates', ['number' => $order->number]))->assertNotFound();
         $this->assertDatabaseCount('orders', 1);
     }
 
     public function test_customer_endpoints_require_customer_authentication(): void
     {
+        $product = $this->product();
         auth('customer')->logout();
+        config(['customer.evaluation_mode' => true]);
+        $this->get('/login/customer?evaluation=1')->assertOk()
+            ->assertSee('Make your first purchase at the store.')
+            ->assertDontSee('Continue as evaluation visitor');
+        $this->get('/customer/home')->assertRedirect(route('home'));
+        $this->get(route('storefront.order'))->assertOk()
+            ->assertViewHas('customerCart', ['items' => []])
+            ->assertViewHas('products', fn ($products) => $products[0]['variants'][0]['id'] === $product->id)
+            ->assertSee('id="checkoutLoginDialog"', false)
+            ->assertSee('Please use your TMTA customer account to continue.')
+            ->assertSee('please visit our physical store to make your first purchase.');
         $this->getJson('/customer/order')->assertUnauthorized();
+        $this->putJson(route('customer.order.cart.update'), ['version' => 1, 'items' => []])->assertUnauthorized();
         $this->putJson('/customer/cart', ['version' => 1, 'items' => []])->assertUnauthorized();
         $this->postJson('/customer/checkout', [])->assertUnauthorized();
+        $this->postJson(route('customer.checkout.address-suggestions'), ['query' => 'Silang'])->assertUnauthorized();
+        $this->getJson('/customer/orders')->assertUnauthorized();
+        $this->getJson(route('customer.checkout.order-updates'))->assertUnauthorized();
+        $this->assertDatabaseCount('customers', 1);
+        $this->assertDatabaseCount('customer_carts', 0);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_evaluation_cleanup_deletes_visitor_carts_and_preserves_orders_and_real_customers(): void
+    {
+        $visitor = Customer::create(['name' => 'Evaluation Visitor', 'is_active' => true]);
+        $account = Customer::create([
+            'name' => 'Evaluation Visitor', 'username' => 'named.customer', 'password' => 'password123',
+        ]);
+        $contact = Customer::create(['name' => 'Walk-in Customer']);
+        $this->actingAs($visitor, 'customer');
+        $this->saveCart($this->product());
+        $order = Order::create([
+            'number' => 'VISITOR-ORDER', 'request_key' => (string) Str::uuid(), 'customer_id' => $visitor->id,
+            'staff_name' => 'Customer order', 'type' => 'Pickup', 'status' => 'Completed',
+            'subtotal' => 100, 'total_amount' => 100,
+        ]);
+
+        (require database_path('migrations/2026_11_26_000001_remove_evaluation_visitors.php'))->up();
+
+        $this->assertModelMissing($visitor);
+        $this->assertDatabaseMissing('customer_carts', ['customer_id' => $visitor->id]);
+        $this->assertModelExists($account);
+        $this->assertModelExists($contact);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => null, 'status' => 'Completed']);
     }
 }

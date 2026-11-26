@@ -1,7 +1,7 @@
 <?php
 
 // Render the customer catalog and exercise choosing several variants at once.
-// Usage: php tests/Browser/customer-product-variants.php <output.html>
+// Usage: php tests/Browser/customer-product-variants.php <output.html> [--guest]
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 putenv('APP_ENV=testing');
 putenv('DB_CONNECTION=sqlite');
@@ -16,12 +16,15 @@ foreach (glob(database_path('migrations/*.php')) as $path) {
     if (!str_contains(basename($path), 'purchase_order_items')) (require $path)->up();
 }
 
-$customer = App\Models\Customer::create([
-    'name' => 'Variant Test', 'username' => 'variant.test',
-    'email' => 'variant@example.test', 'password' => 'password123',
-    'phone' => '09170000000', 'is_active' => true,
-]);
-Illuminate\Support\Facades\Auth::guard('customer')->setUser($customer);
+$guestStorefront = ($argv[2] ?? null) === '--guest';
+if (! $guestStorefront) {
+    $customer = App\Models\Customer::create([
+        'name' => 'Variant Test', 'username' => 'variant.test',
+        'email' => 'variant@example.test', 'password' => 'password123',
+        'phone' => '09170000000', 'is_active' => true,
+    ]);
+    Illuminate\Support\Facades\Auth::guard('customer')->setUser($customer);
+}
 
 foreach ([
     ['Steel Bar 10mm', 'Hardware', 100, 8],
@@ -29,7 +32,8 @@ foreach ([
     ['Hollow Block #4', 'Building Materials', 30, 20],
     ['Hollow Block #6', 'Construction Materials', 40, 15],
     ['Boysen 1L', 'Paint', 250, 10],
-    ['Boysen 4L', 'Paint', 900, 6],
+    ['Boysen 4L', 'Paint', 900, 0],
+    ['Sold Out Fastener', 'Hardware', 50, 0],
 ] as [$name, $category, $price, $stock]) {
     App\Models\Product::create([
         'name' => $name, 'category' => $category, 'price' => $price,
@@ -39,8 +43,8 @@ foreach ([
 
 $service = app(App\Services\CustomerOrderService::class);
 $products = $service->catalog(App\Models\Product::orderBy('name')->get());
-$cart = $service->snapshot($service->cart($customer));
-$html = view('customer.order', compact('products') + ['customerCart' => $cart])->render();
+$customerCart = $guestStorefront ? ['items' => []] : $service->snapshot($service->cart($customer));
+$html = view('customer.order', compact('products', 'customerCart', 'guestStorefront'))->render();
 $html = str_replace(['for="storefrontSearch"', 'id="storefrontSearch"'], ['for="searchInput"', 'id="searchInput"'], $html);
 $html = preg_replace_callback('~<link\b[^>]*href="([^"]+)"[^>]*>~', function ($match) {
     $path = parse_url(html_entity_decode($match[1]), PHP_URL_PATH);
@@ -65,7 +69,7 @@ window.fetch = async (url, options = {}) => {
     }
     cartPayload = JSON.parse(options.body);
     const items = cartPayload.items.map(item => {
-        const product = window.fixtureProducts.find(candidate => candidate.id === item.product_id);
+        const product = window.fixtureProducts.find(candidate => candidate.id === item.item_id && candidate.item_type === item.item_type);
         return {...product, quantity: item.quantity};
     });
     return new Response(JSON.stringify({items, version: 2, checkout_key: 'next-key'}), {
@@ -76,13 +80,23 @@ window.fetch = async (url, options = {}) => {
     const assert = (condition, message) => { if (!condition) throw new Error(message); };
     try {
         const cards = [...document.querySelectorAll('.product-card')];
-        assert(cards.length === 3, 'Size families should reduce six SKUs to three catalog cards');
+        assert(cards.length === 4, 'Size families and the sold-out item are initially shown');
+        const inStock = document.getElementById('inStockOnly');
+        inStock.click();
+        assert(inStock.getAttribute('aria-pressed') === 'true', 'In-stock filter is selected');
+        assert(document.querySelectorAll('.product-card').length === 3, 'Out-of-stock product is hidden');
         const paintCategory = document.querySelector('[data-category="Paint"]');
         paintCategory.click();
         assert(paintCategory.getAttribute('aria-pressed') === 'true', 'Paint category is selected');
-        assert(document.querySelectorAll('.product-card').length === 1, 'Paint filter shows just the paint family');
-        document.querySelector('[data-category=""]').click();
+        assert(document.querySelector('.product-card h3')?.textContent.trim() === 'Boysen 1L', 'Only the available paint size is shown');
         const search = document.getElementById('searchInput');
+        search.value = '4L';
+        search.dispatchEvent(new Event('input', {bubbles: true}));
+        assert(document.querySelectorAll('.product-card').length === 0, 'A sold-out size does not match while the filter is active');
+        inStock.click();
+        assert(inStock.getAttribute('aria-pressed') === 'false', 'In-stock filter is cleared');
+        assert(document.querySelector('.product-card h3')?.textContent.trim() === 'Boysen', 'The sold-out size is searchable again');
+        document.querySelector('[data-category=""]').click();
         search.value = '12mm';
         search.dispatchEvent(new Event('input', {bubbles: true}));
         assert(document.querySelectorAll('.product-card').length === 1, 'Searching for a size finds its product family');
@@ -100,10 +114,38 @@ window.fetch = async (url, options = {}) => {
         assert(document.getElementById('modalSubtotal').textContent === '₱320.00', 'Subtotal uses each variant price and quantity');
         document.getElementById('addToCartButton').click();
         await new Promise(resolve => setTimeout(resolve, 20));
-        assert(cartPayload.items.length === 2, 'One add sends both selected SKUs');
-        assert(cartPayload.items[0].quantity === 2 && cartPayload.items[1].quantity === 1, 'Selected quantities are retained');
+        const guestDialog = document.getElementById('checkoutLoginDialog');
+        if (guestDialog) {
+            assert(!cartPayload, 'Guest selections never call the account cart API');
+            assert(readGuestCart().length === 2, 'Guest selections are recoverable in this tab');
+            assert(document.getElementById('cartTotal').textContent === '₱320.00', 'Guest cart displays both selected quantities');
+            document.querySelector('#cartBar .checkout-button').click();
+            assert(guestDialog.open, 'Proceed to Checkout opens the guest login dialog');
+            const bounds = guestDialog.getBoundingClientRect();
+            const centerX = bounds.left + bounds.width / 2;
+            const centerY = bounds.top + bounds.height / 2;
+            const {clientWidth, clientHeight} = document.documentElement;
+            assert(Math.abs(centerX - clientWidth / 2) < 2 && Math.abs(centerY - clientHeight / 2) < 2,
+                `Checkout dialog is centered (center ${centerX}, ${centerY}, viewport ${clientWidth} x ${clientHeight})`);
+            assert(guestDialog.textContent.includes('visit our physical store'), 'The dialog directs new customers to the store');
+            const signInLink = guestDialog.querySelector('a');
+            assert(signInLink.pathname === '/login', 'The dialog links to account login');
+            for (const theme of ['light', 'dark']) {
+                document.documentElement.dataset.theme = theme;
+                const {color, backgroundColor} = getComputedStyle(signInLink);
+                assert(color === 'rgb(255, 255, 255)' && backgroundColor === 'rgb(0, 83, 166)',
+                    `Checkout login has white text on blue in ${theme} mode (got ${color} on ${backgroundColor})`);
+            }
+            guestDialog.querySelector('button').click();
+            assert(!guestDialog.open, 'Guests can close the dialog and keep shopping');
+        } else {
+            assert(cartPayload.items.length === 2, 'One add sends both selected SKUs');
+            assert(cartPayload.items[0].quantity === 2 && cartPayload.items[1].quantity === 1, 'Selected quantities are retained');
+        }
         assert(!failures.length, failures.join('; '));
-        document.body.innerHTML = '<pre id="result">PASS: grouping, multiple variant selection, per-variant prices and cart payload</pre>';
+        document.body.innerHTML = guestDialog
+            ? '<pre id="result">PASS: guest selection, temporary cart and centered checkout login</pre>'
+            : '<pre id="result">PASS: stock filter, grouping, variant selection, prices and cart payload</pre>';
     } catch (error) {
         document.body.innerHTML = '<pre id="result">FAIL: ' + error.message + '</pre>';
     }

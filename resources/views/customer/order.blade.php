@@ -9,6 +9,8 @@
 
 <body class="dashboard-theme customer-theme">
 
+@php($guestStorefront = $guestStorefront ?? false)
+
 <div class="app">
 
     <!-- SIDEBAR -->
@@ -24,11 +26,12 @@
         </header>
 
         <!-- CATEGORIES -->
-        <nav class="order-categories" aria-label="Product categories">
+        <nav class="order-categories" aria-label="Product filters">
             <button type="button" class="order-category" data-category="" aria-pressed="true">All categories</button>
             @foreach (collect($products)->pluck('category')->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE) as $category)
                 <button type="button" class="order-category" data-category="{{ $category }}" aria-pressed="false">{{ $category }}</button>
             @endforeach
+            <button type="button" class="order-category" id="inStockOnly" aria-pressed="false">In stock only</button>
         </nav>
 
         <!-- PRODUCT COUNT -->
@@ -222,17 +225,21 @@
 
         <div class="cart-actions">
 
+            @unless($guestStorefront)
+                <button
+                    class="view-cart-button"
+                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'cart')) onclick="viewCart()">
+
+                    View Cart
+
+                </button>
+            @endunless
+
             <button
-                class="view-cart-button"
-                @disabled(!\App\Support\ModuleAccess::allows('customer', 'cart')) onclick="viewCart()">
-
-                View Cart
-
-            </button>
-
-            <button
+                type="button"
                 class="checkout-button"
-                @disabled(!\App\Support\ModuleAccess::allows('customer', 'checkout')) onclick="proceedToCheckout()">
+                @if($guestStorefront) aria-haspopup="dialog" aria-controls="checkoutLoginDialog" @endif
+                @disabled(!$guestStorefront && !\App\Support\ModuleAccess::allows('customer', 'checkout')) onclick="proceedToCheckout()">
 
                 Proceed To Checkout →
 
@@ -243,6 +250,21 @@
     </div>
 
 </div>
+
+@if($guestStorefront)
+    <dialog class="service-info-dialog checkout-login-dialog" id="checkoutLoginDialog" aria-labelledby="checkoutLoginTitle" aria-describedby="checkoutLoginMessage">
+        <div class="service-dialog-header">
+            <h2 id="checkoutLoginTitle">Log in to check out</h2>
+        </div>
+        <div class="service-dialog-content">
+            <p id="checkoutLoginMessage">Please use your TMTA customer account to continue. If you’re new, please visit our physical store to make your first purchase.</p>
+            <div class="checkout-login-actions">
+                <form method="dialog"><button type="submit" class="cancel-button" autofocus>Keep shopping</button></form>
+                <a class="storefront-login" href="{{ route('login') }}">Log in</a>
+            </div>
+        </div>
+    </dialog>
+@endif
 
 @include('customer.partials.backend')
 <script>
@@ -271,7 +293,9 @@ const searchInput =
     document.getElementById("searchInput");
 
 const categoryButtons =
-    document.querySelectorAll(".order-category");
+    document.querySelectorAll("[data-category]");
+
+const inStockButton = document.getElementById('inStockOnly');
 
 
 /* =====================================
@@ -287,6 +311,7 @@ function categoryFromUrl(params) {
 }
 
 let currentCategory = categoryFromUrl(urlParams);
+let inStockOnly = urlParams.get('in_stock') === '1';
 
 const productsPerPage = 6;
 let currentPage = Math.max(1, Number.parseInt(urlParams.get('page'), 10) || 1);
@@ -297,7 +322,7 @@ const catalogNext = document.getElementById('catalogNext');
 
 function saveCatalogLocation() {
     const url = new URL(window.location.href);
-    for (const [key, value] of Object.entries({category: currentCategory,
+    for (const [key, value] of Object.entries({category: currentCategory, in_stock: inStockOnly ? '1' : '',
         search: searchInput.value.trim(), page: currentPage > 1 ? String(currentPage) : ''})) {
         if (value) url.searchParams.set(key, value);
         else url.searchParams.delete(key);
@@ -310,12 +335,14 @@ function saveCatalogLocation() {
    SET ACTIVE CATEGORY
 ===================================== */
 
-function updateCategoryButtons() {
+function updateFilterButtons() {
     categoryButtons.forEach(button => {
         const selected = button.dataset.category === currentCategory;
         button.classList.toggle('selected', selected);
         button.setAttribute('aria-pressed', String(selected));
     });
+    inStockButton.classList.toggle('selected', inStockOnly);
+    inStockButton.setAttribute('aria-pressed', String(inStockOnly));
 }
 
 
@@ -331,8 +358,12 @@ function displayProducts() {
             .trim();
 
 
+    const catalog = inStockOnly ? products.map(product => ({
+        ...product, variants: product.variants.filter(variant => variant.stock > 0),
+    })) : products;
+
     const filteredProducts =
-        products.filter(product => {
+        catalog.filter(product => {
 
             const categoryMatch = !currentCategory || product.category === currentCategory;
 
@@ -347,7 +378,7 @@ function displayProducts() {
                 );
 
 
-            return categoryMatch && searchMatch;
+            return product.variants.length > 0 && categoryMatch && searchMatch;
 
         });
 
@@ -399,9 +430,7 @@ function displayProducts() {
         const firstAvailable = variants.find(variant => variant.stock > 0) || variants[0];
         const availableVariants = variants.filter(variant => variant.stock > 0).length;
         const canOrder = availableVariants > 0;
-        const actionLabel = isVariantGroup
-            ? (canOrder ? 'Choose options' : 'View options')
-            : (canOrder ? 'Add to Order' : 'Out of stock');
+        const actionLabel = canOrder ? (isVariantGroup ? 'Choose options' : 'Add to Order') : 'Out of stock';
         const lowestPrice = Math.min(...variants.map(variant => variant.price));
         const commonUnit = variants.every(variant => variant.unit === firstAvailable.unit) ? firstAvailable.unit : '';
 
@@ -435,7 +464,7 @@ function displayProducts() {
                 </span>
 
                 <h3>
-                    ${CustomerWorkspace.escape(product.name)}
+                    ${CustomerWorkspace.escape(isVariantGroup ? product.name : firstAvailable.name)}
                 </h3>
 
                 <p class="product-price">
@@ -450,8 +479,8 @@ function displayProducts() {
                 </p>
 
                 <button
-                    class="add-product${isVariantGroup ? ' choose-options' : ''}"
-                    type="button" ${!isVariantGroup && !canOrder ? "disabled" : ""}>
+                    class="add-product ${canOrder ? 'is-available' : 'is-out-of-stock'}"
+                    type="button" ${canOrder ? '' : 'disabled'}>
 
                     ${actionLabel}
 
@@ -491,12 +520,20 @@ categoryButtons.forEach(button => {
         window.history.pushState({}, '', window.location.href);
 
 
-        updateCategoryButtons();
+        updateFilterButtons();
 
         displayProducts();
 
     });
 
+});
+
+inStockButton.addEventListener('click', () => {
+    inStockOnly = !inStockOnly;
+    currentPage = 1;
+    window.history.pushState({}, '', window.location.href);
+    updateFilterButtons();
+    displayProducts();
 });
 
 
@@ -525,9 +562,10 @@ catalogNext.addEventListener('click', () => changeCatalogPage(1));
 window.addEventListener('popstate', () => {
     const params = new URLSearchParams(window.location.search);
     currentCategory = categoryFromUrl(params);
+    inStockOnly = params.get('in_stock') === '1';
     searchInput.value = params.get('search') || '';
     currentPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
-    updateCategoryButtons();
+    updateFilterButtons();
     displayProducts();
 });
 
@@ -864,10 +902,30 @@ document.addEventListener('keydown', event => {
    CART
 ===================================== */
 
-let cart = customerCart.items;
+const checkoutLoginDialog = document.getElementById('checkoutLoginDialog');
+const guestCartKey = 'tmta:guest-cart';
+let cart = checkoutLoginDialog ? readGuestCart() : customerCart.items;
 let savingCart = false;
 const cartBar = document.getElementById('cartBar');
 const cartTotal = document.getElementById('cartTotal');
+
+function guestCartItems(selections) {
+    const catalog = products.flatMap(product => product.variants);
+    return selections.flatMap(item => {
+        const product = catalog.find(variant => variant.item_type === item?.item_type && variant.id === item?.item_id);
+        const quantity = Math.min(Number(item?.quantity), product?.stock ?? 0);
+        return product && quantity > 0 ? [{...product, quantity}] : [];
+    });
+}
+
+function readGuestCart() {
+    try {
+        const selections = JSON.parse(sessionStorage.getItem(guestCartKey));
+        return Array.isArray(selections) ? guestCartItems(selections) : [];
+    } catch {
+        return [];
+    }
+}
 
 
 /* =====================================
@@ -893,6 +951,18 @@ async function addSelectedToCart() {
         if (existing) existing.quantity += quantity;
         else items.push({item_type: product.item_type, item_id: product.id, quantity});
     });
+    if (checkoutLoginDialog) {
+        cart = guestCartItems(items);
+        try {
+            sessionStorage.setItem(guestCartKey, JSON.stringify(items));
+        } catch {
+            // The cart still works on this page when browser storage is unavailable.
+        }
+        updateCart();
+        closeOrderModal();
+        return;
+    }
+
     savingCart = true;
     addToCartButton.disabled = true;
     addToCartButton.textContent = 'Adding…';
@@ -971,7 +1041,12 @@ function viewCart() {
 ===================================== */
 
 function proceedToCheckout() {
-    if (cart.length && !savingCart) window.location.href = "{{ route('customer.checkout') }}";
+    if (!cart.length || savingCart) return;
+    if (checkoutLoginDialog) {
+        checkoutLoginDialog.showModal();
+        return;
+    }
+    window.location.href = "{{ route('customer.checkout') }}";
 }
 
 
@@ -997,7 +1072,7 @@ window.addEventListener(
    INITIAL LOAD
 ===================================== */
 
-updateCategoryButtons();
+updateFilterButtons();
 
 displayProducts();
 updateCart();

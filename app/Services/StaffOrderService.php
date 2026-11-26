@@ -9,6 +9,7 @@ use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Staff;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -32,6 +33,10 @@ class StaffOrderService
         array $data,
         Staff $staff
     ): Order {
+        if ($data['action'] === 'checkout') {
+            $this->expireStockReservations();
+        }
+
         return DB::transaction(function () use (
             $data,
             $staff
@@ -88,15 +93,11 @@ class StaffOrderService
                     ->first();
 
                 if (!$customer) {
-                    $slug = Str::slug($customerName) ?: 'customer';
                     $customer = Customer::create([
                         'name' => $customerName,
                         'phone' => $customerPhone,
                         'address' => $data['address'] ?? null,
                         'is_active' => true,
-                        'username' => $slug . '-' . Str::lower(Str::random(8)),
-                        'email' => 'pos+' . Str::lower(Str::random(12)) . '@customers.local',
-                        'password' => Str::random(40),
                     ]);
                 }
             }
@@ -198,9 +199,10 @@ class StaffOrderService
                     $this->fail("{$stockItem->name} is sold in whole {$stockItem->stock_unit} units.");
                 }
 
-                if (! $draft && $quantity > (float) $stockItem->stock) {
+                $available = $stockItem->availableStock();
+                if (! $draft && $quantity > $available) {
                     $unit = $stockItem instanceof Consumable ? $stockItem->unit : $stockItem->stock_unit;
-                    $this->fail("{$stockItem->name}: only {$stockItem->stock} {$unit} available. Refresh the catalog and adjust the quantity.");
+                    $this->fail("{$stockItem->name}: only {$available} {$unit} available. Refresh the catalog and adjust the quantity.");
                 }
 
                 $price = self::cents($stockItem->price);
@@ -337,6 +339,7 @@ class StaffOrderService
 
                 'notes' => $data['notes'] ?? null,
                 'placed_at' => $draft ? null : now(),
+                'stock_reserved' => ! $draft,
 
                 'completed_at' => null,
 
@@ -350,15 +353,10 @@ class StaffOrderService
 
             if (!$draft) {
                 foreach ($lines as $line) {
-                    if ($line['consumable_id']) {
-                        $consumable = $consumables[$line['consumable_id']];
-                        $consumable->stock = (float) $consumable->stock - (float) $line['quantity'];
-                        $consumable->save();
-                    } else {
-                        $product = $products[$line['product_id']];
-                        $product->stock -= $line['quantity'];
-                        $this->saveStock($product);
-                    }
+                    $stockItem = $line['consumable_id']
+                        ? $consumables[$line['consumable_id']]
+                        : $products[$line['product_id']];
+                    $this->reserveStock($stockItem, $line['quantity']);
                 }
 
                 if ($paid > 0) {
@@ -384,7 +382,14 @@ class StaffOrderService
         }, 3);
     }
 
-    public function saveStock(Product $product): void
+    public function reserveStock(Product|Consumable $item, float $quantity): void
+    {
+        // Checkout tracks pending quantities without reducing what the store has on hand.
+        $item->reserved_stock = round((float) $item->reserved_stock + $quantity, 3);
+        $item->save();
+    }
+
+    private function saveStock(Product $product): void
     {
         $product->status = $product->stock <= 0
             ? 'Out of Stock'
@@ -464,6 +469,10 @@ class StaffOrderService
                 );
             }
 
+            if ($status !== 'Cancelled' && $order->isAwaitingPaymentReference()) {
+                $this->fail('Wait for the customer to submit the online payment reference or record a confirmed payment first.');
+            }
+
             if (
                 $status === 'Completed' &&
                 self::cents($order->balance) > 0
@@ -483,52 +492,174 @@ class StaffOrderService
                 );
             }
 
-            if ($status === 'Cancelled' && !$order->isDraft()) {
-                $items = $order->items()
-                    ->orderBy('id')
-                    ->get();
+            $this->applyOrderStatus($order, $status);
+        }, 3);
+    }
 
-                foreach ($items as $item) {
-                    if ($item->consumable_id) {
-                        $consumable = Consumable::lockForUpdate()->find($item->consumable_id);
-                        if (! $consumable) {
-                            $this->fail('A consumable was removed. Ask an administrator to reconcile its stock before cancelling.');
-                        }
-                        $consumable->stock = (float) $consumable->stock + (float) $item->quantity;
-                        $consumable->save();
-                        continue;
-                    }
+    public function submitCustomerPaymentReference(Order $order, string $reference): void
+    {
+        $expired = DB::transaction(function () use ($order, $reference): bool {
+            $order = Order::lockForUpdate()->findOrFail($order->id);
 
-                    $product = Product::lockForUpdate()
-                        ->find($item->product_id);
-
-                    if (!$product) {
-                        $this->fail(
-                            'A product was removed. Ask an administrator ' .
-                            'to reconcile its stock before cancelling.'
-                        );
-                    }
-
-                    $product->stock += $item->quantity;
-                    $this->saveStock($product);
-                }
-
-                // Cancelled unpaid orders are not revenue.
-                $order->sales()->delete();
+            if ($order->payment_reference_expired_at || $this->expireLockedPaymentReference($order)) {
+                return true;
+            }
+            if ($order->customer_payment_reference === $reference) {
+                return false;
+            }
+            if (! $order->isAwaitingPaymentReference()) {
+                throw ValidationException::withMessages(['reference' => 'This order is no longer waiting for a payment reference.']);
             }
 
             $order->update([
-                'status' => $status,
+                'customer_payment_reference' => $reference,
+                'payment_reference_submitted_at' => now(),
                 'version' => $order->version + 1,
-                'completed_at' => $status === 'Completed' ? now() : null,
             ]);
 
-            $order->sales()->update(['status' => $status]);
-
-            Log::info(
-                "Order {$order->number} status changed to {$status}"
-            );
+            return false;
         }, 3);
+
+        if ($expired) {
+            throw ValidationException::withMessages(['reference' => 'The payment reference deadline passed and this order was cancelled.']);
+        }
+    }
+
+    public function expireDuePaymentReferences(?Builder $orders = null): int
+    {
+        $count = 0;
+        foreach (($orders ?? Order::query())->dueForPaymentReferenceExpiry()->lazyById(100) as $order) {
+            if ($this->expirePaymentReferenceIfDue($order)) $count++;
+        }
+
+        return $count;
+    }
+
+    public function expireStockReservations(): void
+    {
+        $this->expireDuePaymentReferences(Order::where('stock_reserved', true));
+    }
+
+    public function expirePaymentReferenceIfDue(Order $order): bool
+    {
+        if (! $order->paymentReferenceHasExpired()) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($order) {
+            $locked = Order::lockForUpdate()->find($order->id);
+
+            return $locked && $this->expireLockedPaymentReference($locked);
+        }, 3);
+    }
+
+    private function expireLockedPaymentReference(Order $order): bool
+    {
+        if (! $order->paymentReferenceHasExpired()) {
+            return false;
+        }
+
+        $this->applyOrderStatus($order, 'Cancelled', referenceExpired: true);
+
+        return true;
+    }
+
+    private function applyOrderStatus(Order $order, string $status, bool $referenceExpired = false): void
+    {
+        $cancelling = $status === 'Cancelled';
+        // An order already marked Ready under the prior workflow settles on its next fulfillment action.
+        $deducting = in_array($status, ['Ready', 'Out for Delivery', 'Completed'], true);
+        if ($order->stock_reserved && ($deducting || $cancelling)) {
+            $this->settleReservedStock($order, $deducting, $referenceExpired);
+        }
+
+        if ($cancelling && ! $order->isDraft()) {
+            // A placed order without a pending reservation has already deducted its stock.
+            if (! $order->stock_reserved) {
+                $this->restoreCancelledOrderStock($order, $referenceExpired);
+            }
+            $order->sales()->delete();
+        }
+
+        $order->update([
+            'status' => $status,
+            'version' => $order->version + 1,
+            'completed_at' => $status === 'Completed' ? now() : null,
+            'payment_reference_expired_at' => $referenceExpired ? now() : $order->payment_reference_expired_at,
+            'stock_reserved' => $order->stock_reserved && ! ($deducting || $cancelling),
+        ]);
+        $order->sales()->update(['status' => $status]);
+        $reason = $referenceExpired ? ' because the online payment reference expired' : '';
+        Log::info("Order {$order->number} status changed to {$status}{$reason}");
+    }
+
+    private function settleReservedStock(Order $order, bool $deduct, bool $referenceExpired): void
+    {
+        // Lock products first, then consumables, in the same order as checkout.
+        $items = $order->items()->orderByRaw('CASE WHEN consumable_id IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('product_id')->orderBy('consumable_id')->get();
+
+        foreach ($items as $item) {
+            $stockItem = $item->consumable_id
+                ? Consumable::lockForUpdate()->find($item->consumable_id)
+                : Product::lockForUpdate()->find($item->product_id);
+            $quantity = (float) $item->quantity;
+
+            if (! $stockItem) {
+                if ($referenceExpired) {
+                    Log::notice("Deleted inventory item {$item->id} has no stock to release for expired order {$order->number}");
+                    continue;
+                }
+
+                $this->fail('An inventory item was removed. Ask an administrator to reconcile the order.');
+            }
+
+            if ((float) $stockItem->reserved_stock < $quantity) {
+                $this->fail("The pending stock quantity for {$stockItem->name} is inconsistent. Ask an administrator to reconcile the order.");
+            }
+            $available = $stockItem->availableStock();
+            if ($deduct && $available < $quantity) {
+                $this->fail("{$stockItem->name} has {$available} in stock and this order needs {$quantity}. Review stock before moving this order forward.");
+            }
+
+            $stockItem->reserved_stock = round((float) $stockItem->reserved_stock - $quantity, 3);
+            if ($deduct) {
+                $stockItem->stock = round((float) $stockItem->stock - $quantity, 3);
+            }
+
+            if ($deduct && $stockItem instanceof Product) {
+                $this->saveStock($stockItem);
+            } else {
+                $stockItem->save();
+            }
+        }
+    }
+
+    private function restoreCancelledOrderStock(Order $order, bool $referenceExpired): void
+    {
+        foreach ($order->items()->orderBy('id')->get() as $item) {
+            $stockItem = $item->consumable_id
+                ? Consumable::lockForUpdate()->find($item->consumable_id)
+                : Product::lockForUpdate()->find($item->product_id);
+
+            if (! $stockItem) {
+                if (! $referenceExpired) {
+                    $type = $item->consumable_id ? 'consumable' : 'product';
+                    $this->fail("A {$type} was removed. Ask an administrator to reconcile its stock before cancelling.");
+                }
+
+                Log::notice("Deleted inventory item {$item->id} could not be restored for expired order {$order->number}");
+                continue;
+            }
+
+            if ($stockItem instanceof Consumable) {
+                $stockItem->stock = (float) $stockItem->stock + (float) $item->quantity;
+                $stockItem->save();
+            } else {
+                $stockItem->stock += $item->quantity;
+                $this->saveStock($stockItem);
+            }
+        }
     }
 
     public function pay(
@@ -561,6 +692,10 @@ class StaffOrderService
 
             if ($order->isDraft() || $order->status === 'Cancelled') {
                 $this->fail('This order cannot receive payments.');
+            }
+
+            if ($order->paymentReferenceHasExpired()) {
+                $this->fail('The online payment reference deadline has passed.');
             }
 
             $balance = self::cents($order->balance);

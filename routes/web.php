@@ -36,7 +36,12 @@ use App\Http\Controllers\Auth\SuperAdminLoginController;
 use App\Http\Controllers\Auth\AutoLoginController;
 use App\Http\Controllers\Auth\PasswordRecoveryController;
 
-Route::get('/', fn () => redirect()->route('login'))->name('home');
+Route::get('/', [CustomerWorkspaceController::class, 'storefront'])->name('home');
+
+Route::get('/order', [CustomerWorkspaceController::class, 'browse'])->name('storefront.order');
+Route::get('/more', fn () => auth('customer')->check()
+    ? redirect()->route('customer.more')
+    : view('customer.more', ['guestStorefront' => true]))->name('storefront.more');
 
 Route::post('/login/captcha', [\App\Http\Controllers\Auth\CaptchaController::class, 'refresh'])
     ->middleware('throttle:captcha')
@@ -421,7 +426,6 @@ Route::middleware([
 */
 
 Route::middleware([
-    'customer.evaluation',
     'auth:customer',
     'check.active',
     'module.access:customer',
@@ -469,6 +473,24 @@ Route::middleware([
 
     Route::post('/customer/checkout', [CustomerWorkspaceController::class, 'placeOrder'])
         ->name('customer.checkout.store');
+
+    Route::post('/customer/checkout/address-suggestions', [CustomerWorkspaceController::class, 'addressSuggestions'])
+        ->middleware('throttle:customer-address-suggestions')
+        ->withoutMiddleware('activity.logger')
+        ->name('customer.checkout.address-suggestions');
+
+    Route::get('/customer/orders', [CustomerWorkspaceController::class, 'orders'])
+        ->name('customer.checkout.orders');
+
+    Route::get('/customer/orders/{number}', [CustomerWorkspaceController::class, 'orderStatus'])
+        ->name('customer.checkout.order-status');
+
+    Route::post('/customer/orders/{number}/payment-reference', [CustomerWorkspaceController::class, 'submitPaymentReference'])
+        ->name('customer.checkout.payment-reference');
+
+    Route::get('/customer/order-updates/{number?}', [CustomerWorkspaceController::class, 'orderUpdates'])
+        ->withoutMiddleware('activity.logger')
+        ->name('customer.checkout.order-updates');
 });
 
 
@@ -553,9 +575,6 @@ Route::middleware([
 
 Route::post('/logout', function (Request $request) {
 
-    $returnToLogin = config('customer.evaluation_mode')
-        && (Auth::guard('customer')->check() || $request->session()->has('customer_evaluation_id'));
-
     Auth::guard('superadmin')->logout();
     Auth::guard('admin')->logout();
     Auth::guard('staff')->logout();
@@ -563,12 +582,6 @@ Route::post('/logout', function (Request $request) {
 
     $request->session()->invalidate();
     $request->session()->regenerateToken();
-
-    if ($returnToLogin) {
-        $request->session()->put('customer_evaluation_logged_out', true);
-
-        return redirect()->route('login');
-    }
 
     return redirect('/');
 

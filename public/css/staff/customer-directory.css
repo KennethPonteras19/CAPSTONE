@@ -25,7 +25,10 @@
 .customer-directory .workspace-table th:nth-child(1) { width: 34%; }
 .customer-directory .workspace-table th:nth-child(2) { width: 28%; }
 .customer-directory .workspace-table th:nth-child(3) { width: 38%; }
-.customer-directory .customer-action-buttons { flex-wrap: wrap; }
+.customer-directory .customer-action-buttons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 76px), 1fr));
+}
 .workspace-main .customer-directory .customer-action {
     min-height: 44px;
     justify-content: center;

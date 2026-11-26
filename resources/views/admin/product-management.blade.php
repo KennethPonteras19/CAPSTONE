@@ -41,6 +41,9 @@
     @if(session('success'))
         <p class="notice success" role="status">{{ session('success') }}</p>
     @endif
+    @error('delete')
+        <p class="notice danger" role="alert">{{ $message }}</p>
+    @enderror
 
 
     <div class="product-toolbar">
@@ -831,7 +834,7 @@ setInterval(updateDateTime, 1000);
 
 updateDateTime();
 
-@if($errors->any())
+@if($errors->any() && ! $errors->has('delete'))
 @php
     $previousProduct = old();
     if ($editingProduct) {

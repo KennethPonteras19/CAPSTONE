@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 class StaffWorkspaceController extends Controller
 {
-    public function pos(Request $request)
+    public function pos(Request $request, StaffOrderService $service)
     {
         $draft = $request->filled('order')
             ? Order::with('items')->findOrFail($request->integer('order'))
@@ -31,7 +31,7 @@ class StaffWorkspaceController extends Controller
         );
 
         return view('staff.pos', [
-            'products' => $this->posCatalog(),
+            'products' => $this->posCatalog($service),
             'customers' => Customer::where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name', 'phone', 'address']),
@@ -39,20 +39,23 @@ class StaffWorkspaceController extends Controller
         ]);
     }
 
-    public function catalog()
+    public function catalog(StaffOrderService $service)
     {
-        return response()->json($this->posCatalog())
+        return response()->json($this->posCatalog($service))
             ->header('Cache-Control', 'no-store');
     }
 
-    private function posCatalog()
+    private function posCatalog(StaffOrderService $service)
     {
+        $service->expireStockReservations();
+
         $products = Product::orderBy('name')->get([
             'id', 'name', 'category', 'price', 'stock', 'stock_unit', 'units_per_box', 'image_path',
         ])->map(fn (Product $product) => array_merge($product->toArray(), [
             'item_type' => 'product',
             'unit' => $product->stock_unit ?: 'piece',
-            'stock_boxes' => $product->boxesInStock(),
+            'stock' => $product->availableStock(),
+            'stock_boxes' => $product->boxesInStock($product->availableStock()),
         ]));
 
         $consumables = Consumable::where('is_active', true)->orderBy('name')->get([
@@ -63,7 +66,7 @@ class StaffWorkspaceController extends Controller
             'name' => $consumable->name,
             'category' => $consumable->category ?: 'Consumables',
             'price' => (float) $consumable->price,
-            'stock' => (float) $consumable->stock,
+            'stock' => $consumable->availableStock(),
             'unit' => $consumable->unit ?: 'pcs',
             'image_url' => null,
         ]);
@@ -96,7 +99,7 @@ class StaffWorkspaceController extends Controller
             ],
             'payment_method' => [
                 'required',
-                Rule::in(['Cash', 'Online', 'Cheque', 'Charge']),
+                Rule::in(Order::POS_PAYMENT_METHODS),
             ],
             'amount_tendered' => [
                 'nullable',
@@ -111,10 +114,7 @@ class StaffWorkspaceController extends Controller
                 'max:255',
                 Rule::requiredIf(
                     fn () => $request->input('action') === 'checkout'
-                        && in_array(
-                            $request->input('payment_method'),
-                            ['Online', 'Cheque']
-                        )
+                        && $request->input('payment_method') === 'Online'
                 ),
             ],
             'items' => ['required', 'array', 'min:1', 'max:100'],
@@ -340,8 +340,13 @@ class StaffWorkspaceController extends Controller
         ]);
     }
 
-    public function show(Order $order)
+    public function show(Order $order, StaffOrderService $workflow)
     {
+        if ($order->paymentReferenceHasExpired()) {
+            $workflow->expirePaymentReferenceIfDue($order);
+            $order->refresh();
+        }
+
         return view('staff.order', [
             'order' => $order->load(['items', 'payments']),
         ]);
@@ -400,7 +405,7 @@ class StaffWorkspaceController extends Controller
                 'nullable',
                 'string',
                 'max:255',
-                'required_if:method,Online,Cheque',
+                'required_if:method,Online',
             ],
         ]);
 
@@ -659,12 +664,12 @@ class StaffWorkspaceController extends Controller
     public function createCustomerAccount(Request $request, SystemAccountCreator $accounts)
     {
         try {
-            $customer = $accounts->createCustomer($request->only('full_name', 'username', 'contact_number', 'password'));
+            $customer = $accounts->createCustomer($request->only('receipt_number', 'full_name', 'username', 'contact_number', 'password'));
         } catch (ValidationException $exception) {
             throw $exception->redirectTo(route('customers').'#customerAccountForm');
         }
 
         return redirect()->route('customers', ['customer' => $customer->id])
-            ->with('success', 'Customer account created. The customer can now sign in.');
+            ->with('success', 'Customer account created. Give the customer their username and password so they can sign in.');
     }
 }
