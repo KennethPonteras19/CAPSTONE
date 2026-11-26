@@ -264,7 +264,7 @@ function displayCart() {
                 </p>
 
                 <span class="cart-stock">
-                    ${item.stock} in stock
+                    ${item.stock} ${CustomerWorkspace.escape(item.unit)} available
                 </span>
 
             </div>
@@ -353,8 +353,10 @@ function increaseCartQuantity(index) {
 
 function decreaseCartQuantity(index) {
     const item = cart[index];
-    const amount = item.item_type === 'consumable' && item.quantity <= 1 ? 0.001 : 1;
-    saveQuantity(index, Math.max(item.item_type === 'consumable' ? 0.001 : 1, item.quantity - amount));
+    const wholeUnits = item.item_type !== 'consumable' || item.sale_unit === 'truck_load';
+    const minimum = wholeUnits ? 1 : 0.001;
+    const amount = !wholeUnits && item.quantity <= 1 ? 0.001 : 1;
+    saveQuantity(index, Math.max(minimum, item.quantity - amount));
 }
 
 
@@ -368,7 +370,10 @@ function removeFromCart(index) {
 
 async function saveQuantity(index, quantity) {
     if (savingCart) return;
-    const items = cart.map((item, position) => ({item_type: item.item_type, item_id: item.id, quantity: position === index ? quantity : item.quantity}))
+    const items = cart.map((item, position) => ({
+        item_type: item.item_type, item_id: item.id, quantity: position === index ? quantity : item.quantity,
+        sale_unit: item.sale_unit || 'unit'
+    }))
         .filter(item => item.quantity > 0);
     savingCart = true;
     try {

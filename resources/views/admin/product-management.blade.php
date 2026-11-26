@@ -318,7 +318,7 @@
                 </div>
             @endif
 
-            <div class="group product-image-editor">
+            <div class="group product-image-editor" id="productImageGroup">
                 <label for="product_image">Product Image</label>
                 <img id="productImagePreview" class="product-image-preview" alt="Product image preview" hidden>
                 <input type="file" name="image" id="product_image" accept="image/jpeg,image/png,image/webp" data-max-size="{{ \App\Models\Product::MAX_IMAGE_SIZE_KB * 1024 }}" hidden>
@@ -345,7 +345,7 @@
 
                 <div class="group">
 
-                    <label>
+                    <label id="productNameLabel" for="name">
                         Product Name
                     </label>
 
@@ -361,7 +361,7 @@
 
                 <div class="group">
 
-                    <label>
+                    <label for="category">
                         Category
                     </label>
 
@@ -374,12 +374,15 @@
                             Select Category
                         </option>
 
-                        @foreach($filterCategories as $productCategory)
+                        @module('admin', 'inventory')
+                            <option value="Consumables">Consumables</option>
+                        @endmodule
+
+                        @foreach($filterCategories->reject(fn ($productCategory) => $productCategory === 'Consumables') as $productCategory)
                             <option value="{{ $productCategory }}">{{ $productCategory }}</option>
                         @endforeach
 
                     </select>
-
                 </div>
 
             </div>
@@ -389,7 +392,7 @@
             <!-- ==================================================
                  BRAND
             ================================================== -->
-            <div class="row">
+            <div class="row" id="brandRow">
 
                 <div class="group">
 
@@ -436,9 +439,14 @@
 
                 </div>
 
-                <div class="group">
+                <div class="group" id="reorderThresholdGroup">
                     <label for="reorder_threshold" id="reorderThresholdLabel">Low stock alert at</label>
                     <input type="number" name="reorder_threshold" id="reorder_threshold" min="0" step="1" value="5" required>
+                </div>
+
+                <div class="group" id="minimumStockGroup" hidden>
+                    <label for="minimum_stock" id="minimumStockLabel">Minimum Stock</label>
+                    <input type="number" name="minimum_stock" id="minimum_stock" min="0" step="0.001" value="0" disabled>
                 </div>
 
                 <div class="group">
@@ -480,8 +488,12 @@
                             Yard (yd)
                         </option>
 
-                        <option value="ft">
-                            Foot (ft)
+                        <option value="ft" data-unit-symbol="ft" data-price-unit="foot (ft)">
+                            Feet (ft)
+                        </option>
+
+                        <option value="ft3" data-unit-symbol="ft³" data-price-unit="cubic foot (ft³)">
+                            Cubic Feet (ft³)
                         </option>
 
                         <option value="in">
@@ -537,6 +549,47 @@
 
                 </div>
 
+                <div class="group" id="truckLoadPriceGroup" hidden>
+                    <label for="truck_load_price">Truck Load Price (optional)</label>
+                    <input
+                        type="number"
+                        name="truck_load_price"
+                        id="truck_load_price"
+                        step="0.01"
+                        min="0"
+                        placeholder="Price for one truckload"
+                        disabled>
+                    <small>Customers can choose this price when a units-per-truck-load conversion is set.</small>
+                </div>
+
+            </div>
+
+            <div class="row" id="truckLoadQuantityGroup" hidden>
+                <div class="group">
+                    <label for="truck_load_quantity" id="truckLoadQuantityLabel">Units per Truck Load</label>
+                    <input
+                        type="number"
+                        name="truck_load_quantity"
+                        id="truck_load_quantity"
+                        step="0.001"
+                        min="0.001"
+                        max="1000000"
+                        placeholder="Example: 100"
+                        disabled>
+                    <small id="truckLoadQuantityHelp">Set how many units of the selected measure fit in one truckload.</small>
+                </div>
+            </div>
+
+            <div class="unit-price-preview" id="unitPricePreview" hidden>
+                <div>
+                    <strong>Price calculation preview</strong>
+                    <small>Sale amount = quantity × price per unit</small>
+                </div>
+                <label for="pricePreviewQuantity">
+                    Test quantity
+                    <input type="number" id="pricePreviewQuantity" min="0" step="0.001" value="1">
+                </label>
+                <p id="pricePreviewResult" role="status" aria-live="polite"></p>
             </div>
 
 
@@ -560,7 +613,7 @@
                     type="submit"
                     class="save-btn">
 
-                    Save Product
+                    <span id="saveProductText">Save Product</span>
 
                 </button>
 
@@ -616,6 +669,11 @@ let previewUrl = null;
 const imageInput = document.getElementById('product_image');
 const imagePreview = document.getElementById('productImagePreview');
 const imageError = document.getElementById('productImageError');
+const productForm = document.getElementById('productForm');
+const consumablePriceFormatter = new Intl.NumberFormat('en-PH', {
+    style: 'currency',
+    currency: 'PHP'
+});
 
 function validateProductImage() {
     const file = imageInput.files[0];
@@ -626,10 +684,10 @@ function validateProductImage() {
     return !tooLarge;
 }
 
-document.getElementById('productForm').addEventListener('submit', event => {
+productForm.addEventListener('submit', event => {
     if (!validateProductImage()) event.preventDefault();
 });
-document.getElementById('productForm').addEventListener('reset', () => {
+productForm.addEventListener('reset', () => {
     imageError.hidden = true;
     imageError.textContent = '';
 });
@@ -676,9 +734,9 @@ function openModal()
     setProductImagePreview(null);
 
     document.getElementById("product_id").value = "";
-
     document.getElementById("brand").value = "";
-
+    productForm.dataset.mode = 'add';
+    setInventoryEntryType(false);
     document.getElementById("stock_unit").value = "item";
     document.getElementById("reorder_threshold").value = "5";
     setBoxedStockFields();
@@ -702,6 +760,8 @@ function editProduct(product)
     const {id = '', name = '', category = '', brand, stock = '', reorder_threshold: reorderThreshold = 5, stock_unit: stockUnit, price = '', image_url: imageUrl} = product;
     document.getElementById('productForm').reset();
     setProductImagePreview(imageUrl);
+    productForm.dataset.mode = 'edit';
+    setInventoryEntryType(false);
     [['category', category], ['stock_unit', stockUnit ?? 'item']].forEach(([field, value]) => {
         const select = document.getElementById(field);
         if (![...select.options].some(option => option.value === value)) {
@@ -759,6 +819,99 @@ function editProduct(product)
     modal.style.display = "flex";
 }
 
+function setInventoryEntryType(isConsumable) {
+    const form = document.getElementById('productForm');
+    const stock = document.getElementById('stock');
+    const category = document.getElementById('category');
+    const stockUnit = document.getElementById('stock_unit');
+    const threshold = document.getElementById('reorder_threshold');
+    const minimumStock = document.getElementById('minimum_stock');
+    const productId = document.getElementById('product_id');
+    const truckLoadPrice = document.getElementById('truck_load_price');
+    const truckLoadQuantity = document.getElementById('truck_load_quantity');
+
+    form.action = isConsumable
+        ? @json(route('consumables.store'))
+        : @json(route('products.store'));
+    form.dataset.entryType = isConsumable ? 'consumable' : 'product';
+
+    document.getElementById('productImageGroup').hidden = isConsumable;
+    document.getElementById('brandRow').hidden = isConsumable;
+    document.getElementById('reorderThresholdGroup').hidden = isConsumable;
+    document.getElementById('minimumStockGroup').hidden = !isConsumable;
+    document.getElementById('truckLoadPriceGroup').hidden = !isConsumable;
+    document.getElementById('truckLoadQuantityGroup').hidden = !isConsumable;
+    document.getElementById('unitPricePreview').hidden = !isConsumable;
+    threshold.disabled = isConsumable;
+    threshold.required = !isConsumable;
+    minimumStock.disabled = !isConsumable;
+    minimumStock.required = isConsumable;
+    truckLoadPrice.disabled = !isConsumable;
+    truckLoadQuantity.disabled = !isConsumable;
+    stockUnit.name = isConsumable ? 'unit' : 'stock_unit';
+    productId.disabled = isConsumable;
+
+    if (isConsumable) {
+        imageInput.value = '';
+        setProductImagePreview(null);
+        if (stockUnit.value === 'item') stockUnit.value = 'piece';
+        stock.name = 'stock';
+        stock.step = '0.001';
+        document.getElementById('productNameLabel').textContent = 'Consumable Name';
+        document.getElementById('stockQuantityLabel').textContent = 'Current Stock';
+        document.getElementById('stockUnitLabel').textContent = 'Unit of Measure';
+        document.getElementById('saveProductText').textContent = 'Add Consumable';
+        document.getElementById('modalTitle').textContent = 'Add Consumable';
+    } else {
+        document.getElementById('productNameLabel').textContent = 'Product Name';
+        document.getElementById('saveProductText').textContent = 'Save Product';
+        document.getElementById('modalTitle').textContent = 'Add Product';
+        setBoxedStockFields();
+    }
+
+    updateUnitLabels();
+    updatePricePreview();
+}
+
+function updateUnitLabels() {
+    const unit = document.getElementById('stock_unit');
+    const selectedOption = unit.options[unit.selectedIndex];
+    const symbol = selectedOption.dataset.unitSymbol || unit.value;
+    const priceUnit = selectedOption.dataset.priceUnit || selectedOption.text.trim().toLowerCase();
+    const isConsumable = productForm.dataset.entryType === 'consumable';
+
+    if (isConsumable) {
+        document.getElementById('stockQuantityLabel').textContent = `Current Stock (${symbol})`;
+        document.getElementById('minimumStockLabel').textContent = `Minimum Stock (${symbol})`;
+        document.getElementById('priceLabel').textContent = `Price per ${priceUnit}`;
+        document.getElementById('truckLoadQuantityLabel').textContent = `Units per Truck Load (${symbol})`;
+        document.getElementById('truckLoadQuantityHelp').textContent =
+            `Enter how many ${priceUnit} fit in one truckload. Required when a truckload price is set.`;
+    }
+    updatePricePreview();
+}
+
+function updatePricePreview() {
+    const preview = document.getElementById('pricePreviewResult');
+    if (!preview) return;
+
+    const quantity = Number(document.getElementById('pricePreviewQuantity').value) || 0;
+    const unit = document.getElementById('stock_unit');
+    const selectedOption = unit.options[unit.selectedIndex];
+    const symbol = selectedOption.dataset.unitSymbol || unit.value;
+    const price = Number(document.getElementById('price').value) || 0;
+
+    preview.textContent = `${quantity} ${symbol} × ${consumablePriceFormatter.format(price)} = ${consumablePriceFormatter.format(quantity * price)}`;
+}
+
+document.getElementById('category').addEventListener('change', event => {
+    if (productForm.dataset.mode !== 'add') return;
+    setInventoryEntryType(event.target.value === 'Consumables');
+});
+document.getElementById('stock_unit').addEventListener('input', updateUnitLabels);
+document.getElementById('stock_unit').addEventListener('change', updateUnitLabels);
+document.getElementById('price').addEventListener('input', updatePricePreview);
+document.getElementById('pricePreviewQuantity').addEventListener('input', updatePricePreview);
 
 
 function setBoxedStockFields(unitsPerBox, boxCount, originalBoxCount) {
@@ -777,7 +930,9 @@ function setBoxedStockFields(unitsPerBox, boxCount, originalBoxCount) {
     document.getElementById('stockQuantityLabel').textContent = boxed ? 'Stock (boxes)' : 'Stock Quantity';
     document.getElementById('stockUnitLabel').textContent = boxed ? 'Selling Unit' : 'Stock Unit';
     document.getElementById('reorderThresholdLabel').textContent = boxed ? `Low stock alert at (${unit.value})` : 'Low stock alert at';
-    document.getElementById('priceLabel').textContent = boxed ? `Price per ${unit.value}` : 'Price';
+    if (productForm.dataset.entryType !== 'consumable') {
+        document.getElementById('priceLabel').textContent = boxed ? `Price per ${unit.value}` : 'Price';
+    }
 
     for (const option of unit.options) {
         option.disabled = boxed && option.value !== unit.value;
@@ -852,7 +1007,7 @@ updateDateTime();
 @endphp
 const previousProduct = {{ \Illuminate\Support\Js::from($previousProduct) }};
 editProduct(previousProduct);
-document.getElementById('modalTitle').innerText = previousProduct.id ? 'Edit Product' : 'Add Product';
+document.getElementById('modalTitle').innerText = 'Edit Product';
 @endif
 </script>
 

@@ -236,6 +236,7 @@ class StaffOrderService
                     'name' => $stockItem->name,
                     'unit' => $item['item_type'] === 'consumable' ? $stockItem->unit : $stockItem->stock_unit,
                     'quantity' => $quantity,
+                    'stock_quantity' => $quantity,
                     'unit_price' => $price / 100,
                     'discount_percent' => $percent,
                     'discount_amount' => $lineDiscount / 100,
@@ -352,11 +353,11 @@ class StaffOrderService
                 foreach ($lines as $line) {
                     if ($line['consumable_id']) {
                         $consumable = $consumables[$line['consumable_id']];
-                        $consumable->stock = (float) $consumable->stock - (float) $line['quantity'];
+                        $consumable->stock = (float) $consumable->stock - (float) ($line['stock_quantity'] ?? $line['quantity']);
                         $consumable->save();
                     } else {
                         $product = $products[$line['product_id']];
-                        $product->stock -= $line['quantity'];
+                        $product->stock -= ($line['stock_quantity'] ?? $line['quantity']);
                         $this->saveStock($product);
                     }
                 }
@@ -494,7 +495,7 @@ class StaffOrderService
                         if (! $consumable) {
                             $this->fail('A consumable was removed. Ask an administrator to reconcile its stock before cancelling.');
                         }
-                        $consumable->stock = (float) $consumable->stock + (float) $item->quantity;
+                        $consumable->stock = (float) $consumable->stock + (float) ($item->stock_quantity ?? $item->quantity);
                         $consumable->save();
                         continue;
                     }
@@ -509,7 +510,7 @@ class StaffOrderService
                         );
                     }
 
-                    $product->stock += $item->quantity;
+                    $product->stock += ($item->stock_quantity ?? $item->quantity);
                     $this->saveStock($product);
                 }
 

@@ -317,17 +317,32 @@ class ModulePermissionsTest extends AuthenticationTestCase
     public function test_inventory_permission_allows_the_complete_consumables_workflow(): void
     {
         $this->actingAs($this->account('admin', ['inventory']), 'admin');
-        $this->get(route('inventory.management'))->assertOk()->assertSee('Consumables Management');
+        $this->get(route('inventory.management'))
+            ->assertOk()
+            ->assertSee('Consumables Management')
+            ->assertSee('Cubic Feet (ft³)')
+            ->assertSee('Feet (ft)')
+            ->assertSee('Truck Load Price (optional)')
+            ->assertSee('Units per Truck Load')
+            ->assertSee("document.getElementById('consumable_unit').addEventListener('input', updateConsumableUnitLabels)", false);
         $this->postJson(route('inventory.warehouse.transfer'), [])->assertUnprocessable();
-        $data = ['name' => 'Permission Test Consumable', 'category' => 'Supplies', 'unit' => 'pcs',
-            'stock' => 20, 'minimum_stock' => 5, 'price' => 10];
+        $data = ['name' => 'Permission Test Consumable', 'category' => 'Supplies', 'unit' => 'ft3',
+            'stock' => 20, 'minimum_stock' => 5, 'price' => 10, 'truck_load_price' => 1250,
+            'truck_load_quantity' => 100];
         $this->post(route('consumables.store'), $data)
             ->assertSessionHasNoErrors()->assertRedirect(route('inventory.management'));
         $consumable = Consumable::where('name', $data['name'])->firstOrFail();
+        $this->assertSame('ft3', $consumable->unit);
+        $this->assertSame('1250.00', $consumable->truck_load_price);
+        $this->assertSame('100.000', $consumable->truck_load_quantity);
 
-        $this->put(route('consumables.update', $consumable), array_merge($data, ['stock' => 30]))
+        $this->put(route('consumables.update', $consumable), array_merge($data, [
+            'stock' => 30, 'truck_load_price' => null, 'truck_load_quantity' => null,
+        ]))
             ->assertSessionHasNoErrors()->assertRedirect(route('inventory.management'));
         $this->assertEquals(30, $consumable->fresh()->stock);
+        $this->assertNull($consumable->fresh()->truck_load_price);
+        $this->assertNull($consumable->fresh()->truck_load_quantity);
         $this->patch(route('consumables.toggle-status', $consumable))->assertRedirect(route('inventory.management'));
         $this->assertFalse($consumable->fresh()->is_active);
         $this->patch(route('consumables.toggle-status', $consumable))->assertRedirect(route('inventory.management'));
