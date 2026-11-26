@@ -497,15 +497,36 @@ class StaffOrderService
         }, 3);
     }
 
-    public function submitCustomerPaymentReference(Order $order, string $reference): void
+    public function cancelCustomerOrder(Order $order): void
     {
-        $expired = DB::transaction(function () use ($order, $reference): bool {
+        DB::transaction(function () use ($order) {
+            $order = Order::where('customer_id', $order->customer_id)->lockForUpdate()->findOrFail($order->id);
+            if (! $order->canBeCancelledByCustomer()) {
+                $this->fail('This order can no longer be cancelled online. Contact the store for help.');
+            }
+
+            $this->applyOrderStatus($order, 'Cancelled');
+        }, 3);
+    }
+
+    public function submitCustomerPaymentReference(Order $order, string $reference, ?string $screenshot = null): bool
+    {
+        $screenshotSaved = DB::transaction(function () use ($order, $reference, $screenshot): ?bool {
             $order = Order::lockForUpdate()->findOrFail($order->id);
 
             if ($order->payment_reference_expired_at || $this->expireLockedPaymentReference($order)) {
-                return true;
+                return null;
             }
             if ($order->customer_payment_reference === $reference) {
+                if ($screenshot !== null && $order->canAttachPaymentReferenceScreenshot()) {
+                    $order->update([
+                        'customer_payment_reference_screenshot' => $screenshot,
+                        'version' => $order->version + 1,
+                    ]);
+
+                    return true;
+                }
+
                 return false;
             }
             if (! $order->isAwaitingPaymentReference()) {
@@ -514,16 +535,19 @@ class StaffOrderService
 
             $order->update([
                 'customer_payment_reference' => $reference,
+                'customer_payment_reference_screenshot' => $screenshot,
                 'payment_reference_submitted_at' => now(),
                 'version' => $order->version + 1,
             ]);
 
-            return false;
+            return $screenshot !== null;
         }, 3);
 
-        if ($expired) {
+        if ($screenshotSaved === null) {
             throw ValidationException::withMessages(['reference' => 'The payment reference deadline passed and this order was cancelled.']);
         }
+
+        return $screenshotSaved;
     }
 
     public function expireDuePaymentReferences(?Builder $orders = null): int

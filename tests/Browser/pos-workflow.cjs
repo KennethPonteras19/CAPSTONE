@@ -195,6 +195,17 @@ let socket;
                 assert(byId(tab).getAttribute('aria-selected') === 'true', 'Step remains usable: ' + tab);
                 assert(document.documentElement.scrollWidth <= innerWidth + 1, 'Step horizontal overflow');
             }
+            const receipt = byId('staffReceiptDialog');
+            if (receipt && ${height} <= 560) {
+                const type = byId('staffReceiptType');
+                type.replaceChildren(new Option('Delivery receipt'), new Option('Charge sales invoice'));
+                type.hidden = false;
+                receipt.showModal();
+                const footer = receipt.querySelector('.staff-receipt-dialog__actions');
+                assert(footer.getBoundingClientRect().bottom <= receipt.getBoundingClientRect().bottom + 1, 'Receipt preview leaves its actions visible');
+                assert(footer.scrollWidth <= footer.clientWidth + 1, 'Receipt actions fit horizontally');
+                receipt.close();
+            }
             assert(!errors.length, errors.join('; '));
             window.scrollTo(0, 0);
             return 'PASS: ${width}x${height} layout, cart scrolling, summary actions, three steps';

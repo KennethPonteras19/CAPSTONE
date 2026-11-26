@@ -1,4 +1,3 @@
-```blade
 <!DOCTYPE html>
 <html lang="en">
 
@@ -8,7 +7,7 @@
 
     <title>Supplier Management | TMTA POS</title>
 
-    <link rel="stylesheet" href="{{ asset('css/sales.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/sales.css') }}?v={{ filemtime(public_path('css/sales.css')) }}">
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
@@ -23,6 +22,9 @@
             gap: 15px;
             margin-bottom: 25px;
         }
+
+        .supplier-price-history { margin-top: 24px; padding: 20px; }
+        .supplier-price-history .table-scroll { overflow-x: auto; }
 
         .page-header h2 {
             margin: 0;
@@ -502,6 +504,26 @@
                 </tbody>
             </table>
         </div>
+
+        <section class="supplier-price-history panel">
+            <h2>Supplier price history</h2>
+            <p>Prices are recorded when a purchase order is created.</p>
+            @unless($priceHistoryAvailable)
+                <p>Apply the pending database migrations to enable supplier price history.</p>
+            @endunless
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Supplier price history table">
+                <table>
+                    <thead><tr><th>Recorded</th><th>Supplier</th><th>Product</th><th>Unit price</th><th>Reference</th></tr></thead>
+                    <tbody>
+                        @forelse($priceHistory as $price)
+                            <tr><td>{{ $price->recorded_at->format('M d, Y h:i A') }}</td><td>{{ $price->supplier->name }}</td><td>{{ $price->product->name }}</td><td>₱{{ number_format($price->unit_price, 2) }}</td><td>{{ $price->reference }}</td></tr>
+                        @empty
+                            <tr><td colspan="5">No supplier price changes recorded yet. Create purchase orders to build price history.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
     <!-- ADD SUPPLIER MODAL -->
@@ -993,23 +1015,5 @@ setInterval(updateDateTime, 1000);
 updateDateTime();
     </script>
 
-<section class="supplier-price-history" style="max-width:1200px;margin:24px auto;padding:20px;background:#fff;border:1px solid #d5dde6;border-radius:12px">
-    <h2>Supplier price history</h2>
-    <p>Prices are recorded when a purchase order is created.</p>
-    @unless($priceHistoryAvailable)
-        <p>Apply the pending database migrations to enable supplier price history.</p>
-    @endunless
-    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
-        <thead><tr><th>Recorded</th><th>Supplier</th><th>Product</th><th>Unit price</th><th>Reference</th></tr></thead>
-        <tbody>
-        @forelse($priceHistory as $price)
-            <tr><td>{{ $price->recorded_at->format('M d, Y h:i A') }}</td><td>{{ $price->supplier->name }}</td><td>{{ $price->product->name }}</td><td>₱{{ number_format($price->unit_price, 2) }}</td><td>{{ $price->reference }}</td></tr>
-        @empty
-            <tr><td colspan="5">No supplier price changes recorded yet. Create purchase orders to build price history.</td></tr>
-        @endforelse
-        </tbody>
-    </table></div>
-</section>
 </body>
 </html>
-```

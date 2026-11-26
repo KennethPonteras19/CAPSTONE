@@ -157,6 +157,22 @@ window.fetch = async (url, options = {}) => {
             assert(cartPayload.items.length === 2, 'One add sends both selected SKUs');
             assert(cartPayload.items[0].quantity === 2 && cartPayload.items[1].quantity === 1, 'Selected quantities are retained');
         }
+
+        inStock.click();
+        paintCategory.click();
+        document.querySelector('.product-card .add-product').click();
+        const quantity = document.getElementById('quantity');
+        quantity.value = '5';
+        document.getElementById('addToCartButton').click();
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert(cart.find(item => item.name === 'Boysen 1L')?.quantity === 5, 'The first product is added at the selected quantity');
+
+        document.querySelector('[data-category=""]').click();
+        const nextCard = [...document.querySelectorAll('.product-card')].find(card => card.querySelector('h3').textContent.trim() === 'Sand');
+        nextCard.querySelector('.add-product').click();
+        assert(quantity.value === '1', 'The next product starts at quantity 1');
+        assert(document.getElementById('modalSubtotal').textContent === '₱150.00', 'The next product subtotal starts at its unit price');
+
         assert(!failures.length, failures.join('; '));
         document.body.innerHTML = guestDialog
             ? '<pre id="result">PASS: guest selection, temporary cart and centered checkout login</pre>'

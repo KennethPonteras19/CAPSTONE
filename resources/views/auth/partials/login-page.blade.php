@@ -2,6 +2,7 @@
     $masterLogin = $masterLogin ?? false;
     $role = $role ?? null;
     $allowMaster = !$role && config('auth.superadmin_master.password_hash') && config('auth.superadmin_master.account_id');
+    $canResumeGuestCart = $role === 'customer' || (!$role && !$masterLogin);
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -13,6 +14,9 @@
     @include('partials.password-toggle-assets')
     <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v={{ filemtime(public_path('css/login-animation.css')) }}">
     <script src="{{ asset('js/login-animation.js') }}?v={{ filemtime(public_path('js/login-animation.js')) }}" defer></script>
+    @if($canResumeGuestCart)
+        <script src="{{ asset('js/guest-cart-login.js') }}?v={{ filemtime(public_path('js/guest-cart-login.js')) }}" defer></script>
+    @endif
 </head>
 <body class="tmta-login">
     <div class="login-intro" data-login-intro data-skip="{{ $errors->any() || old('username') || $masterLogin || session('password_reset_status') ? 'true' : 'false' }}" hidden>
@@ -27,9 +31,13 @@
             <h1 id="login-heading">{{ $masterLogin ? 'Master sign in' : 'Sign in' }}</h1>
             <div class="heading-accent" aria-hidden="true"></div>
             @if(session('password_reset_status'))<p class="recovery-copy" role="status">{{ session('password_reset_status') }}</p>@endif
+            @if($canResumeGuestCart)
+                <p class="recovery-copy" data-guest-cart-notice hidden>You have items in your cart. Sign in with your customer account to continue to your cart.</p>
+            @endif
 
             <form action="{{ $loginAction }}" method="POST" class="login-form">
                 @csrf
+                @if($canResumeGuestCart)<input type="hidden" name="guest_cart" data-guest-cart-field>@endif
                 @unless($masterLogin)
                 <div class="input-group">
                     <label class="sr-only" for="username">Username</label>

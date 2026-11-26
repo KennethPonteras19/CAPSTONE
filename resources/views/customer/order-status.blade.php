@@ -16,10 +16,15 @@
                 <h1>Order Status</h1>
                 <p>{{ $order->number }}</p>
             </div>
-            <a class="dashboard-page" href="{{ route('customer.checkout.orders') }}">My Orders</a>
         </header>
 
+        @if($errors->has('order'))
+            <p class="quantity-error" role="alert">{{ $errors->first('order') }}</p>
+        @endif
         <p class="storefront-sr-only" role="status" data-order-update-message></p>
+        <div class="customer-order-tracking" data-order-tracking>
+            @include('customer.partials.order-tracking')
+        </div>
         <div class="checkout-layout">
             <section class="checkout-card">
                 <h2>Order items</h2>

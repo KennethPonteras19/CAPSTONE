@@ -81,3 +81,12 @@ html[data-theme="dark"] .staff-receipt-dialog__close:hover { background: #294b70
     .staff-receipt-dialog__actions { padding: 10px 14px; }
     .staff-receipt-dialog__actions button { flex: 1; }
 }
+
+@media (max-height: 560px) {
+    .staff-receipt-dialog { overflow-y: auto; }
+    .staff-receipt-dialog__preview { min-height: 0; }
+    .staff-receipt-dialog :is(.staff-receipt-dialog__header, .staff-receipt-dialog__type, .staff-receipt-dialog__status, .staff-receipt-dialog__actions) {
+        flex-shrink: 0;
+        padding-block: 8px;
+    }
+}

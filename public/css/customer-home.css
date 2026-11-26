@@ -1,6 +1,6 @@
 /* Home-only merchandising. Product pages retain the shared storefront layout. */
 body.customer-home .main-content { padding-top: 28px; }
-.home-showcase { display: grid; grid-template-columns: 1.05fr 1fr; gap: 18px; align-items: stretch; }
+.home-showcase { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
 body.customer-home .home-welcome { display: flex; flex-direction: column; position: relative; overflow: hidden; isolation: isolate; margin: 0; padding: 44px; border-radius: 16px; background: #172d45; color: #fff; }
 .home-welcome::before { content: ''; position: absolute; width: 310px; height: 310px; right: -230px; top: -145px; border: 45px solid #f4cf55; border-radius: 50%; opacity: .9; z-index: -1; }
 body.customer-home .home-eyebrow { display: flex; align-items: center; gap: 9px; color: #e3cf87; font-size: 10px; letter-spacing: .14em; font-weight: 700; margin: 0 0 24px; line-height: 1.5; }
@@ -61,8 +61,25 @@ body.customer-home .category-icon svg { width: 30px; height: 30px; }
     body.customer-home .home-welcome-footer { padding-top: 24px; }
     html body.customer-theme.customer-home .product-slide-visual { height: 220px; }
     body.customer-home .product-slide-copy { grid-template-columns: minmax(0, 1fr) auto; }
-    body.customer-home .category-card { padding: 20px; min-height: 185px; }
-    body.customer-home .category-card::after { right: 14px; top: 18px; }
+    body.customer-home .storefront-benefits {
+        grid-auto-flow: column;
+        grid-template-rows: repeat(3, auto);
+        justify-items: center;
+        align-items: start;
+        gap: 8px 12px;
+        padding-inline: 0;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+    body.customer-home .storefront-benefits > div,
+    body.customer-home .storefront-benefits > div > span { display: contents; }
+    body.customer-home .storefront-benefits strong { line-height: 1.35; }
+    body.customer-home .storefront-benefits small { margin-top: 0; font-size: 11px; }
+    body.customer-home .section-heading { align-items: flex-end; flex-wrap: wrap; gap: 8px 12px; }
+    body.customer-home .category-grid { grid-auto-rows: 1fr; }
+    body.customer-home .category-card { justify-content: flex-start; padding: 16px; min-height: 160px; overflow-wrap: anywhere; }
+    body.customer-home .category-card::after { inset-block-start: 16px; inset-inline-end: 16px; }
+    body.customer-home .category-icon { width: 50px; height: 50px; flex: none; margin-bottom: 14px; }
 }
 @media (max-width: 420px) {
     body.customer-home .home-welcome { padding: 26px; }

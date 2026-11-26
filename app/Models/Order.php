@@ -75,6 +75,19 @@ class Order extends Model
         return $this->isAwaitingPaymentReference() && $this->payment_reference_due_at->lte(now());
     }
 
+    public function canAttachPaymentReferenceScreenshot(): bool
+    {
+        return $this->status === 'Pending' && $this->hasOnlinePaymentBalance()
+            && (float) $this->paid_amount === 0.0 && $this->customer_payment_reference !== null
+            && $this->customer_payment_reference_screenshot === null;
+    }
+
+    public function canBeCancelledByCustomer(): bool
+    {
+        return $this->isPlacedOnline() && $this->status === 'Pending' && (float) $this->paid_amount === 0.0
+            && $this->customer_payment_reference === null;
+    }
+
     public function scopeDueForPaymentReferenceExpiry(Builder $query): Builder
     {
         return $query->placedOnline()->where('status', 'Pending')->where('payment_method', 'Online')

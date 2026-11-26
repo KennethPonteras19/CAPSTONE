@@ -677,13 +677,15 @@ class ModulePermissionsTest extends AuthenticationTestCase
     {
         $customer = $this->account('customer', ['order']);
         $order = Order::create(['number' => 'ORDER-HISTORY-PERM', 'request_key' => (string) Str::uuid(),
-            'customer_id' => $customer->id, 'staff_name' => 'Customer order', 'type' => 'Pickup', 'status' => 'Pending',
+            'customer_id' => $customer->id, 'staff_name' => 'Customer order', 'type' => 'Delivery', 'status' => 'Pending',
             'subtotal' => 100, 'total_amount' => 100, 'placed_at' => now(), 'scheduled_at' => now()->addDay()]);
         $history = route('customer.checkout.orders');
         $status = route('customer.checkout.order-status', ['number' => $order->number]);
         $liveHistory = route('customer.checkout.order-updates');
         $liveStatus = route('customer.checkout.order-updates', ['number' => $order->number]);
         $reference = route('customer.checkout.payment-reference', ['number' => $order->number]);
+        $screenshot = route('customer.checkout.payment-screenshot', ['number' => $order->number]);
+        $cancel = route('customer.checkout.cancel', ['number' => $order->number]);
 
         $this->actingAs($customer, 'customer')->get(route('customer.order'))->assertOk()->assertDontSee($history);
         $this->get($history)->assertForbidden();
@@ -691,11 +693,15 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->getJson($liveHistory)->assertForbidden();
         $this->getJson($liveStatus)->assertForbidden();
         $this->postJson($reference, ['reference' => 'REF123'])->assertForbidden();
+        $this->get($screenshot)->assertForbidden();
+        $this->postJson($cancel)->assertForbidden();
 
         $customer->update(['permissions' => ['checkout']]);
         $this->get(route('customer.checkout'))->assertOk()->assertSee($history);
         $this->get($history)->assertOk()->assertSee($order->number);
-        $this->get($status)->assertOk()->assertSee($order->number);
+        $this->get($status)->assertOk()->assertSee($order->number)
+            ->assertSee('For the delivery date please call and inquire the main store.')
+            ->assertDontSee('href="'.route('customer.more').'#contact"', false);
         $this->getJson($liveHistory)->assertOk()->assertSee($order->number);
         $this->getJson($liveStatus)->assertOk()->assertSee('Pending');
         $this->postJson($reference, [])->assertUnprocessable()->assertJsonValidationErrors('reference');

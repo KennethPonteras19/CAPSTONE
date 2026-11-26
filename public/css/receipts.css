@@ -50,8 +50,29 @@ th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e5e8; }
     .receipt-store-name { font-size: 14pt; }
     .receipt-header, .receipt-footer, .receipt-meta, .receipt-items, .receipt-totals { break-inside: avoid; }
 }
-@media (max-width: 600px) {
+@media screen and (max-width: 600px) {
     .library { padding: 0 12px; }
     .library-panel { padding: 16px; }
-    .toolbar input { flex: 1 1 160px; }
+    .library-panel h2 { overflow-wrap: anywhere; }
+    .receipt-library form.toolbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px 10px;
+    }
+    .receipt-library form.toolbar label { grid-column: 1 / -1; }
+    .receipt-library form.toolbar input,
+    .receipt-library .template-card :is(input, select) { width: 100%; font-size: 16px; }
+    .receipt-library form.toolbar :is(input, button) { min-height: 44px; }
+    .receipt-library .toolbar .ui-back,
+    .receipt-preview .print-toolbar .ui-back { margin-bottom: 0; }
+    .receipt-preview .print-toolbar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        max-width: 80mm;
+        margin-inline: auto;
+        padding: 12px;
+    }
+    .receipt-preview .print-toolbar :is(a, button) { min-height: 44px; text-align: center; }
+    .receipt-preview .receipt-line > span:last-child { min-width: 0; text-align: right; white-space: normal; }
 }

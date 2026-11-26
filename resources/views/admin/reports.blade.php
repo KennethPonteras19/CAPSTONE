@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reports | TMTA POS</title>
-    <link rel="stylesheet" href="{{ asset('css/reports.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/reports.css') }}?v={{ filemtime(public_path('css/reports.css')) }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     @include('partials.workspace.assets')
@@ -23,10 +23,10 @@
             <h1>Reports &amp; Forecasting</h1>
             <p class="subtitle">Detailed sales performance and future sales estimates</p>
         </div>
-        <div class="right-section"> 
-                <!-- DATE AND TIME -->
-                <div id="datetime" class="datetime"></div>
-        <button type="button" onclick="window.print()" class="print-btn"><i class="fa-solid fa-print" aria-hidden="true"></i> Print report</button>
+        <div class="right-section">
+            <div id="datetime" class="datetime"></div>
+            <button type="button" onclick="window.print()" class="print-btn"><i class="fa-solid fa-print" aria-hidden="true"></i> Print report</button>
+        </div>
     </div>
     <form class="filters report-filters" method="GET" action="{{ route('reports') }}">
         <div>

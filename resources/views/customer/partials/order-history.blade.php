@@ -13,21 +13,7 @@
             </thead>
             <tbody>
                 @foreach($orders as $order)
-                    @php
-                        $delivery = $order->type === 'Delivery';
-                        $currentStep = match ($order->status) {
-                            'Pending' => 0,
-                            'Processing' => 1,
-                            'Ready' => $delivery ? 1 : 2,
-                            'Out for Delivery' => 2,
-                            'Completed' => 3,
-                            default => null,
-                        };
-                        $steps = $delivery
-                            ? ['Order placed', 'Preparing for delivery', 'In transit', 'Delivered']
-                            : ['Order placed', 'Preparing order', 'Ready for pickup', 'Picked up'];
-                    @endphp
-                    <tr @class(['customer-order-with-progress' => $currentStep !== null])>
+                    <tr>
                         <th scope="row"><a href="{{ route('customer.checkout.order-status', ['number' => $order->number]) }}">{{ $order->number }}</a></th>
                         <td>{{ $order->placed_at?->format('M j, Y') }}</td>
                         <td>
@@ -36,21 +22,6 @@
                         </td>
                         <td class="order-number-cell">₱{{ number_format($order->total_amount, 2) }}</td>
                     </tr>
-                    @if($currentStep !== null)
-                        <tr>
-                            <td colspan="4">
-                                <ol class="customer-order-progress" role="list" aria-label="Fulfillment progress for {{ $order->number }}">
-                                    @foreach($steps as $index => $step)
-                                        <li @class(['is-complete' => $index < $currentStep]) @if($index === $currentStep) aria-current="step" @endif>
-                                            <span class="customer-order-progress-marker" aria-hidden="true">{{ $index < $currentStep ? '✓' : '' }}</span>
-                                            {{ $step }}
-                                            @if($index < $currentStep)<span class="storefront-sr-only">, complete</span>@endif
-                                        </li>
-                                    @endforeach
-                                </ol>
-                            </td>
-                        </tr>
-                    @endif
                 @endforeach
             </tbody>
         </table>

@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class CustomerWorkspaceController extends Controller
 {
@@ -131,11 +133,27 @@ class CustomerWorkspaceController extends Controller
 
     public function orderUpdates(Request $request, ?string $number = null)
     {
-        $content = $number === null
-            ? view('customer.partials.order-history', ['orders' => $this->orderHistory($request)])
-            : view('customer.partials.order-summary', ['order' => $this->findOnlineOrder($request, $number)]);
+        if ($number === null) {
+            $history = view('customer.partials.order-history', ['orders' => $this->orderHistory($request)]);
 
-        return response()->json(['html' => $content->render(), 'serverTime' => now()->getTimestampMs()]);
+            return response()->json(['html' => $history->render(), 'serverTime' => now()->getTimestampMs()]);
+        }
+
+        $order = $this->findOnlineOrder($request, $number);
+
+        return response()->json([
+            'html' => view('customer.partials.order-summary', compact('order'))->render(),
+            'tracking' => view('customer.partials.order-tracking', compact('order'))->render(),
+            'serverTime' => now()->getTimestampMs(),
+        ]);
+    }
+
+    public function cancelOrder(Request $request, string $number)
+    {
+        $order = $this->onlineOrders($request)->where('number', $number)->firstOrFail();
+        $this->orderWorkflow->cancelCustomerOrder($order);
+
+        return redirect()->route('customer.checkout.order-status', ['number' => $number]);
     }
 
     public function submitPaymentReference(Request $request, string $number)
@@ -143,12 +161,33 @@ class CustomerWorkspaceController extends Controller
         $order = $this->onlineOrders($request)->where('number', $number)->firstOrFail();
         $data = $request->validate([
             'reference' => ['required', 'string', 'max:100', 'regex:/\A[A-Za-z0-9][A-Za-z0-9 .\/\-]*\z/'],
+            'screenshot' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
-        $this->orderWorkflow->submitCustomerPaymentReference($order, $data['reference']);
+
+        $path = $request->file('screenshot')?->store('order-payment-screenshots', 'local');
+        if ($path === false) {
+            throw ValidationException::withMessages(['screenshot' => 'The screenshot could not be saved. Please try again.']);
+        }
+
+        $screenshotSaved = false;
+        try {
+            $screenshotSaved = $this->orderWorkflow->submitCustomerPaymentReference($order, $data['reference'], $path);
+        } finally {
+            if ($path && ! $screenshotSaved) {
+                Storage::disk('local')->delete($path);
+            }
+        }
+
+        $canAttachScreenshot = $order->refresh()->canAttachPaymentReferenceScreenshot();
+        $redirect = route('customer.checkout.order-status', ['number' => $number, 'reference_received' => 1]);
 
         return $request->expectsJson()
-            ? response()->json(['message' => 'Payment reference submitted. Staff will verify your payment.'])
-            : redirect()->route('customer.checkout.order-status', ['number' => $number]);
+            ? response()->json([
+                'message' => 'Payment reference submitted. Staff will verify your payment.',
+                'canAttachScreenshot' => $canAttachScreenshot,
+                'redirect' => $redirect,
+            ])
+            : redirect()->to($redirect);
     }
 
     private function onlineOrders(Request $request): Builder

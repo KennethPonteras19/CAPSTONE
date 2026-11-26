@@ -286,6 +286,10 @@ html[data-theme="dark"] body.admin-workspace #receiveModal .receive-help-text {
   color: #a9bad2;
 }
 
+html[data-theme="dark"] body.admin-workspace #receiveModal .close-btn {
+  color: #e1eafb;
+}
+
 /* ==================================================
    STATUS
 ================================================== */
@@ -363,6 +367,9 @@ html[data-theme="dark"] body.admin-workspace #receiveModal .receive-help-text {
   padding: 25px;
   width: 500px;
   max-width: 95%;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 14px;
   box-shadow: 0 10px 30px rgba(0,0,0,0.15);
 }

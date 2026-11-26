@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
+use App\Services\GuestCartLogin;
 use App\Services\SuperAdminMasterLogin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +17,7 @@ class AutoLoginController extends Controller
         return view('auth.login');
     }
 
-    public function login(LoginRequest $request, SuperAdminMasterLogin $masterLogin)
+    public function login(LoginRequest $request, SuperAdminMasterLogin $masterLogin, GuestCartLogin $guestCart)
     {
         if (! $request->filled('username')) {
             return $masterLogin->login($request);
@@ -47,7 +48,7 @@ class AutoLoginController extends Controller
             $user = Auth::guard($guard)->user();
             Log::info(strtoupper($guard)." LOGIN | Username: {$user->username}");
 
-            return redirect()->route($dashboard);
+            return $guard === 'customer' ? $guestCart->redirect($user, $request->input('guest_cart')) : redirect()->route($dashboard);
         }
 
         return back()->withErrors([

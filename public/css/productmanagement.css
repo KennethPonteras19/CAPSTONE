@@ -531,6 +531,11 @@ tr:hover {
 /* ==================================================
    RESPONSIVE TABLET
 ================================================== */
+@media (max-width: 1200px) {
+  .product-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .product-filter-actions { grid-column: 1 / -1; }
+}
+
 @media (max-width: 992px) {
   .sidebar {
     width: 210px;
@@ -548,8 +553,6 @@ tr:hover {
     font-size: 13px;
   }
 
-  .product-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .product-filter-actions { grid-column: 1 / -1; }
   .product-import-form { grid-template-columns: minmax(0, 1fr) auto; }
   .product-import-heading { grid-column: 1 / -1; }
 }

@@ -264,6 +264,7 @@
         </div>
         <div class="service-dialog-content">
             <p id="checkoutLoginMessage">Please use your TMTA customer account to continue. If you’re new, please visit our physical store to make your first purchase.</p>
+            <p>Your selections will be added to your cart when you log in.</p>
             <div class="checkout-login-actions">
                 <form method="dialog"><button type="submit" class="cancel-button" autofocus>Keep shopping</button></form>
                 <a class="storefront-login" href="{{ route('login') }}">Log in</a>
@@ -773,6 +774,7 @@ function addToOrder(productId, itemType = 'product') {
         selectedProduct.name;
     CustomerWorkspace.setProductImage(document.querySelector('.modal-product-image'), selectedProduct);
 
+    quantityDisplay.value = quantityDisplay.defaultValue;
     configureSaleUnit();
     saleUnitSelect.onchange = configureSaleUnit;
 
@@ -1062,6 +1064,7 @@ async function addSelectedToCart() {
         cart = guestCartItems(items);
         try {
             sessionStorage.setItem(guestCartKey, JSON.stringify(items));
+            sessionStorage.removeItem('tmta:guest-cart-id');
         } catch {
             // The cart still works on this page when browser storage is unavailable.
         }

@@ -39,6 +39,17 @@ document.querySelectorAll('[data-login-recaptcha]').forEach(container => {
                 'expired-callback': () => { status.textContent = 'Verification expired. Complete the check again.'; },
                 'error-callback': loadError,
             });
+            const frame = widget.firstElementChild;
+            if (frame) {
+                const fitWidget = () => {
+                    if (!frame.offsetWidth) return;
+                    const scale = Math.min(1, widget.clientWidth / frame.offsetWidth);
+                    frame.style.transform = scale < 1 ? `scale(${scale})` : '';
+                    widget.style.height = scale < 1 ? `${frame.offsetHeight * scale}px` : '';
+                };
+                fitWidget();
+                window.addEventListener('resize', fitWidget);
+            }
             status.textContent = 'Complete the “I’m not a robot” check to continue.';
         } catch {
             loadError();

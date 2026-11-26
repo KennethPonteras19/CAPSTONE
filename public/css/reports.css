@@ -373,6 +373,8 @@ button:focus-visible, select:focus-visible, .table-scroll:focus-visible { outlin
 .table-scroll tfoot { background: #eef4fa; font-weight: 700; }
 .report-empty { background: #f8fafc; color: #667085; padding: 18px; font-size: 13px; line-height: 1.7; border-radius: 8px; }
 .report-footnote { margin: 0 0 24px; }
+html[data-theme="dark"] body.admin-workspace .report-filters { background: #1a293d; border-color: #425d7b; }
+html[data-theme="dark"] body.admin-workspace :is(.subtitle, .report-note, .report-context span, .report-context p) { color: #a9bad2; }
 @media (max-width: 1200px) {
     .report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .report-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -380,7 +382,8 @@ button:focus-visible, select:focus-visible, .table-scroll:focus-visible { outlin
 @media (max-width: 768px) {
     .report-section { padding: 16px; }
     .report-filters > div { flex: 1 1 100%; }
-    .report-filters select { min-width: 0; width: 100%; }
+    .report-filters :is(select, .filter-btn) { min-width: 0; width: 100%; }
+    .report-filters select { font-size: 16px; }
     .report-metrics { gap: 10px; }
     .report-metrics .card { padding: 12px; }
     .report-metrics strong { font-size: 20px; }

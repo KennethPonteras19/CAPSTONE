@@ -485,8 +485,14 @@ Route::middleware([
     Route::get('/customer/orders/{number}', [CustomerWorkspaceController::class, 'orderStatus'])
         ->name('customer.checkout.order-status');
 
+    Route::post('/customer/orders/{number}/cancel', [CustomerWorkspaceController::class, 'cancelOrder'])
+        ->name('customer.checkout.cancel');
+
     Route::post('/customer/orders/{number}/payment-reference', [CustomerWorkspaceController::class, 'submitPaymentReference'])
         ->name('customer.checkout.payment-reference');
+
+    Route::get('/customer/orders/{number}/payment-screenshot', [\App\Http\Controllers\PaymentReferenceScreenshotController::class, 'customer'])
+        ->name('customer.checkout.payment-screenshot');
 
     Route::get('/customer/order-updates/{number?}', [CustomerWorkspaceController::class, 'orderUpdates'])
         ->withoutMiddleware('activity.logger')
@@ -561,6 +567,9 @@ Route::middleware([
 
     Route::post('/staff/orders/{order}/payments', [StaffWorkspaceController::class, 'payment'])
         ->name('staff.orders.payment');
+
+    Route::get('/staff/orders/{order}/payment-screenshot', [\App\Http\Controllers\PaymentReferenceScreenshotController::class, 'staff'])
+        ->name('staff.orders.payment-screenshot');
 
     Route::post('/pos/checkout', [StaffWorkspaceController::class, 'checkout'])
         ->name('pos.checkout');

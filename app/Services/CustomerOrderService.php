@@ -272,6 +272,73 @@ class CustomerOrderService
         }, 3);
     }
 
+    public function importGuestCart(Customer $customer, string $draftId, array $selections): bool
+    {
+        return DB::transaction(function () use ($customer, $draftId, $selections) {
+            Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+            $imports = DB::table('customer_cart_imports');
+            $identity = ['customer_id' => $customer->id, 'draft_id' => $draftId];
+            $import = (clone $imports)->where($identity)->first();
+            if ($import) {
+                return (bool) $import->adjusted;
+            }
+
+            $cart = $this->cart($customer);
+            $items = collect($cart->items)->keyBy(fn (array $item) => $this->cartKey($item));
+            $ids = collect($selections)->groupBy('item_type');
+            $products = Product::whereIn('id', $ids->get('product', collect())->pluck('item_id'))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $consumables = Consumable::whereIn('id', $ids->get('consumable', collect())->pluck('item_id'))
+                ->where('is_active', true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $inventory = ['product' => $products, 'consumable' => $consumables];
+            $inCart = [];
+            foreach ($items as $item) {
+                ['type' => $type, 'id' => $id] = $this->reference($item);
+                $key = $type.':'.$id;
+                $inCart[$key] = ($inCart[$key] ?? 0) + $this->stockUsage($item, $inventory[$type]->get($id));
+            }
+
+            $adjusted = false;
+            $changed = false;
+            foreach ($selections as $selection) {
+                ['type' => $type, 'id' => $id] = $this->reference($selection);
+                $stockItem = $inventory[$type]->get($id);
+                $saleUnit = $selection['sale_unit'] ?? 'unit';
+                $itemKey = $this->cartKey($selection);
+                if (! $stockItem || ($saleUnit === 'truck_load' && ! $this->hasTruckloadOption($stockItem))
+                    || (! $items->has($itemKey) && $items->count() >= 100)) {
+                    $adjusted = true;
+                    continue;
+                }
+
+                $key = $type.':'.$id;
+                $priorStock = $inCart[$key] ?? 0;
+                $remaining = max(0, $stockItem->availableStock() - $priorStock);
+                $currentQuantity = (float) ($items->get($itemKey)['quantity'] ?? 0);
+                $requested = (float) $selection['quantity'];
+                $added = min($requested, $this->saleQuantity($stockItem, $saleUnit, $remaining), max(0, 1000000 - $currentQuantity));
+                if ($type === 'product' || $saleUnit === 'truck_load') {
+                    $added = floor($added);
+                }
+                $adjusted = $adjusted || $added < $requested;
+                if ($added <= 0) {
+                    continue;
+                }
+
+                $inCart[$key] = $priorStock + $this->stockUsage(['quantity' => $added, 'sale_unit' => $saleUnit], $stockItem);
+                $items->put($itemKey, array_replace($selection, ['quantity' => round($currentQuantity + $added, 3)]));
+                $changed = true;
+            }
+
+            if ($changed) {
+                $this->updateCart($customer, ['version' => $cart->version, 'items' => $items->values()->all()]);
+            }
+            $imports->insert($identity + ['adjusted' => $adjusted]);
+
+            return $adjusted;
+        }, 3);
+    }
+
     public function checkout(Customer $customer, array $data, StaffOrderService $workflow): Order
     {
         $workflow->expireStockReservations();

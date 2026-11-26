@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Admin;
 use App\Models\Customer;
+use App\Models\CustomerCart;
+use App\Models\Product;
 use App\Models\Staff;
 use App\Models\SuperAdmin;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\AuthenticationTestCase as TestCase;
 
@@ -47,6 +50,29 @@ class RoleLoginTest extends TestCase
         }
 
         return $models[$guard]::create($attributes);
+    }
+
+    public function test_customer_login_merges_guest_items_checks_stock_and_does_not_replay_the_draft(): void
+    {
+        $customer = $this->createAccount('customer');
+        $product = Product::create(['name' => 'Cement', 'category' => 'Hardware', 'stock' => 5, 'price' => 240]);
+        $cart = CustomerCart::create(['customer_id' => $customer->id, 'version' => 1, 'checkout_key' => (string) Str::uuid(),
+            'items' => [['item_type' => 'product', 'item_id' => $product->id, 'quantity' => 2]]]);
+        $draftId = (string) Str::uuid();
+        $credentials = ['username' => $customer->username, 'password' => 'password123', 'guest_cart' => json_encode([
+            'id' => $draftId, 'items' => [['item_type' => 'product', 'item_id' => $product->id, 'quantity' => 4]],
+        ])];
+
+        $this->get(route('login'))->assertSee('You have items in your cart.')->assertSee('data-guest-cart-field', false);
+        $this->postLogin('/login/perform', $credentials)->assertRedirect(route('customer.cart'))
+            ->assertSessionHas('guest_cart_imported', $draftId);
+        $this->assertEquals(5, $cart->fresh()->items[0]['quantity']);
+        $this->get(route('customer.cart'))->assertOk()->assertSee('Some guest quantities were reduced');
+
+        auth('customer')->logout();
+        $product->update(['stock' => 10]);
+        $this->postLogin('/login/customer/process', $credentials)->assertRedirect(route('customer.cart'));
+        $this->assertEquals(5, $cart->fresh()->items[0]['quantity']);
     }
 
     #[DataProvider('loginCases')]

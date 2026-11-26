@@ -23,6 +23,11 @@
         @if($order->customer_payment_reference)
         <div><dt>Customer payment reference</dt><dd>{{ $order->customer_payment_reference }}</dd></div>
         <div><dt>Reference submitted</dt><dd>{{ $order->payment_reference_submitted_at?->format('M d, Y h:i A') }}</dd></div>
+        @if($order->customer_payment_reference_screenshot)
+            @moduleRoute('staff', 'staff.orders.payment-screenshot')
+                <div><dt>Payment screenshot</dt><dd><a href="{{ route('staff.orders.payment-screenshot', $order) }}">Download screenshot</a></dd></div>
+            @endmoduleRoute
+        @endif
         @elseif($order->payment_reference_expired_at)
         <div><dt>Cancellation reason</dt><dd>Payment reference deadline missed</dd></div>
         @elseif($order->isAwaitingPaymentReference())

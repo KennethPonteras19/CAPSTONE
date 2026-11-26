@@ -16,8 +16,18 @@
 <section class="checkout-card customer-order-summary">
     <h2 tabindex="-1" data-order-status>{{ $order->status }}</h2>
     @if($message)<p>{{ $message }}</p>@endif
+    @if($delivery)
+        <p class="customer-delivery-contact">
+            For the delivery date please call and inquire the main store.
+            @moduleRoute('customer', 'customer.more')
+                <a href="{{ route('customer.more') }}#contact" aria-label="Click Here for store contact information">Click Here</a>
+            @endmoduleRoute
+        </p>
+    @endif
     <dl>
-        <div class="checkout-summary-line"><dt>{{ $order->type }} date</dt><dd>{{ $order->scheduled_at->format('M j, Y') }}</dd></div>
+        @unless($delivery)
+            <div class="checkout-summary-line"><dt>Pickup date</dt><dd>{{ $order->scheduled_at->format('M j, Y') }}</dd></div>
+        @endunless
         <div class="checkout-summary-line"><dt>Payment</dt><dd data-order-payment>{{ $paymentMethods ?: $order->payment_method }} · {{ $order->payment_status }}</dd></div>
         <div class="checkout-summary-line"><dt>Subtotal</dt><dd>₱{{ number_format($order->subtotal, 2) }}</dd></div>
         @if($delivery)
@@ -32,8 +42,21 @@
         <p data-payment-reference-required>Submit your payment reference by {{ $order->payment_reference_due_at->format('M j, g:i:s A') }}.</p>
     @elseif($order->customer_payment_reference && $order->status !== 'Cancelled')
         <p data-payment-reference-submitted>Payment reference {{ $order->customer_payment_reference }} submitted.</p>
+        @if($order->customer_payment_reference_screenshot)
+            <p><a href="{{ route('customer.checkout.payment-screenshot', ['number' => $order->number]) }}">Download payment screenshot</a></p>
+        @elseif($order->canAttachPaymentReferenceScreenshot())
+            <span hidden data-payment-screenshot-available></span>
+        @endif
     @endif
-    @if($order->hasOnlinePaymentBalance())
-        <button type="button" class="dashboard-page" aria-haspopup="dialog" aria-controls="online-payment-dialog" data-show-online-payment>Online payment details</button>
-    @endif
+    <div class="customer-order-actions">
+        @if($order->hasOnlinePaymentBalance())
+            <button type="button" class="dashboard-page" aria-haspopup="dialog" aria-controls="online-payment-dialog" data-show-online-payment>Online payment details</button>
+        @endif
+        @if($order->canBeCancelledByCustomer())
+            <form method="POST" action="{{ route('customer.checkout.cancel', ['number' => $order->number]) }}" onsubmit="return confirm('Cancel this order? If you have already transferred payment, contact the store instead.');">
+                @csrf
+                <button type="submit" class="dashboard-page" data-cancel-order>Cancel order</button>
+            </form>
+        @endif
+    </div>
 </section>

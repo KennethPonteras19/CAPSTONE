@@ -43,6 +43,20 @@
     </div>
 
 
+    @if(session('guest_cart_notice'))
+        <p class="cart-import-notice" role="status">{{ session('guest_cart_notice') }}</p>
+    @endif
+    @if(session('guest_cart_imported'))
+        <script>
+            try {
+                if (sessionStorage.getItem('tmta:guest-cart-id') === {{ \Illuminate\Support\Js::from(session('guest_cart_imported')) }}) {
+                    sessionStorage.removeItem('tmta:guest-cart');
+                    sessionStorage.removeItem('tmta:guest-cart-id');
+                }
+            } catch {}
+        </script>
+    @endif
+
     <!-- CART CONTENT -->
     <div class="cart-layout">
 
@@ -271,25 +285,12 @@ function displayCart() {
 
 
             <div class="cart-item-quantity">
-
-                <button
-                    onclick="decreaseCartQuantity(${index})">
-
-                    −
-
-                </button>
-
-                <span>
-                    ${item.quantity}
-                </span>
-
-                <button
-                    onclick="increaseCartQuantity(${index})">
-
-                    +
-
-                </button>
-
+                <button type="button" aria-label="Decrease quantity" onclick="decreaseCartQuantity(${index})">−</button>
+                <input type="number" aria-describedby="cart-quantity-feedback-${index}" value="${item.quantity}"
+                    min="${isWholeCartUnit(item) ? 1 : 0.001}" step="${isWholeCartUnit(item) ? 1 : 0.001}"
+                    inputmode="${isWholeCartUnit(item) ? 'numeric' : 'decimal'}" data-cart-quantity="${index}">
+                <button type="button" aria-label="Increase quantity" onclick="increaseCartQuantity(${index})">+</button>
+                <small class="cart-quantity-feedback" id="cart-quantity-feedback-${index}" role="status">${item.stock > 0 && item.quantity >= item.stock ? cartStockMessage(item) : ''}</small>
             </div>
 
 
@@ -313,6 +314,12 @@ function displayCart() {
 
 
         CustomerWorkspace.setProductImage(cartItem.querySelector('.cart-item-image'), item);
+        const quantityInput = cartItem.querySelector('[data-cart-quantity]');
+        quantityInput.setAttribute('aria-label', `Quantity for ${item.name}`);
+        quantityInput.addEventListener('change', () => enterCartQuantity(index, quantityInput));
+        quantityInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter') quantityInput.blur();
+        });
         cartItems.appendChild(cartItem);
 
     });
@@ -341,9 +348,37 @@ function displayCart() {
    INCREASE QUANTITY
 ===================================== */
 
+function isWholeCartUnit(item) {
+    return item.item_type !== 'consumable' || item.sale_unit === 'truck_load';
+}
+
+function cartStockMessage(item) {
+    return `Maximum available stock: ${item.stock}.`;
+}
+
+function quantityFeedback(index, message) {
+    document.getElementById(`cart-quantity-feedback-${index}`).textContent = message;
+}
+
+function enterCartQuantity(index, input) {
+    const item = cart[index];
+    const value = input.valueAsNumber;
+    const whole = isWholeCartUnit(item);
+    if (!Number.isFinite(value) || value < (whole ? 1 : 0.001) || (whole ? !Number.isInteger(value) : Number(value.toFixed(3)) !== value)) {
+        input.value = item.quantity;
+        quantityFeedback(index, whole ? 'Enter a whole quantity of at least 1.' : 'Enter a quantity with up to 3 decimal places.');
+    } else if (value > item.quantity && value > item.stock) {
+        input.value = item.quantity;
+        quantityFeedback(index, cartStockMessage(item));
+    } else if (value !== item.quantity) {
+        saveQuantity(index, value);
+    }
+}
+
 function increaseCartQuantity(index) {
     const item = cart[index];
-    if (item.quantity < item.stock) saveQuantity(index, Math.min(item.stock, item.quantity + 1));
+    if (item.quantity < item.stock) saveQuantity(index, Math.min(item.stock, Number((item.quantity + 1).toFixed(3))));
+    else quantityFeedback(index, cartStockMessage(item));
 }
 
 
@@ -353,10 +388,11 @@ function increaseCartQuantity(index) {
 
 function decreaseCartQuantity(index) {
     const item = cart[index];
-    const wholeUnits = item.item_type !== 'consumable' || item.sale_unit === 'truck_load';
+    const wholeUnits = isWholeCartUnit(item);
     const minimum = wholeUnits ? 1 : 0.001;
     const amount = !wholeUnits && item.quantity <= 1 ? 0.001 : 1;
-    saveQuantity(index, Math.max(minimum, item.quantity - amount));
+    const quantity = Math.max(minimum, Number((item.quantity - amount).toFixed(3)));
+    if (quantity !== item.quantity) saveQuantity(index, quantity);
 }
 
 
@@ -383,7 +419,8 @@ async function saveQuantity(index, quantity) {
         cart = customerCart.items;
         displayCart();
     } catch (error) {
-        alert(error.message);
+        cartItems.querySelector(`[data-cart-quantity="${index}"]`).value = cart[index].quantity;
+        quantityFeedback(index, error.message);
     } finally {
         savingCart = false;
     }
