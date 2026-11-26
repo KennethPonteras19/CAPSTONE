@@ -29,8 +29,8 @@
         <div><dt>Payment reference due</dt><dd>{{ $order->payment_reference_due_at->format('M d, Y h:i A') }}</dd></div>
         @endif
     </dl>
-    <div class="table-scroll"><table class="workspace-table"><thead><tr><th>Item</th><th>Qty</th><th>Unit Price</th><th>Discount</th><th>Total</th></tr></thead><tbody>
-    @foreach($order->items as $item)<tr><td>{{ $item->name }}</td><td>{{ $item->quantity }}</td><td>₱{{ number_format($item->unit_price, 2) }}</td><td>₱{{ number_format($item->discount_amount, 2) }}</td><td>₱{{ number_format($item->total_amount, 2) }}</td></tr>@endforeach
+    <div class="table-scroll"><table class="workspace-table"><thead><tr><th>Item</th><th>Qty / Unit</th><th>Unit Price</th><th>Discount</th><th>Total</th></tr></thead><tbody>
+    @foreach($order->items as $item)<tr><td>{{ $item->name }}</td><td>{{ $item->quantity }} {{ $item->unit }}</td><td>₱{{ number_format($item->unit_price, 2) }}</td><td>₱{{ number_format($item->discount_amount, 2) }}</td><td>₱{{ number_format($item->total_amount, 2) }}</td></tr>@endforeach
     </tbody></table></div>
     </div>
     <div class="summary-list order-summary">

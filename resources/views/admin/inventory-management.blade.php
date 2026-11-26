@@ -419,7 +419,7 @@
                 <thead>
                     <tr>
                         <th>Name</th><th>Category</th><th>Stock</th><th>Unit</th>
-                        <th>Minimum</th><th>Price</th><th>Status</th><th>Actions</th>
+                        <th>Minimum</th><th>Price</th><th>Units per Truck Load</th><th>Truck Load Price</th><th>Status</th><th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -431,6 +431,8 @@
                             <td>{{ $consumable->unit }}</td>
                             <td>{{ number_format((float)$consumable->minimum_stock, 3) }}</td>
                             <td>₱{{ number_format((float)$consumable->price, 2) }}</td>
+                            <td>{{ $consumable->truck_load_quantity !== null ? number_format((float)$consumable->truck_load_quantity, 3).' '.$consumable->unit : '-' }}</td>
+                            <td>{{ $consumable->truck_load_price !== null ? '₱'.number_format((float)$consumable->truck_load_price, 2) : '-' }}</td>
                             <td>
                                 @if($consumable->is_active)
                                     <span class="consumable-status-active">Active</span>
@@ -473,7 +475,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" style="text-align:center;padding:30px;">No consumables found.</td></tr>
+                        <tr><td colspan="10" style="text-align:center;padding:30px;">No consumables found.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -514,17 +516,17 @@
 
             <div class="consumable-form-row">
                 <div class="consumable-form-group">
-                    <label for="consumable_unit">Unit</label>
+                    <label for="consumable_unit">Unit of Measure</label>
                     <select name="unit" id="consumable_unit" required>
-                        <option value="pcs">Pieces (pcs)</option>
+                        <option value="pcs" data-price-unit="piece (pcs)">Pieces (pcs)</option>
                         <option value="kg">Kilograms (kg)</option>
                         <option value="g">Grams (g)</option>
                         <option value="m3">Cubic Meter (m³)</option>
-                        <option value="ft3">Cubic Feet (ft³)</option>
+                        <option value="ft3" data-unit-symbol="ft³" data-price-unit="cubic foot (ft³)">Cubic Feet (ft³)</option>
                         <option value="liter">Liters (L)</option>
                         <option value="meter">Meters (m)</option>
                         <option value="yard">Yards (yd)</option>
-                        <option value="ft">Feet (ft)</option>
+                        <option value="ft" data-unit-symbol="ft" data-price-unit="foot (ft)">Feet (ft)</option>
                         <option value="in">Inches (in)</option>
                         <option value="cm">Centimeters (cm)</option>
                         <option value="mm">Millimeters (mm)</option>
@@ -541,21 +543,36 @@
                     </select>
                 </div>
                 <div class="consumable-form-group">
-                    <label for="consumable_stock">Current Stock</label>
+                    <label for="consumable_stock" id="consumableStockLabel">Current Stock (pcs)</label>
                     <input type="number" name="stock" id="consumable_stock" min="0" step="0.001" value="0" required>
                 </div>
             </div>
 
             <div class="consumable-form-row">
                 <div class="consumable-form-group">
-                    <label for="consumable_minimum_stock">Minimum Stock</label>
+                    <label for="consumable_minimum_stock" id="consumableMinimumStockLabel">Minimum Stock (pcs)</label>
                     <input type="number" name="minimum_stock" id="consumable_minimum_stock" min="0" step="0.001" value="0" required>
                 </div>
                 <div class="consumable-form-group">
-                    <label for="consumable_price">Price</label>
+                    <label for="consumable_price" id="consumablePriceLabel">Price per pcs</label>
                     <input type="number" name="price" id="consumable_price" min="0" step="0.01" value="0" required>
                 </div>
             </div>
+            <div class="consumable-form-group">
+                <label for="consumable_truck_load_quantity" id="consumableTruckLoadQuantityLabel">Units per Truck Load</label>
+                <input type="number" name="truck_load_quantity" id="consumable_truck_load_quantity"
+                    min="0.001" max="1000000" step="0.001" placeholder="Example: 100">
+                <small id="consumableTruckLoadQuantityHelp">Required together with a truckload price. The quantity is in the selected unit.</small>
+            </div>
+            <div class="consumable-form-group">
+                <label for="consumable_truck_load_price">Truck Load Price (optional)</label>
+                <input type="number" name="truck_load_price" id="consumable_truck_load_price"
+                    min="0" step="0.01" placeholder="Price for one truckload">
+                <small>Customers can order by truckload when both truckload fields are set.</small>
+            </div>
+            <p id="consumableUnitHelp" role="status" aria-live="polite" style="margin:0 0 15px;color:#666;font-size:13px;">
+                Stock and price are recorded per pcs.
+            </p>
 
             <div class="consumable-form-actions">
                 <button type="button" class="consumable-cancel-btn" onclick="closeConsumableForm()">Cancel</button>
@@ -794,9 +811,12 @@ function openAddConsumableForm() {
     document.getElementById('consumable_name').value = '';
     setConsumableCategory('');
     document.getElementById('consumable_unit').value = 'pcs';
+    updateConsumableUnitLabels();
     document.getElementById('consumable_stock').value = '0';
     document.getElementById('consumable_minimum_stock').value = '0';
     document.getElementById('consumable_price').value = '0';
+    document.getElementById('consumable_truck_load_price').value = '';
+    document.getElementById('consumable_truck_load_quantity').value = '';
 
     modal.style.display = 'flex';
 }
@@ -818,9 +838,12 @@ function openEditConsumableForm(consumable) {
     document.getElementById('consumable_name').value = consumable.name ?? '';
     setConsumableCategory(consumable.category ?? '');
     document.getElementById('consumable_unit').value = consumable.unit ?? 'pcs';
+    updateConsumableUnitLabels();
     document.getElementById('consumable_stock').value = consumable.stock ?? '0';
     document.getElementById('consumable_minimum_stock').value = consumable.minimum_stock ?? '0';
     document.getElementById('consumable_price').value = consumable.price ?? '0';
+    document.getElementById('consumable_truck_load_price').value = consumable.truck_load_price ?? '';
+    document.getElementById('consumable_truck_load_quantity').value = consumable.truck_load_quantity ?? '';
 
     modal.style.display = 'flex';
 }
@@ -828,6 +851,25 @@ function openEditConsumableForm(consumable) {
 function closeConsumableForm() {
     document.getElementById('consumableFormModal').style.display = 'none';
 }
+
+function updateConsumableUnitLabels() {
+    const unitSelect = document.getElementById('consumable_unit');
+    const selectedOption = unitSelect.options[unitSelect.selectedIndex];
+    const unitSymbol = selectedOption.dataset.unitSymbol || unitSelect.value;
+    const priceUnit = selectedOption.dataset.priceUnit || selectedOption.text;
+
+    document.getElementById('consumableStockLabel').textContent = `Current Stock (${unitSymbol})`;
+    document.getElementById('consumableMinimumStockLabel').textContent = `Minimum Stock (${unitSymbol})`;
+    document.getElementById('consumablePriceLabel').textContent = `Price per ${priceUnit}`;
+    document.getElementById('consumableTruckLoadQuantityLabel').textContent = `Units per Truck Load (${unitSymbol})`;
+    document.getElementById('consumableTruckLoadQuantityHelp').textContent =
+        `Enter how many ${priceUnit} fit in one truckload. Required when a truckload price is set.`;
+    document.getElementById('consumableUnitHelp').textContent =
+        `Stock and price are recorded per ${priceUnit}.`;
+}
+
+document.getElementById('consumable_unit').addEventListener('input', updateConsumableUnitLabels);
+document.getElementById('consumable_unit').addEventListener('change', updateConsumableUnitLabels);
 
 function filterConsumables() {
     const filter = document.getElementById('consumableSearch').value.toLowerCase();

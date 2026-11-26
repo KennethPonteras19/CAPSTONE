@@ -35,6 +35,14 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             'price' => '100.25', 'stock' => 10, 'stock_unit' => 'bag', 'status' => 'Available'], $attributes));
     }
 
+    private function consumable(array $attributes = []): Consumable
+    {
+        return Consumable::create(array_merge([
+            'name' => 'Sand', 'category' => 'Consumables', 'unit' => 'ft3',
+            'stock' => 250, 'price' => 150, 'is_active' => true,
+        ], $attributes));
+    }
+
     private function saveCart(Product $product, int $quantity = 2): array
     {
         $cart = app(CustomerOrderService::class)->cart($this->customer);
@@ -49,8 +57,11 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             'fulfillment' => 'pickup', 'payment_method' => 'Cash', 'name' => 'Customer One', 'phone' => '09171234567',
             'privacy_acknowledged' => true,
             'date' => today()->addDay()->toDateString(), 'time' => '08:15',
-            'items' => array_map(fn ($item) => ['product_id' => $item['id'], 'quantity' => $item['quantity'],
-                'expected_price' => $item['price']], $cart['items'])], $overrides);
+            'items' => array_map(fn ($item) => [
+                'item_type' => $item['item_type'], 'item_id' => $item['id'],
+                'sale_unit' => $item['sale_unit'] ?? 'unit', 'quantity' => $item['quantity'],
+                'expected_price' => $item['price'],
+            ], $cart['items'])], $overrides);
     }
 
     public function test_catalog_uses_database_products_and_cart_survives_navigation(): void
@@ -135,6 +146,83 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertSame(['1L', '4L'], array_column($options, 'variant_label'));
         $this->assertSame([1.25, 1.25], array_column($options, 'stock'));
         $this->assertSame(['consumable', 'consumable'], array_column($options, 'item_type'));
+    }
+
+    public function test_customer_can_order_truckloads_at_the_configured_price_and_stock_conversion(): void
+    {
+        $sand = $this->consumable(['truck_load_price' => 8500, 'truck_load_quantity' => 100]);
+        $catalog = app(CustomerOrderService::class)->catalog(collect(), collect([$sand]));
+        $this->assertSame(8500.0, $catalog[0]['variants'][0]['truck_load_price']);
+        $this->assertSame(100.0, $catalog[0]['variants'][0]['truck_load_quantity']);
+
+        $cart = $this->putJson('/customer/cart', ['version' => 1, 'items' => [[
+            'item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 2,
+        ]]])->assertOk()->json();
+        $this->assertEquals(8500, $cart['items'][0]['price']);
+        $this->assertSame('truck load', $cart['items'][0]['unit']);
+        $this->assertEquals(2, $cart['items'][0]['stock']);
+
+        $this->postJson('/customer/checkout', $this->checkoutData($cart))->assertOk()
+            ->assertJsonPath('total', '17000.00');
+        $order = Order::with('items')->firstOrFail();
+        $this->assertSame('truck load', $order->items[0]->unit);
+        $this->assertEquals(2, $order->items[0]->quantity);
+        $this->assertEquals(200, $order->items[0]->stock_quantity);
+        $this->assertSame(250.0, (float) $sand->fresh()->stock);
+        $this->assertSame(200.0, (float) $sand->fresh()->reserved_stock);
+
+        $sand->update(['truck_load_quantity' => 50]);
+        $workflow = app(StaffOrderService::class);
+        $workflow->changeStatus($order, 'Processing', 1);
+        $workflow->changeStatus($order, 'Ready', 2);
+        $this->assertSame(50.0, (float) $sand->fresh()->stock);
+        $this->assertSame(0.0, (float) $sand->fresh()->reserved_stock);
+        $workflow->changeStatus($order, 'Cancelled', 3);
+        $this->assertSame(250.0, (float) $sand->fresh()->stock);
+    }
+
+    public function test_truckload_and_unit_lines_share_one_stock_limit(): void
+    {
+        $sand = $this->consumable(['truck_load_price' => 8500, 'truck_load_quantity' => 100]);
+        $this->putJson('/customer/cart', ['version' => 1, 'items' => [
+            ['item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 1],
+            ['item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'unit', 'quantity' => 151],
+        ]])->assertUnprocessable();
+
+        $cart = $this->putJson('/customer/cart', ['version' => 1, 'items' => [
+            ['item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 1],
+            ['item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'unit', 'quantity' => 150],
+        ]])->assertOk()->json();
+        $this->assertCount(2, $cart['items']);
+        $this->postJson('/customer/checkout', $this->checkoutData($cart))->assertOk()
+            ->assertJsonPath('total', '31000.00');
+        $this->assertSame(250.0, (float) $sand->fresh()->stock);
+        $this->assertSame(250.0, (float) $sand->fresh()->reserved_stock);
+        $order = Order::sole();
+        $workflow = app(StaffOrderService::class);
+        $workflow->changeStatus($order, 'Processing', 1);
+        $workflow->changeStatus($order, 'Ready', 2);
+        $this->assertSame(0.0, (float) $sand->fresh()->stock);
+        $this->assertSame(0.0, (float) $sand->fresh()->reserved_stock);
+    }
+
+    public function test_truckload_price_or_capacity_changes_require_a_cart_review(): void
+    {
+        $sand = $this->consumable(['truck_load_price' => 8500, 'truck_load_quantity' => 100]);
+        $cart = $this->putJson('/customer/cart', ['version' => 1, 'items' => [[
+            'item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 1,
+        ]]])->assertOk()->json();
+        $data = $this->checkoutData($cart);
+        $sand->update(['truck_load_price' => 9000]);
+        $this->postJson('/customer/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('order');
+
+        $cart = $this->putJson('/customer/cart', ['version' => $cart['version'], 'items' => [[
+            'item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 1,
+        ]]])->assertOk()->json();
+        $sand->update(['truck_load_quantity' => 90]);
+        $this->postJson('/customer/checkout', $this->checkoutData($cart))
+            ->assertUnprocessable()->assertJsonValidationErrors('order');
+        $this->assertDatabaseCount('orders', 0);
     }
 
     public function test_customer_can_add_multiple_variants_with_separate_prices_and_stock(): void

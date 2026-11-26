@@ -16,12 +16,8 @@ class AdminForecastingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Match the authentication suite's isolated setup: the existing purchase
-        // item migrations alter a table they never create. Forecasts do not use it.
         foreach (glob(database_path('migrations/*.php')) as $path) {
-            if (! str_contains(basename($path), 'purchase_order_items')) {
-                (require $path)->up();
-            }
+            (require $path)->up();
         }
         $this->travelTo(CarbonImmutable::parse('2026-09-23 12:00:00'));
     }

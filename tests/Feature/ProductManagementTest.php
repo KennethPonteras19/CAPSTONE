@@ -130,6 +130,74 @@ class ProductManagementTest extends AuthenticationTestCase
         $this->assertFalse($button->hasAttribute('onclick'));
     }
 
+    public function test_product_form_shows_consumable_category_only_with_inventory_access(): void
+    {
+        $this->get(route('product.management'))
+            ->assertOk()
+            ->assertDontSee('value="Consumables"', false);
+
+        $this->actingAs(Admin::create([
+            'name' => 'Inventory Product Admin',
+            'username' => 'inventory.product.admin',
+            'email' => 'inventory.product.admin@example.test',
+            'password' => 'password123',
+            'is_active' => true,
+            'permissions' => ['products', 'inventory'],
+        ]), 'admin')
+            ->get(route('product.management'))
+            ->assertOk()
+            ->assertSee('value="Consumables"', false)
+            ->assertSee('id="minimum_stock"', false)
+            ->assertSee('id="truck_load_quantity"', false)
+            ->assertSee('id="truckLoadQuantityLabel"', false)
+            ->assertSee("document.getElementById('stock_unit').addEventListener('input', updateUnitLabels)", false)
+            ->assertSee("event.target.value === 'Consumables'", false)
+            ->assertDontSee('id="entry_type"', false);
+    }
+
+    public function test_product_form_consumable_unit_data_uses_the_inventory_endpoint(): void
+    {
+        $this->actingAs(Admin::create([
+            'name' => 'Inventory Product Admin',
+            'username' => 'inventory.product.admin',
+            'email' => 'inventory.product.admin@example.test',
+            'password' => 'password123',
+            'is_active' => true,
+            'permissions' => ['products', 'inventory'],
+        ]), 'admin');
+
+        $this->get(route('product.management'))->assertOk();
+        $this->post(route('consumables.store'), [
+            'name' => 'Incomplete Sand', 'category' => 'Consumables', 'unit' => 'ft3',
+            'stock' => 12.5, 'minimum_stock' => 2, 'price' => 150, 'truck_load_price' => 8500,
+        ])->assertSessionHasErrors('truck_load_quantity');
+        $this->post(route('consumables.store'), [
+            'name' => 'Incomplete Sand', 'category' => 'Consumables', 'unit' => 'ft3',
+            'stock' => 12.5, 'minimum_stock' => 2, 'price' => 150, 'truck_load_quantity' => 100,
+        ])->assertSessionHasErrors('truck_load_price');
+        $this->post(route('consumables.store'), [
+            'name' => 'Sand',
+            'category' => 'Consumables',
+            'unit' => 'ft3',
+            'stock' => 12.5,
+            'minimum_stock' => 2,
+            'price' => 150,
+            'truck_load_price' => 8500,
+            'truck_load_quantity' => 100,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('consumables', [
+            'name' => 'Sand',
+            'category' => 'Consumables',
+            'unit' => 'ft3',
+            'stock' => 12.5,
+            'minimum_stock' => 2,
+            'truck_load_price' => 8500,
+            'truck_load_quantity' => 100,
+        ]);
+        $this->assertDatabaseCount('products', 0);
+    }
+
     public function test_admin_can_create_and_edit_a_product_with_an_image(): void
     {
         $this->post(route('products.store'), $this->productData([

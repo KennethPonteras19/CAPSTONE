@@ -231,11 +231,6 @@ class PurchaseOrderController extends Controller
 
             /*
              * CREATE PURCHASE ORDER ITEMS
-             *
-             * IMPORTANT:
-             * Do NOT use received_quantity here
-             * because your purchase_order_items table
-             * currently does not have that column.
              */
 
             foreach ($request->products as $item) {

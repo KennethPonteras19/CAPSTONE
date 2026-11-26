@@ -83,6 +83,7 @@ class CustomerWorkspaceController extends Controller
             'items.*.item_type' => ['nullable', Rule::in(['product', 'consumable'])],
             'items.*.item_id' => ['nullable', 'integer', 'min:1'],
             'items.*.product_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.sale_unit' => ['nullable', Rule::in(['unit', 'truck_load'])],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
         ]);
 
@@ -196,6 +197,7 @@ class CustomerWorkspaceController extends Controller
             'items.*.item_type' => ['nullable', Rule::in(['product', 'consumable'])],
             'items.*.item_id' => ['nullable', 'integer', 'min:1'],
             'items.*.product_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.sale_unit' => ['nullable', Rule::in(['unit', 'truck_load'])],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
             'items.*.expected_price' => ['required', 'numeric', 'min:0', 'max:99999999', 'decimal:0,2'],
         ], ['privacy_acknowledged.accepted' => 'Acknowledge the privacy notice before placing your order.']);

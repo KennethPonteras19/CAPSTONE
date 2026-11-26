@@ -13,6 +13,8 @@ class Consumable extends Model
         'stock',
         'minimum_stock',
         'price',
+        'truck_load_price',
+        'truck_load_quantity',
         'is_active',
     ];
 
@@ -21,6 +23,8 @@ class Consumable extends Model
         'reserved_stock' => 'decimal:3',
         'minimum_stock' => 'decimal:3',
         'price' => 'decimal:2',
+        'truck_load_price' => 'decimal:2',
+        'truck_load_quantity' => 'decimal:3',
         'is_active' => 'boolean',
     ];
 

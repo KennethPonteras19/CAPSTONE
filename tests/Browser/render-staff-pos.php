@@ -12,9 +12,8 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 if (config('database.default') !== 'sqlite' || config('database.connections.sqlite.database') !== ':memory:') {
     throw new RuntimeException('Browser fixtures must use the isolated SQLite :memory: database.');
 }
-// Match AuthenticationTestCase: legacy purchase-item migrations lack a create migration.
 foreach (glob(database_path('migrations/*.php')) as $path) {
-    if (!str_contains(basename($path), 'purchase_order_items')) (require $path)->up();
+    (require $path)->up();
 }
 Illuminate\Support\Facades\Auth::guard('staff')->setUser(new App\Models\Staff([
     'name' => 'Delivery Test', 'role' => 'Staff', 'permissions' => array_keys(config('modules.staff')),

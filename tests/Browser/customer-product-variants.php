@@ -13,7 +13,7 @@ if (config('database.default') !== 'sqlite' || config('database.connections.sqli
     throw new RuntimeException('Browser fixtures must use the isolated SQLite :memory: database.');
 }
 foreach (glob(database_path('migrations/*.php')) as $path) {
-    if (!str_contains(basename($path), 'purchase_order_items')) (require $path)->up();
+    (require $path)->up();
 }
 
 $guestStorefront = ($argv[2] ?? null) === '--guest';
@@ -42,7 +42,11 @@ foreach ([
 }
 
 $service = app(App\Services\CustomerOrderService::class);
-$products = $service->catalog(App\Models\Product::orderBy('name')->get());
+$sand = App\Models\Consumable::create([
+    'name' => 'Sand', 'category' => 'Consumables', 'unit' => 'ft3', 'price' => 150,
+    'stock' => 250, 'truck_load_price' => 8500, 'truck_load_quantity' => 100, 'is_active' => true,
+]);
+$products = $service->catalog(App\Models\Product::orderBy('name')->get(), collect([$sand]));
 $customerCart = $guestStorefront ? ['items' => []] : $service->snapshot($service->cart($customer));
 $html = view('customer.order', compact('products', 'customerCart', 'guestStorefront'))->render();
 $html = str_replace(['for="storefrontSearch"', 'id="storefrontSearch"'], ['for="searchInput"', 'id="searchInput"'], $html);
@@ -80,11 +84,11 @@ window.fetch = async (url, options = {}) => {
     const assert = (condition, message) => { if (!condition) throw new Error(message); };
     try {
         const cards = [...document.querySelectorAll('.product-card')];
-        assert(cards.length === 4, 'Size families and the sold-out item are initially shown');
+        assert(cards.length === 5, 'Size families, the consumable and sold-out item are initially shown');
         const inStock = document.getElementById('inStockOnly');
         inStock.click();
         assert(inStock.getAttribute('aria-pressed') === 'true', 'In-stock filter is selected');
-        assert(document.querySelectorAll('.product-card').length === 3, 'Out-of-stock product is hidden');
+        assert(document.querySelectorAll('.product-card').length === 4, 'Out-of-stock product is hidden');
         const paintCategory = document.querySelector('[data-category="Paint"]');
         paintCategory.click();
         assert(paintCategory.getAttribute('aria-pressed') === 'true', 'Paint category is selected');
@@ -119,6 +123,17 @@ window.fetch = async (url, options = {}) => {
             assert(!cartPayload, 'Guest selections never call the account cart API');
             assert(readGuestCart().length === 2, 'Guest selections are recoverable in this tab');
             assert(document.getElementById('cartTotal').textContent === '₱320.00', 'Guest cart displays both selected quantities');
+            const sandCard = [...document.querySelectorAll('.product-card')].find(card => card.querySelector('h3').textContent.trim() === 'Sand');
+            sandCard.querySelector('.add-product').click();
+            const saleUnit = document.getElementById('saleUnitSelect');
+            saleUnit.value = 'truck_load';
+            saleUnit.dispatchEvent(new Event('change', {bubbles: true}));
+            document.getElementById('quantity').value = '2';
+            document.getElementById('addToCartButton').click();
+            const truckloads = readGuestCart().find(item => item.sale_unit === 'truck_load');
+            assert(truckloads?.quantity === 2 && truckloads.price === 8500, 'The guest cart retains truckload quantities and prices');
+            assert(document.getElementById('cartTotal').textContent === '₱17320.00', 'Guest cart totals truckloads at the configured price');
+            assert(availableQuantityFor(truckloads) === 50, 'Truckload and unit selections share the same guest stock limit');
             document.querySelector('#cartBar .checkout-button').click();
             assert(guestDialog.open, 'Proceed to Checkout opens the guest login dialog');
             const bounds = guestDialog.getBoundingClientRect();

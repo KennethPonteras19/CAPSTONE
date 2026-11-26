@@ -17,12 +17,8 @@ class AdminReportsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Existing purchase item migrations never create their table. Use the
-        // same isolated setup as the forecasting and authentication suites.
         foreach (glob(database_path('migrations/*.php')) as $path) {
-            if (! str_contains(basename($path), 'purchase_order_items')) {
-                (require $path)->up();
-            }
+            (require $path)->up();
         }
         $this->travelTo(CarbonImmutable::parse('2026-09-23 12:00:00'));
     }

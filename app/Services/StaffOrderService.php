@@ -238,6 +238,7 @@ class StaffOrderService
                     'name' => $stockItem->name,
                     'unit' => $item['item_type'] === 'consumable' ? $stockItem->unit : $stockItem->stock_unit,
                     'quantity' => $quantity,
+                    'stock_quantity' => $quantity,
                     'unit_price' => $price / 100,
                     'discount_percent' => $percent,
                     'discount_amount' => $lineDiscount / 100,
@@ -356,7 +357,7 @@ class StaffOrderService
                     $stockItem = $line['consumable_id']
                         ? $consumables[$line['consumable_id']]
                         : $products[$line['product_id']];
-                    $this->reserveStock($stockItem, $line['quantity']);
+                    $this->reserveStock($stockItem, $line['stock_quantity']);
                 }
 
                 if ($paid > 0) {
@@ -603,7 +604,7 @@ class StaffOrderService
             $stockItem = $item->consumable_id
                 ? Consumable::lockForUpdate()->find($item->consumable_id)
                 : Product::lockForUpdate()->find($item->product_id);
-            $quantity = (float) $item->quantity;
+            $quantity = (float) ($item->stock_quantity ?? $item->quantity);
 
             if (! $stockItem) {
                 if ($referenceExpired) {
@@ -652,11 +653,12 @@ class StaffOrderService
                 continue;
             }
 
+            $quantity = (float) ($item->stock_quantity ?? $item->quantity);
             if ($stockItem instanceof Consumable) {
-                $stockItem->stock = (float) $stockItem->stock + (float) $item->quantity;
+                $stockItem->stock = (float) $stockItem->stock + $quantity;
                 $stockItem->save();
             } else {
-                $stockItem->stock += $item->quantity;
+                $stockItem->stock += $quantity;
                 $this->saveStock($stockItem);
             }
         }

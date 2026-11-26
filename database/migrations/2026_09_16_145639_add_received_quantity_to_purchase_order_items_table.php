@@ -8,17 +8,15 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('purchase_order_items', function (Blueprint $table) {
-            $table->integer('received_quantity')
-                ->default(0)
-                ->after('quantity');
-        });
+        if (! Schema::hasColumn('purchase_order_items', 'received_quantity')) {
+            Schema::table('purchase_order_items', function (Blueprint $table) {
+                $table->integer('received_quantity')->default(0)->after('quantity');
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('purchase_order_items', function (Blueprint $table) {
-            $table->dropColumn('received_quantity');
-        });
+        // The earlier purchase-order-items migration owns this column.
     }
 };

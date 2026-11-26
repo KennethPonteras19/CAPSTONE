@@ -30,6 +30,10 @@ class ConsumableController extends Controller
             'minimum_stock' => 'required|numeric|min:0',
 
             'price' => 'required|numeric|min:0',
+
+            'truck_load_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99|required_with:truck_load_quantity',
+
+            'truck_load_quantity' => 'nullable|numeric|decimal:0,3|min:0.001|max:1000000|required_with:truck_load_price',
         ]);
 
         Consumable::create([
@@ -44,6 +48,10 @@ class ConsumableController extends Controller
             'minimum_stock' => $validated['minimum_stock'],
 
             'price' => $validated['price'],
+
+            'truck_load_price' => $validated['truck_load_price'] ?? null,
+
+            'truck_load_quantity' => $validated['truck_load_quantity'] ?? null,
 
             'is_active' => true,
         ]);
@@ -77,11 +85,19 @@ class ConsumableController extends Controller
             'minimum_stock' => 'required|numeric|min:0',
 
             'price' => 'required|numeric|min:0',
+
+            'truck_load_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99|required_with:truck_load_quantity',
+
+            'truck_load_quantity' => 'nullable|numeric|decimal:0,3|min:0.001|max:1000000|required_with:truck_load_price',
         ]);
 
         DB::transaction(function () use ($id, $validated) {
             $consumable = Consumable::lockForUpdate()->findOrFail($id);
-            $consumable->update($validated + ['category' => null]);
+            $consumable->update($validated + [
+                'category' => null,
+                'truck_load_price' => null,
+                'truck_load_quantity' => null,
+            ]);
         });
 
         return redirect()

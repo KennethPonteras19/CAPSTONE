@@ -29,7 +29,8 @@ class CustomerOrderService
 
         return ['id' => $product->id, 'item_type' => 'product', 'name' => $product->name, 'category' => $product->category,
             'price' => (float) $product->price, 'stock' => $product->availableStock(),
-            'unit' => $product->stock_unit ?: 'piece', 'image_url' => $imageUrl];
+            'unit' => $product->stock_unit ?: 'piece', 'truck_load_price' => null,
+            'truck_load_quantity' => null, 'image_url' => $imageUrl];
     }
 
     public function consumable(Consumable $consumable): array
@@ -38,7 +39,10 @@ class CustomerOrderService
             'id' => (int) $consumable->id, 'item_type' => 'consumable',
             'name' => $consumable->name, 'category' => $consumable->category ?: 'Consumables',
             'price' => (float) $consumable->price, 'stock' => $consumable->availableStock(),
-            'unit' => $consumable->unit ?: 'pcs', 'image_url' => null,
+            'unit' => $consumable->unit ?: 'pcs',
+            'truck_load_price' => $consumable->truck_load_price === null ? null : (float) $consumable->truck_load_price,
+            'truck_load_quantity' => $consumable->truck_load_quantity === null ? null : (float) $consumable->truck_load_quantity,
+            'image_url' => null,
         ];
     }
 
@@ -154,15 +158,33 @@ class CustomerOrderService
         $references = collect($cart->items)->map(fn (array $item) => $this->reference($item));
         $products = Product::whereIn('id', $references->where('type', 'product')->pluck('id'))->get()->keyBy('id');
         $consumables = Consumable::whereIn('id', $references->where('type', 'consumable')->pluck('id'))->get()->keyBy('id');
-        $items = array_map(function ($item) use ($products, $consumables) {
+        $items = array_map(function ($item) use ($cart, $products, $consumables) {
             ['type' => $type, 'id' => $id] = $this->reference($item);
             $stockItem = $type === 'product' ? $products->get($id) : $consumables->get($id);
             $summary = $stockItem
                 ? ($type === 'product' ? $this->product($stockItem) : $this->consumable($stockItem))
                 : ['id' => $id, 'item_type' => $type, 'name' => 'Unavailable item', 'category' => 'Others',
-                    'price' => 0, 'stock' => 0, 'unit' => $type === 'consumable' ? 'pcs' : 'piece', 'image_url' => null];
+                    'price' => 0, 'stock' => 0, 'unit' => $type === 'consumable' ? 'pcs' : 'piece',
+                    'truck_load_price' => null, 'truck_load_quantity' => null, 'image_url' => null];
+            $saleUnit = $item['sale_unit'] ?? 'unit';
+            $otherUsage = collect($cart->items)
+                ->filter(function (array $other) use ($item, $type, $id): bool {
+                    $reference = $this->reference($other);
+                    return $reference['type'] === $type && $reference['id'] === $id
+                        && $this->cartKey($other) !== $this->cartKey($item);
+                })
+                ->sum(fn (array $other): float => $this->stockUsage($other, $stockItem));
+            $remainingStock = max(0, $summary['stock'] - $otherUsage);
+            $price = $stockItem ? $this->salePrice($stockItem, $saleUnit) : 0;
+            $unit = $this->saleUnitLabel($stockItem, $saleUnit);
 
-            return array_merge($summary, ['quantity' => (float) $item['quantity']]);
+            return array_merge($summary, [
+                'price' => $price,
+                'unit' => $unit,
+                'stock' => $this->saleQuantity($stockItem, $saleUnit, $remainingStock),
+                'sale_unit' => $saleUnit,
+                'quantity' => (float) $item['quantity'],
+            ]);
         }, $cart->items);
 
         return ['items' => $items, 'version' => $cart->version, 'checkout_key' => $cart->checkout_key];
@@ -178,26 +200,71 @@ class CustomerOrderService
             $products = Product::whereIn('id', $references->where('type', 'product')->pluck('id'))->get()->keyBy('id');
             $consumables = Consumable::whereIn('id', $references->where('type', 'consumable')->pluck('id'))
                 ->where('is_active', true)->get()->keyBy('id');
-            $previous = collect($cart->items)->keyBy(fn (array $item) => $this->reference($item)['type'].':'.$this->reference($item)['id']);
+            $previous = collect($cart->items)->keyBy(fn (array $item) => $this->cartKey($item));
             $items = [];
             $seen = [];
+            $stockUsage = [];
+            $previousStockUsage = [];
+            $stockItems = [];
+
+            foreach ($cart->items as $previousItem) {
+                $reference = $this->reference($previousItem);
+                $stockItem = $reference['type'] === 'product'
+                    ? $products->get($reference['id'])
+                    : $consumables->get($reference['id']);
+                $key = $reference['type'].':'.$reference['id'];
+                $previousStockUsage[$key] = ($previousStockUsage[$key] ?? 0)
+                    + $this->stockUsage($previousItem, $stockItem, true);
+            }
+
             foreach ($data['items'] as $item) {
                 ['type' => $type, 'id' => $id] = $this->reference($item);
-                $key = $type.':'.$id;
+                $saleUnit = $item['sale_unit'] ?? 'unit';
+                $key = $this->cartKey(array_merge($item, ['item_type' => $type, 'item_id' => $id, 'sale_unit' => $saleUnit]));
                 if (isset($seen[$key])) $this->fail('Each item can appear only once in the cart.');
                 $seen[$key] = true;
                 $stockItem = $type === 'product' ? $products->get($id) : $consumables->get($id);
                 $quantity = round((float) $item['quantity'], 3);
-                if ($type === 'product' && $quantity !== (float) (int) $quantity) {
+                if (! in_array($saleUnit, ['unit', 'truck_load'], true)
+                    || ($saleUnit === 'truck_load' && $type !== 'consumable')) {
+                    $this->fail('The selected sale unit is invalid.');
+                }
+                $wholeUnits = $type === 'product' || $saleUnit === 'truck_load';
+                if ($wholeUnits && $quantity !== (float) (int) $quantity) {
                     $this->fail('Products are sold in whole units.');
                 }
-                $increasing = $quantity > ($previous->get($key)['quantity'] ?? 0);
+                $referenceKey = $type.':'.$id;
+                $previousItem = $previous->get($key);
+                $increasing = $quantity > (float) ($previousItem['quantity'] ?? 0);
+                $truckloadAvailable = $saleUnit === 'truck_load' && $this->hasTruckloadOption($stockItem);
+                if ($saleUnit === 'truck_load' && $increasing && ! $truckloadAvailable) {
+                    $this->fail('Truckload ordering is not available for this item. Reload the catalog and review your cart.');
+                }
                 // Always allow removing/reducing stale lines. Otherwise two
                 // unavailable products could prevent either one being removed.
-                if ($increasing && (! $stockItem || $stockItem->availableStock() < $quantity)) {
+                if ($increasing && ! $stockItem) {
                     $this->fail('An item is unavailable or has insufficient stock. Reload and review your cart.');
                 }
-                $items[] = ['item_type' => $type, 'item_id' => $id, 'quantity' => $quantity];
+                $cartItem = [
+                    'item_type' => $type, 'item_id' => $id, 'quantity' => $quantity, 'sale_unit' => $saleUnit,
+                    'truck_load_quantity' => $truckloadAvailable
+                        ? (float) $stockItem->truck_load_quantity
+                        : ($previousItem['truck_load_quantity'] ?? null),
+                ];
+                $items[] = $cartItem;
+                $stockItems[$referenceKey] = $stockItem;
+                $stockUsage[$referenceKey] = ($stockUsage[$referenceKey] ?? 0)
+                    + $this->stockUsage($cartItem, $stockItem, true);
+            }
+            foreach ($stockUsage as $key => $usage) {
+                $stockItem = $stockItems[$key];
+                if (! $stockItem) {
+                    continue;
+                }
+                if ($usage > $stockItem->availableStock() + 0.0005
+                    && $usage > ($previousStockUsage[$key] ?? 0) + 0.0005) {
+                    $this->fail('An item is unavailable or has insufficient stock. Reload and review your cart.');
+                }
             }
             $cart->update(['items' => $items, 'version' => $cart->version + 1, 'checkout_key' => (string) Str::uuid()]);
 
@@ -222,7 +289,7 @@ class CustomerOrderService
             if (! count($cart->items)) {
                 $this->fail('Your cart is empty.');
             }
-            $expected = collect($data['items'])->keyBy(fn (array $item) => $this->reference($item)['type'].':'.$this->reference($item)['id']);
+            $expected = collect($data['items'])->keyBy(fn (array $item) => $this->cartKey($item));
             if ($expected->count() !== count($cart->items)) {
                 $this->fail('Your cart changed. Reload checkout and review your order.');
             }
@@ -233,33 +300,53 @@ class CustomerOrderService
                 ->where('is_active', true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $lines = [];
             $subtotal = 0;
+            $stockNeeded = [];
             foreach ($cart->items as $item) {
                 ['type' => $type, 'id' => $id] = $this->reference($item);
                 $stockItem = $type === 'product' ? $products->get($id) : $consumables->get($id);
-                if (! $stockItem || $stockItem->availableStock() < $item['quantity']) {
+                $saleUnit = $item['sale_unit'] ?? 'unit';
+                $expectedItem = $expected->get($this->cartKey($item));
+                if (! $stockItem || ! $expectedItem) {
                     $this->fail('An item is unavailable or has insufficient stock. Return to your cart and review it.');
                 }
-                $price = StaffOrderService::cents($stockItem->price);
-                $reviewed = $expected->get($type.':'.$id);
-                if (! $reviewed || round((float) $reviewed['quantity'], 3) !== round((float) $item['quantity'], 3)
-                    || StaffOrderService::cents($reviewed['expected_price']) !== $price) {
+                if ($saleUnit === 'truck_load'
+                    && (! $this->hasTruckloadOption($stockItem)
+                        || abs((float) ($item['truck_load_quantity'] ?? 0) - (float) $stockItem->truck_load_quantity) > 0.0005)) {
+                    $this->fail('Truckload details changed. Return to your cart, update it, and review the current order.');
+                }
+                $price = StaffOrderService::cents($this->salePrice($stockItem, $saleUnit));
+                if (round((float) $expectedItem['quantity'], 3) !== round((float) $item['quantity'], 3)
+                    || ($expectedItem['sale_unit'] ?? 'unit') !== $saleUnit
+                    || StaffOrderService::cents($expectedItem['expected_price']) !== $price) {
                     $this->fail('Product prices or quantities changed. Reload checkout to review the current total.');
                 }
                 if ($price < 0) {
                     $this->fail('A product price is invalid. Please contact the store.');
                 }
-                if ($type === 'product' && (float) $item['quantity'] !== (float) (int) $item['quantity']) {
+                if (($type === 'product' || $saleUnit === 'truck_load')
+                    && (float) $item['quantity'] !== (float) (int) $item['quantity']) {
                     $this->fail('Products are sold in whole units.');
                 }
+                $stockQuantity = $this->stockUsage($item, $stockItem);
+                $referenceKey = $type.':'.$id;
+                $stockNeeded[$referenceKey] = ($stockNeeded[$referenceKey] ?? 0) + $stockQuantity;
                 $total = (int) round($price * (float) $item['quantity']);
                 $subtotal += $total;
                 $lines[] = [
                     'product_id' => $type === 'product' ? $stockItem->id : null,
                     'consumable_id' => $type === 'consumable' ? $stockItem->id : null,
                     'name' => $stockItem->name,
-                    'unit' => $type === 'consumable' ? $stockItem->unit : $stockItem->stock_unit,
-                    'quantity' => (float) $item['quantity'], 'unit_price' => $price / 100, 'total_amount' => $total / 100,
+                    'unit' => $this->saleUnitLabel($stockItem, $saleUnit),
+                    'quantity' => (float) $item['quantity'], 'stock_quantity' => $stockQuantity,
+                    'unit_price' => $price / 100, 'total_amount' => $total / 100,
                 ];
+            }
+            foreach ($stockNeeded as $key => $quantity) {
+                [$type, $id] = explode(':', $key, 2);
+                $stockItem = $type === 'product' ? $products->get((int) $id) : $consumables->get((int) $id);
+                if ($quantity > $stockItem->availableStock() + 0.0005) {
+                    $this->fail('An item is unavailable or has insufficient stock. Return to your cart and review it.');
+                }
             }
             $fee = $data['fulfillment'] === 'delivery' ? StaffOrderService::cents(config('customer.delivery_fee')) : 0;
             if ($subtotal + $fee > 9999999999) {
@@ -290,7 +377,7 @@ class CustomerOrderService
                 $stockItem = $line['consumable_id']
                     ? $consumables->get($line['consumable_id'])
                     : $products->get($line['product_id']);
-                $workflow->reserveStock($stockItem, $line['quantity']);
+                $workflow->reserveStock($stockItem, $line['stock_quantity']);
             }
             $workflow->syncSales($order);
             $cart->update(['items' => [], 'version' => $cart->version + 1, 'checkout_key' => (string) Str::uuid()]);
@@ -303,6 +390,70 @@ class CustomerOrderService
     private function fail(string $message): never
     {
         throw ValidationException::withMessages(['order' => $message]);
+    }
+
+    private function hasTruckloadOption(mixed $stockItem): bool
+    {
+        return $stockItem instanceof Consumable
+            && $stockItem->truck_load_price !== null
+            && $stockItem->truck_load_quantity !== null
+            && (float) $stockItem->truck_load_quantity > 0;
+    }
+
+    private function salePrice(Product|Consumable $stockItem, string $saleUnit): float
+    {
+        return $saleUnit === 'truck_load'
+            ? (float) ($stockItem instanceof Consumable ? $stockItem->truck_load_price : 0)
+            : (float) $stockItem->price;
+    }
+
+    private function saleUnitLabel(Product|Consumable|null $stockItem, string $saleUnit): string
+    {
+        if ($saleUnit === 'truck_load') {
+            return 'truck load';
+        }
+
+        return $stockItem instanceof Consumable
+            ? ($stockItem->unit ?: 'pcs')
+            : ($stockItem?->stock_unit ?: 'piece');
+    }
+
+    private function saleQuantity(Product|Consumable|null $stockItem, string $saleUnit, float $stock): int|float
+    {
+        if (! $stockItem) {
+            return 0;
+        }
+        if ($saleUnit === 'truck_load') {
+            $perTruckload = $stockItem instanceof Consumable ? (float) $stockItem->truck_load_quantity : 0;
+
+            return $perTruckload > 0 ? (int) floor(($stock + 0.0000001) / $perTruckload) : 0;
+        }
+        if ($stockItem instanceof Product) {
+            return (int) floor($stock + 0.0000001);
+        }
+
+        return floor(($stock + 0.0000001) * 1000) / 1000;
+    }
+
+    private function stockUsage(array $item, Product|Consumable|null $stockItem, bool $useSavedTruckloadQuantity = false): float
+    {
+        $quantity = (float) ($item['quantity'] ?? 0);
+        if (($item['sale_unit'] ?? 'unit') !== 'truck_load') {
+            return $quantity;
+        }
+
+        $perTruckload = $useSavedTruckloadQuantity
+            ? (float) ($item['truck_load_quantity'] ?? 0)
+            : (float) ($stockItem instanceof Consumable ? $stockItem->truck_load_quantity : 0);
+
+        return round($quantity * $perTruckload, 3);
+    }
+
+    private function cartKey(array $item): string
+    {
+        ['type' => $type, 'id' => $id] = $this->reference($item);
+
+        return $type.':'.$id.':'.($item['sale_unit'] ?? 'unit');
     }
 
     private function reference(array $item): array
