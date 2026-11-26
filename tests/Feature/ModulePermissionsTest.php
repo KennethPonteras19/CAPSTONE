@@ -333,6 +333,21 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->assertSame(['inventory'], $admin->fresh()->permissions);
     }
 
+    public function test_stock_loss_recording_uses_inventory_permission(): void
+    {
+        $loss = route('inventory.losses.store');
+        $this->postJson($loss)->assertUnauthorized();
+        $this->actingAs($this->account('admin', ['reports']), 'admin');
+        $this->get(route('reports'))->assertOk()->assertSee('Inventory losses');
+        $this->postJson($loss)->assertForbidden();
+
+        $this->actingAs($this->account('admin', ['inventory']), 'admin');
+        $this->assertTrue(ModuleAccess::allowsRoute('admin', 'inventory.losses.store'));
+        $this->get(route('inventory.management'))->assertOk()->assertSee('Record stock loss');
+        $this->postJson($loss)->assertUnprocessable();
+        $this->getJson(route('reports'))->assertForbidden();
+    }
+
     public function test_inventory_permission_allows_the_complete_consumables_workflow(): void
     {
         $this->actingAs($this->account('admin', ['inventory']), 'admin');

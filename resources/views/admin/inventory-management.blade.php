@@ -180,6 +180,10 @@
         <i class="fa-solid fa-plus"></i> Receive Stock
     </button>
 
+    @moduleRoute('admin', 'inventory.losses.store')
+        @include('admin.partials.inventory-loss-form')
+    @endmoduleRoute
+
     <!-- REGULAR PRODUCTS -->
     <div class="table-container">
         <table>

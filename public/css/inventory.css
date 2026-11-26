@@ -421,6 +421,7 @@ html[data-theme="dark"] body.admin-workspace #receiveModal .close-btn {
 
 .form-group input,
 .form-group select,
+.inventory-loss-panel textarea,
 .modal-box form > input,
 .modal-box form > select {
   width: 100%;
@@ -432,9 +433,21 @@ html[data-theme="dark"] body.admin-workspace #receiveModal .close-btn {
 
 .form-group input:focus,
 .form-group select:focus,
+.inventory-loss-panel textarea:focus,
 .modal-box form > input:focus,
 .modal-box form > select:focus {
   border-color: #3498db;
+}
+
+.inventory-loss-panel { max-width: 760px; margin: 0 0 18px; padding: 16px 18px; }
+.inventory-loss-panel summary { cursor: pointer; font-weight: 700; }
+.inventory-loss-panel form { margin-top: 16px; }
+.inventory-loss-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 16px; }
+.inventory-loss-panel textarea { display: block; resize: vertical; font: inherit; }
+.inventory-loss-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.inventory-loss-actions .receive-main-btn { margin: 0; }
+@media (max-width: 640px) {
+    .inventory-loss-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ==================================================

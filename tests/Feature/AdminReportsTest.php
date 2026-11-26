@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\Consumable;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sale;
@@ -10,6 +11,7 @@ use App\Models\Staff;
 use App\Services\SalesForecastService;
 use App\Services\SalesReportService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AdminReportsTest extends TestCase
@@ -167,5 +169,66 @@ class AdminReportsTest extends TestCase
         $staff = Staff::create(['name' => 'Cashier', 'username' => 'cashier', 'password' => 'password123', 'role' => 'Staff', 'is_active' => true]);
         $this->actingAs($staff, 'staff')->get('/reports')->assertRedirect();
         $this->actingAs($this->admin(['dashboard']), 'admin')->getJson('/reports')->assertForbidden();
+    }
+
+    public function test_admin_can_record_stock_losses_and_see_them_in_screen_and_print_reports(): void
+    {
+        $admin = $this->admin(['inventory', 'reports']);
+        $product = Product::create(['name' => 'Ceramic Tile', 'category' => 'Materials', 'stock' => 8, 'stock_unit' => 'piece',
+            'price' => 100, 'status' => 'Available', 'reorder_threshold' => 5]);
+        $product->forceFill(['reserved_stock' => 2])->save();
+        $sand = Consumable::create(['name' => 'Washed Sand', 'category' => 'Materials', 'unit' => 'ft3', 'stock' => 4.5, 'price' => 100]);
+        $inventory = route('inventory.management');
+        $lossRoute = route('inventory.losses.store');
+
+        $this->actingAs($admin, 'admin')->get($inventory)->assertOk()
+            ->assertSee('Record stock loss')->assertSee('Ceramic Tile — 6 piece available')
+            ->assertSee('Washed Sand — 4.5 ft3 available')->assertSee(route('reports').'#inventory-losses');
+
+        $tileLoss = ['item' => 'product:'.$product->id, 'loss_quantity' => '4', 'cause' => 'Cracked during handling',
+            'loss_key' => (string) Str::uuid()];
+        $this->from($inventory)->post($lossRoute, $tileLoss)->assertRedirect($inventory)
+            ->assertSessionHasNoErrors()->assertSessionHas('success', 'Stock loss recorded.');
+        $this->post($lossRoute, $tileLoss)->assertRedirect($inventory)->assertSessionHasNoErrors();
+        $product->refresh();
+        $this->assertEquals(4, $product->stock);
+        $this->assertEquals(2, $product->reserved_stock);
+        $this->assertSame('Low Stock', $product->status);
+        $this->assertDatabaseHas('inventory_losses', ['item_type' => 'product', 'item_id' => $product->id,
+            'item_name' => 'Ceramic Tile', 'unit' => 'piece', 'quantity' => '4', 'cause' => 'Cracked during handling',
+            'admin_id' => $admin->id, 'recorded_by' => $admin->name]);
+        $this->assertDatabaseCount('inventory_losses', 1);
+
+        $this->post($lossRoute, ['item' => 'consumable:'.$sand->id, 'loss_quantity' => '1.375',
+            'cause' => 'Spilled during unloading', 'loss_key' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->assertEquals('3.125', $sand->fresh()->stock);
+        $this->assertDatabaseCount('inventory_losses', 2);
+        $this->assertDatabaseCount('sales', 0);
+        $product->update(['name' => 'Renamed Tile']);
+
+        $response = $this->get(route('reports'))->assertOk()
+            ->assertSeeInOrder(['Inventory losses', 'Washed Sand', '1.375 ft3', 'Spilled during unloading',
+                'Ceramic Tile', '4 piece', 'Cracked during handling']);
+        $this->assertStringContainsString('Cracked during handling', str($response->getContent())->after('class="print-summary"')->value());
+    }
+
+    public function test_invalid_losses_cannot_reduce_stock_or_create_report_entries(): void
+    {
+        $product = Product::create(['name' => 'Reserved Paint', 'category' => 'Paint', 'stock' => 5, 'price' => 100]);
+        $product->forceFill(['reserved_stock' => 4])->save();
+        $data = ['item' => 'product:'.$product->id, 'cause' => 'Damaged container', 'loss_key' => (string) Str::uuid()];
+        $this->actingAs($this->admin(['inventory']), 'admin');
+        $url = route('inventory.losses.store');
+
+        foreach (['2', '0.5', '0', '0.0001'] as $quantity) {
+            $this->postJson($url, $data + ['loss_quantity' => $quantity])->assertUnprocessable()
+                ->assertJsonValidationErrors('loss_quantity');
+        }
+        $this->postJson($url, ['cause' => ''] + $data + ['loss_quantity' => '1'])->assertUnprocessable()
+            ->assertJsonValidationErrors('cause');
+        $this->postJson($url, ['item' => 'consumable:999999'] + $data + ['loss_quantity' => '1'])->assertUnprocessable()
+            ->assertJsonValidationErrors('item');
+        $this->assertEquals(5, $product->fresh()->stock);
+        $this->assertDatabaseCount('inventory_losses', 0);
     }
 }

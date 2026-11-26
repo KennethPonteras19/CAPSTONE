@@ -6,10 +6,12 @@ use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\StockIn;
 use App\Models\Consumable;
+use App\Models\InventoryLoss;
 use App\Models\ProductWarehouseStock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class InventoryController extends Controller
 {
@@ -80,6 +82,9 @@ class InventoryController extends Controller
         $consumables = Consumable::latest()
             ->get();
 
+        $lossProducts = Product::whereColumn('stock', '>', 'reserved_stock')
+            ->orderBy('name')->get(['id', 'name', 'brand', 'stock', 'stock_unit', 'reserved_stock']);
+        $lossConsumables = $consumables->filter(fn (Consumable $item) => $item->stock > $item->reserved_stock)->sortBy('name');
 
         /*
         |--------------------------------------------------------------------------
@@ -100,9 +105,68 @@ class InventoryController extends Controller
                 'stockIns',
                 'consumables',
                 'warehouseStocks',
-                'warehouseAvailable'
+                'warehouseAvailable',
+                'lossProducts',
+                'lossConsumables'
             )
         );
+    }
+
+    public function recordLoss(Request $request)
+    {
+        $data = $request->validateWithBag('inventoryLoss', [
+            'loss_key' => ['required', 'uuid'],
+            'item' => ['required', 'string', 'max:31', 'regex:/\A(?:product|consumable):[1-9][0-9]*\z/'],
+            'loss_quantity' => ['required', 'numeric', 'decimal:0,3', 'min:0.001'],
+            'cause' => ['required', 'string', 'max:500'],
+        ]);
+        [$type, $id] = explode(':', $data['item'], 2);
+        $model = $type === 'product' ? Product::class : Consumable::class;
+        $quantity = (float) $data['loss_quantity'];
+        $admin = $request->user('admin');
+
+        DB::transaction(function () use ($data, $type, $id, $model, $quantity, $admin) {
+            $item = $model::lockForUpdate()->find($id);
+
+            if (InventoryLoss::where('request_key', $data['loss_key'])->exists()) {
+                return;
+            }
+
+            if (! $item) {
+                throw ValidationException::withMessages(['item' => 'Select an item that is still in inventory.'])->errorBag('inventoryLoss');
+            }
+
+            $unit = $item instanceof Product ? $item->stock_unit : $item->unit;
+            $available = max(0, round($item->availableStock() - (float) $item->reserved_stock, 3));
+            if ($item instanceof Product && floor($quantity) !== $quantity) {
+                throw ValidationException::withMessages(['loss_quantity' => 'Enter a whole number for this product.'])->errorBag('inventoryLoss');
+            }
+            if ($quantity > $available) {
+                throw ValidationException::withMessages([
+                    'loss_quantity' => "Only {$available} {$unit} can be deducted from unreserved store stock.",
+                ])->errorBag('inventoryLoss');
+            }
+
+            $loss = InventoryLoss::createOrFirst(['request_key' => $data['loss_key']], [
+                'item_type' => $type,
+                'item_id' => $item->id,
+                'item_name' => $item->name,
+                'unit' => $unit,
+                'quantity' => $quantity,
+                'cause' => $data['cause'],
+                'admin_id' => $admin->id,
+                'recorded_by' => $admin->name,
+            ]);
+            if ($loss->wasRecentlyCreated) {
+                $item->stock = round($item->stock - $quantity, 3);
+                if ($item instanceof Product) {
+                    $item->status = $item->stock <= 0 ? 'Out of Stock' : ($item->stock <= $item->reorder_threshold ? 'Low Stock' : 'Available');
+                }
+                $item->save();
+            }
+        }, 3);
+
+        return back()->with('success', 'Stock loss recorded.');
     }
 
 

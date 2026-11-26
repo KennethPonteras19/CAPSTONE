@@ -4,6 +4,7 @@
 
 /* GLOBAL */
 .print-summary { display: none; }
+.inventory-loss-table td, .inventory-loss-table th { overflow-wrap: anywhere; }
 body {
   margin: 0;
   font-family: Arial, sans-serif;
@@ -398,6 +399,7 @@ html[data-theme="dark"] body.admin-workspace :is(.subtitle, .report-note, .repor
     .summary-eyebrow { font-size: 9pt; text-transform: uppercase; letter-spacing: 1px; }
     .summary-prepared { text-align: right; max-width: 38%; font-size: 9pt; overflow-wrap: anywhere; }
     .print-summary section { margin-top: 18px; break-inside: avoid; }
+    .print-summary .summary-inventory-losses { break-inside: auto; }
     .print-summary h2 { font-size: 12pt; margin: 0 0 8px; color: #21666c; }
     .print-summary p { margin: 6px 0; }
     .summary-highlights { display: flex; border: 1px solid #bfcdd2; }

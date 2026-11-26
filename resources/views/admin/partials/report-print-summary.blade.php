@@ -50,5 +50,13 @@
         <p class="summary-note">Estimates use recent weekday averages and are not guaranteed revenue. @if($forecast['period'] === 'today')Today's forecast estimates the full day.@endif</p>
         <p><strong>Current inventory:</strong> {{ $lowStock->where('stock', '<=', 0)->count() }} out of stock · {{ $lowStock->where('stock', '>', 0)->count() }} low stock.</p>
     </section>
+    <section class="summary-inventory-losses">
+        <h2>Inventory losses</h2>
+        <p class="summary-note">
+            Recorded store stock losses across all dates.
+            @if($inventoryLosses->hasPages()) Page {{ $inventoryLosses->currentPage() }} of {{ $inventoryLosses->lastPage() }}. @endif
+        </p>
+        @include('admin.partials.inventory-loss-table')
+    </section>
     <footer>Booked sales include unpaid sales; cancelled orders, held orders, and quotations are excluded. Payments reflect current paid amounts. Inventory reflects stock at generation time.</footer>
 </article>

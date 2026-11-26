@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reports | TMTA POS</title>
     <link rel="stylesheet" href="{{ asset('css/reports.css') }}?v={{ filemtime(public_path('css/reports.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/table-pagination.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     @include('partials.workspace.assets')
@@ -203,6 +204,14 @@
                 </div>
             </section>
         </div>
+        <section class="report-section" id="inventory-losses" aria-labelledby="inventory-losses-title">
+            <h2 id="inventory-losses-title">Inventory losses</h2>
+            <p class="report-note">Recorded store stock losses across all dates, newest first.</p>
+            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="inventory-losses-title">
+                @include('admin.partials.inventory-loss-table')
+            </div>
+            @include('partials.table-pagination', ['paginator' => $inventoryLosses])
+        </section>
         <p class="report-note report-footnote">Sales and forecasts include booked sales regardless of payment status. Cancelled orders, held orders, and quotations are excluded. Predictions use the same calculation as the admin dashboard and are estimates, not guaranteed revenue.</p>
     </div>
 </main>

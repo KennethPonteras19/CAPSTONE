@@ -298,6 +298,9 @@ Route::post('/sales/receipt/{receipt}/receive-payment', [SalesController::class,
         Route::post('/inventory-management/receive-stock', [InventoryController::class, 'receiveStock'])
             ->name('inventory.updateStock');
 
+        Route::post('/inventory-management/stock-loss', [InventoryController::class, 'recordLoss'])
+            ->name('inventory.losses.store');
+
         Route::post('/inventory-management/warehouse-transfer', [InventoryController::class, 'transferToStore'])
             ->name('inventory.warehouse.transfer');
 
