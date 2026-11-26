@@ -427,6 +427,68 @@ tr:hover {
   border-color: #3498db;
 }
 
+.row[hidden],
+.group[hidden],
+.unit-price-preview[hidden] {
+  display: none !important;
+}
+
+.group small {
+  display: block;
+  margin-top: 7px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.unit-price-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 160px);
+  align-items: center;
+  gap: 8px 18px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #cfe2d4;
+  border-radius: 10px;
+  background: #f2faf4;
+  color: #183c25;
+}
+
+.unit-price-preview strong,
+.unit-price-preview small {
+  display: block;
+}
+
+.unit-price-preview small {
+  margin-top: 4px;
+  color: #53705c;
+  font-size: 12px;
+}
+
+.unit-price-preview label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.unit-price-preview input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #bfd4c4;
+  border-radius: 7px;
+  font: inherit;
+}
+
+.unit-price-preview p {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-top: 9px;
+  border-top: 1px solid #d8e9dc;
+  font-size: 14px;
+  font-weight: bold;
+}
+
 /* ==================================================
    MODAL ACTIONS
 ================================================== */
