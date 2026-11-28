@@ -10,15 +10,13 @@
     <link rel="stylesheet" href="{{ asset('css/table-pagination.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 
     <style>
-        .page-header,.po-view-header,.product-header {
+        .po-view-header,.product-header {
             display:flex;justify-content:space-between;align-items:center;gap:12px;
         }
-        .page-header { margin-bottom:25px; }
-        .page-header h2,.product-header h3 { margin:0; }
-        .page-header p { color:#777;margin-top:5px; }
+        .product-header h3 { margin:0; }
         .add-btn,.search-btn,.view-btn,.ordered-btn,.cancel-btn-small,
         .add-product-btn,.remove-product-btn,.save-btn,.cancel-modal-btn {
             border:0;border-radius:7px;padding:10px 14px;color:white;cursor:pointer;
@@ -96,7 +94,6 @@
         @media(max-width:600px) {
             .po-view-details { grid-template-columns:1fr; }
             .modal-content { padding:16px; }
-            .page-header { align-items:flex-start; }
         }
     </style>
 </head>
@@ -104,14 +101,12 @@
 <body class="admin-workspace dashboard-theme">
 @include('partials.workspace.sidebar')
 
-<div class="main">
-    <div class="topbar">
-        <div></div>
-        <div class="right-section">
-            <div id="datetime" class="datetime"></div>
-            <div class="user">Admin</div>
-        </div>
-    </div>
+<div class="main admin-page">
+    <x-admin-page-header title="Purchase Orders" subtitle="Create and manage purchase orders.">
+        <button type="button" class="admin-page-action" onclick="openPurchaseOrderModal()">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i> New Purchase Order
+        </button>
+    </x-admin-page-header>
 
     @if(session('success'))
         <div class="alert-success">{{ session('success') }}</div>
@@ -128,16 +123,6 @@
             </ul>
         </div>
     @endif
-
-    <div class="page-header">
-        <div>
-            <h2>Purchase Orders</h2>
-            <p>Create and manage purchase orders.</p>
-        </div>
-        <button type="button" class="add-btn" onclick="openPurchaseOrderModal()">
-            <i class="fa-solid fa-plus"></i> New Purchase Order
-        </button>
-    </div>
 
     <div class="ui-metrics">
         <x-metric label="Pending Orders" :value="$pendingCount" tone="warning" icon="fa-clock" />
@@ -481,25 +466,6 @@ window.addEventListener('click', function(event) {
     }
 });
 
- // DIGITAL CLOCK
-        function updateDateTime() {
-    const now = new Date();
-    const date = now.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-    });
-    const time = now.toLocaleTimeString();
-    const element = document.getElementById('datetime');
-
-    if (element) element.textContent = date + ' | ' + time;
-}
-
-setInterval(updateDateTime, 1000);
-updateDateTime();
-
-setInterval(updateDateTime, 1000);
-updateDateTime();
 </script>
 </body>
 </html>

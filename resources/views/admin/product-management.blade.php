@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,7 +10,7 @@
 
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 </head>
 
 <body class="admin-workspace dashboard-theme">
@@ -25,18 +25,13 @@
 <!-- ==================================================
      MAIN
 ================================================== -->
-<div class="main">
-
-
-
-   
-
-
-
-    <!-- PAGE TITLE -->
-    <h2>
-        INVENTORY
-    </h2>
+<div class="main admin-page">
+    <x-admin-page-header title="Product Management" subtitle="Browse, add, and update products in the catalog.">
+        <button type="button" class="admin-page-action" onclick="openModal()">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            Add Product
+        </button>
+    </x-admin-page-header>
 
     @if(session('success'))
         <p class="notice success" role="status">{{ session('success') }}</p>
@@ -48,35 +43,6 @@
 
     <div class="product-toolbar">
         <div class="product-total"><span>Total Products</span><strong id="totalProducts">{{ $totalProducts }}</strong></div>
-
-    <!-- ADD PRODUCT -->
-    <button type="button"
-            class="add-btn"
-            onclick="openModal()">
-
-        + Add Product
-
-    </button>
-    </div>
-     <!-- TOPBAR -->
-    <div class="topbar">
-        
-
-<div class="right-section"> 
-                <!-- DATE AND TIME -->
-                <div id="datetime" class="datetime"></div>
-
-
-       
-
-
-
-            <div class="user">
-                Admin
-            </div>
-
-        </div>
-
     </div>
 
     <section class="inventory-tools" aria-label="Inventory search and import">
@@ -962,36 +928,6 @@ window.onclick = function(event)
 };
 
 
-
-function updateDateTime()
-{
-    const now = new Date();
-
-
-
-    const date =
-        now.toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-        });
-
-
-
-    const time =
-        now.toLocaleTimeString();
-
-
-
-    document.getElementById("datetime").innerHTML =
-        date + " | " + time;
-}
-
-
-
-setInterval(updateDateTime, 1000);
-
-updateDateTime();
 
 @if($errors->any() && ! $errors->has('delete'))
 @php

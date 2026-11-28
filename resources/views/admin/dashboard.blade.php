@@ -16,43 +16,6 @@
 
     <style>
         /* =====================================
-           TOPBAR
-        ===================================== */
-
-        .topbar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            width: 100%;
-            margin-bottom: 25px;
-            gap: 20px;
-        }
-
-        .topbar .left {
-            text-align: left;
-            margin-right: auto;
-        }
-
-        .topbar .left h2 {
-            margin: 0;
-            font-size: 24px;
-            font-weight: 700;
-        }
-
-        .topbar .left .subtitle {
-            margin: 2px 0 0 0;
-            color: #6c757d;
-            font-size: 14px;
-        }
-
-        .topbar .right-section {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-        }
-
-
-        /* =====================================
            STOCK ALERTS DROPDOWN
         ===================================== */
 
@@ -306,7 +269,7 @@
         }
     </style>
 
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 </head>
 
 <body class="admin-workspace dashboard-theme">
@@ -316,26 +279,12 @@
 
 
     <!-- MAIN -->
-    <div class="main">
-
-        <!-- TOPBAR -->
-        <div class="topbar">
-
-            <div class="left">
-                <h2>Dashboard</h2>
-                <p class="subtitle">Overview</p>
-            </div>
-
-            <div class="right-section">
-
-                <!-- DATE AND TIME -->
-                <div id="datetime" class="datetime"></div>
-
-
+    <div class="main admin-page">
+        <x-admin-page-header title="Dashboard" subtitle="Overview">
                 <!-- NOTIFICATION WRAPPER -->
                 <div class="notification-wrapper">
 
-                    <button class="notification-btn" id="notificationBtn">
+                    <button type="button" class="notification-btn" id="notificationBtn" aria-label="Notifications">
                         <i class="fa-solid fa-bell"></i>
 
                         @if($notificationCount > 0)
@@ -488,15 +437,7 @@
                 </div>
 
 
-                <!-- ADMIN -->
-                <div class="user">
-                    <i class="fa-solid fa-user"></i>
-                    Admin
-                </div>
-
-            </div>
-
-        </div>
+        </x-admin-page-header>
 
 
         <!-- METRIC CARDS -->
@@ -997,41 +938,6 @@
     ====================================== -->
 
     <script>
-
-        // =====================================
-        // DIGITAL CLOCK
-        // =====================================
-
-        function updateDateTime() {
-
-            const now = new Date();
-
-            const date = now.toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric'
-            });
-
-            const time = now.toLocaleTimeString('en-US', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: true
-            });
-
-            const element = document.getElementById('datetime');
-
-            if (element) {
-                element.textContent = date + ' | ' + time;
-            }
-
-        }
-
-        updateDateTime();
-
-        setInterval(updateDateTime, 1000);
-
-
 
         // =====================================
         // CHART INTEGRATION

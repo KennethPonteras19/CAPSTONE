@@ -10,7 +10,7 @@
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
     @include('partials.password-toggle-assets')
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 </head>
 
 <body class="admin-workspace dashboard-theme">
@@ -21,33 +21,8 @@
 
 
     <!-- MAIN -->
-    <main class="main-content">
-
-
-        <!-- TOPBAR -->
-        <header class="topbar">
-
-            <div class="page-title">
-
-                <h2>
-                    System Settings
-                </h2>
-
-                <p>
-                    Manage store preferences and security.
-                </p>
-
-            </div>
-
-
-            <input
-                type="text"
-                class="search"
-                placeholder="Search settings..."
-            >
-
-        </header>
-
+    <main class="main-content admin-page">
+        <x-admin-page-header title="System Settings" subtitle="Manage store preferences and security." />
 
 
         <!-- TABS -->

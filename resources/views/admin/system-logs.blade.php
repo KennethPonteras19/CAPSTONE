@@ -11,14 +11,14 @@
 
     <link rel="stylesheet" href="{{ asset('css/superadmin.css') }}">
 
-    <link rel="stylesheet" href="{{ asset('css/admin-system-logs.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/admin-system-logs.css') }}?v={{ filemtime(public_path('css/admin-system-logs.css')) }}">
 
     <link
         rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
     >
 
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 </head>
 
 <body class="admin-workspace dashboard-theme">
@@ -36,32 +36,11 @@
      MAIN CONTENT
 ========================================================= --}}
 
-<main class="main-content">
-
-
-    {{-- =====================================================
-         TOPBAR
-    ====================================================== --}}
-
-    <header class="topbar">
-
-        <div class="page-title">
-
-            <h2>
-                System Logs
-            </h2>
-
-            <p>
-                Review system activity. Read-only access: records cannot be edited, cleared, or deleted.
-            </p>
-
-        </div>
-
-
-        {{-- LOG FILTERS --}}
+<main class="main-content admin-page">
+    <x-admin-page-header title="System Logs" subtitle="Read-only access to system activity." />
 
         <form
-            class="topbar-right log-filters"
+            class="log-filters"
             method="GET"
             action="{{ route('admin.system.logs') }}"
         >
@@ -148,10 +127,6 @@
             </button>
 
         </form>
-
-    </header>
-
-
 
     {{-- =====================================================
          SYSTEM LOGS CARD

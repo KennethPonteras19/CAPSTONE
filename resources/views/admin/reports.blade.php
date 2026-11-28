@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/table-pagination.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 </head>
 <body class="admin-workspace dashboard-theme">
 @include('partials.workspace.sidebar')
@@ -18,17 +18,10 @@
     $summary = $report['summary'];
     $comparison = $report['comparison'];
 @endphp
-<main class="main">
-    <div class="page-header">
-        <div>
-            <h1>Reports &amp; Forecasting</h1>
-            <p class="subtitle">Detailed sales performance and future sales estimates</p>
-        </div>
-        <div class="right-section">
-            <div id="datetime" class="datetime"></div>
-            <button type="button" onclick="window.print()" class="print-btn"><i class="fa-solid fa-print" aria-hidden="true"></i> Print report</button>
-        </div>
-    </div>
+<main class="main admin-page">
+    <x-admin-page-header title="Reports & Forecasting" subtitle="Review sales performance and future sales estimates.">
+        <button type="button" onclick="window.print()" class="admin-page-action"><i class="fa-solid fa-print" aria-hidden="true"></i> Print report</button>
+    </x-admin-page-header>
     <form class="filters report-filters" method="GET" action="{{ route('reports') }}">
         <div>
             <label for="history-period">Sales history</label>
@@ -256,21 +249,6 @@
     } else {
         document.getElementById('chart-unavailable').hidden = false;
     }
-    function updateDateTime() {
-    const now = new Date();
-    const date = now.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-    });
-    const time = now.toLocaleTimeString();
-    const element = document.getElementById('datetime');
-
-    if (element) element.textContent = date + ' | ' + time;
-}
-
-setInterval(updateDateTime, 1000);
-updateDateTime();
 </script>
 </body>
 </html>

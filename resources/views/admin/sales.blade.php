@@ -12,26 +12,20 @@
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 </head>
 
 <body class="admin-workspace dashboard-theme">
 
 @include('partials.workspace.sidebar')
 
-<main class="main">
-
-    <header class="topbar">
-        <div>
-            <h2>Sales Management</h2>
-            <p>Monitor transactions, payments, and outstanding balances.</p>
-        </div>
-
-        <div class="right-section">
-            <div id="datetime" class="datetime"></div>
-            <div class="user">Admin</div>
-        </div>
-    </header>
+<main class="main admin-page">
+    <x-admin-page-header title="Sales Management" subtitle="Monitor transactions, payments, and outstanding balances.">
+        <button class="admin-page-action" type="button" onclick="openSaleModal()">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            Add Sale
+        </button>
+    </x-admin-page-header>
 
     @if(session('success'))
         <div class="success-box">{{ session('success') }}</div>
@@ -51,17 +45,6 @@
             </ul>
         </div>
     @endif
-
-    <section class="header-row">
-        <div>
-            
-        </div>
-
-        <button class="add-btn" type="button" onclick="openSaleModal()">
-            <i class="fa-solid fa-plus"></i>
-            Add Sale
-        </button>
-    </section>
 
     {{-- SALES SUMMARY --}}
     <section class="ui-metrics sales-summary">
@@ -356,20 +339,6 @@
 </div>
 
 <script>
-    function updateDateTime() {
-        const element = document.getElementById('datetime');
-
-        if (element) {
-            element.textContent = new Date().toLocaleString('en-PH', {
-                dateStyle: 'medium',
-                timeStyle: 'medium'
-            });
-        }
-    }
-
-    updateDateTime();
-    setInterval(updateDateTime, 1000);
-
     function openSaleModal() {
         document.getElementById('saleModal').style.display = 'flex';
         updateSaleTotal();

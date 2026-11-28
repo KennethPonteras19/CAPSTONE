@@ -61,9 +61,11 @@ class SalesController extends Controller
             ->sum('paid_amount');
 
         $outstandingBalance = (float) Sale::whereDate('created_at', $today)
-            ->selectRaw(
-                'COALESCE(SUM(GREATEST(total_amount - COALESCE(paid_amount, 0), 0)), 0) as balance'
-            )
+            ->selectRaw('COALESCE(SUM(CASE
+                WHEN total_amount > COALESCE(paid_amount, 0)
+                THEN total_amount - COALESCE(paid_amount, 0)
+                ELSE 0
+            END), 0) as balance')
             ->value('balance');
 
         $averageOrder = $todayOrders > 0

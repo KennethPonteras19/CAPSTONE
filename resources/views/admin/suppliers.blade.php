@@ -11,29 +11,11 @@
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 
     <style>
-        /* PAGE */
-        .page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            margin-bottom: 25px;
-        }
-
         .supplier-price-history { margin-top: 24px; padding: 20px; }
         .supplier-price-history .table-scroll { overflow-x: auto; }
-
-        .page-header h2 {
-            margin: 0;
-        }
-
-        .page-header p {
-            margin-top: 5px;
-            color: #777;
-        }
 
         /* BUTTONS */
         .add-btn {
@@ -321,11 +303,6 @@
         }
 
         @media (max-width: 600px) {
-            .page-header {
-                align-items: flex-start;
-                flex-direction: column;
-            }
-
             .modal {
                 padding: 10px;
             }
@@ -345,17 +322,12 @@
 
     @include('partials.workspace.sidebar')
 
-    <div class="main">
-
-        <!-- TOPBAR -->
-        <div class="topbar">
-            <div></div>
-
-            <div class="right-section">
-                <div id="datetime" class="datetime"></div>
-                <div class="user">Admin</div>
-            </div>
-        </div>
+    <div class="main admin-page">
+        <x-admin-page-header title="Supplier Management" subtitle="Manage your suppliers and supplier information.">
+            <button type="button" class="admin-page-action" onclick="openAddModal()">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Supplier
+            </button>
+        </x-admin-page-header>
 
         <!-- SUCCESS MESSAGE -->
         @if(session('success'))
@@ -375,19 +347,6 @@
                 </ul>
             </div>
         @endif
-
-        <!-- PAGE HEADER -->
-        <div class="page-header">
-            <div>
-                <h2>Supplier Management</h2>
-                <p>Manage your suppliers and supplier information.</p>
-            </div>
-
-            <button type="button" class="add-btn" onclick="openAddModal()">
-                <i class="fa-solid fa-plus"></i>
-                Add Supplier
-            </button>
-        </div>
 
         <!-- SEARCH -->
         <div class="search-container">
@@ -997,22 +956,6 @@
             }
         });
 
-        // DIGITAL CLOCK
-        function updateDateTime() {
-    const now = new Date();
-    const date = now.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-    });
-    const time = now.toLocaleTimeString();
-    const element = document.getElementById('datetime');
-
-    if (element) element.textContent = date + ' | ' + time;
-}
-
-setInterval(updateDateTime, 1000);
-updateDateTime();
     </script>
 
 </body>
