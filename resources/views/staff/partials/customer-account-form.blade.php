@@ -8,13 +8,6 @@
 
         <div class="form-grid">
             <label class="full">
-                In-store receipt number
-                <input name="receipt_number" value="{{ $accountOld('receipt_number') }}" maxlength="255" autocomplete="off" aria-describedby="accountReceiptHelp" required>
-                <small id="accountReceiptHelp">Verify the customer’s paid in-store purchase before issuing their login.</small>
-                @error('receipt_number', 'customerAccount')<span class="field-error">{{ $message }}</span>@enderror
-            </label>
-
-            <label class="full">
                 Full name
                 <input name="full_name" value="{{ $accountOld('full_name') }}" minlength="2" maxlength="255" autocomplete="name" required>
                 @error('full_name', 'customerAccount')<span class="field-error">{{ $message }}</span>@enderror

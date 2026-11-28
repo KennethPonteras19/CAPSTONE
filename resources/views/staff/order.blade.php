@@ -35,7 +35,7 @@
         @endif
     </dl>
     <div class="table-scroll"><table class="workspace-table"><thead><tr><th>Item</th><th>Qty / Unit</th><th>Unit Price</th><th>Discount</th><th>Total</th></tr></thead><tbody>
-    @foreach($order->items as $item)<tr><td>{{ $item->name }}</td><td>{{ $item->quantity }} {{ $item->unit }}</td><td>₱{{ number_format($item->unit_price, 2) }}</td><td>₱{{ number_format($item->discount_amount, 2) }}</td><td>₱{{ number_format($item->total_amount, 2) }}</td></tr>@endforeach
+    @foreach($order->items as $item)<tr><td>{{ $item->name }}</td><td>{{ (float) $item->quantity }} {{ $item->unit }}</td><td>₱{{ number_format($item->unit_price, 2) }}</td><td>₱{{ number_format($item->discount_amount, 2) }}</td><td>₱{{ number_format($item->total_amount, 2) }}</td></tr>@endforeach
     </tbody></table></div>
     </div>
     <div class="summary-list order-summary">

@@ -53,10 +53,7 @@
             <button type="button" class="dashboard-page" aria-haspopup="dialog" aria-controls="online-payment-dialog" data-show-online-payment>Online payment details</button>
         @endif
         @if($order->canBeCancelledByCustomer())
-            <form method="POST" action="{{ route('customer.checkout.cancel', ['number' => $order->number]) }}" onsubmit="return confirm('Cancel this order? If you have already transferred payment, contact the store instead.');">
-                @csrf
-                <button type="submit" class="dashboard-page" data-cancel-order>Cancel order</button>
-            </form>
+            <button type="button" class="dashboard-page" aria-haspopup="dialog" aria-controls="cancel-order-dialog" data-cancel-order>Cancel order</button>
         @endif
     </div>
 </section>

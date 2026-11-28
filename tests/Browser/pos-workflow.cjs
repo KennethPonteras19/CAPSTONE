@@ -25,7 +25,7 @@ window.fetch = async (url, options = {}) => {
  if (url === '/checkout') {saves.push(JSON.parse(options.body)); await new Promise(r => setTimeout(r, 150)); return new Response(JSON.stringify({message: 'Fixture save rejected for retry testing.', errors: window.saveErrors}), {status: 422, headers: {'Content-Type': 'application/json'}});}
  throw new Error('Unexpected request: ' + url);
 };`;
-const html = markup.replace('</body>', `<script>${fixture}</script><script>${read('public/js/staff-pos.js')}</script></body>`);
+const html = markup.replace('</body>', `<script>${fixture}</script><script>${read('public/js/product-search.js')}</script><script>${read('public/js/staff-pos.js')}</script></body>`);
 const server = http.createServer((req, res) => {res.setHeader('Content-Type', 'text/html'); res.end(html);});
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tmta-pos-browser-'));
 let browser;
@@ -82,7 +82,9 @@ let socket;
         edit('cart-product-1-quantity', '11'); click('#tab-customer'); assert(!byId('step-order').hidden && byId('posError').textContent.includes('only 10'), 'Stock validation before advancing'); edit('cart-product-1-quantity', '2');
         edit('cart-product-1-discount_percent', '10'); assert(byId('grandTotal').textContent.includes('180.00'), 'Live discount total'); edit('cart-product-1-discount_percent', '0');
         document.querySelectorAll('.catalog-card')[1].click(); click('[aria-label="Remove Product 2"]'); assert(byId('itemCount').textContent === '2', 'Remove item recalculates totals');
-        edit('productSearch', 'Product 30'); assert(document.querySelectorAll('.catalog-card').length === 1, 'Catalog search'); edit('productSearch', '');
+        edit('productSearch', '30  wrapping   materials');
+        assert(document.querySelectorAll('.catalog-card').length === 1 && document.querySelector('.catalog-card').textContent.includes('Product 30'), 'Catalog search matches reversed fragments across name and category');
+        edit('productSearch', '');
         click('#tab-customer'); assert(!byId('step-customer').hidden, 'Customer tab');
         assert(byId('deliveryDetails').hidden, 'Delivery fields hidden for pickup');
         byId('customerId').value = '1'; byId('customerId').dispatchEvent(new Event('change'));

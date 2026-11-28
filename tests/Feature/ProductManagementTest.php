@@ -348,17 +348,43 @@ class ProductManagementTest extends AuthenticationTestCase
                 && str_contains($products->url(2), 'category=Tools'));
     }
 
-    public function test_product_form_categories_include_defaults_and_existing_categories_even_when_filtered(): void
+    public function test_product_search_matches_partial_terms_in_any_order_across_product_fields(): void
+    {
+        $paint = Product::create($this->productData([
+            'name' => 'Boysen Flatwall Enamel White B-800', 'brand' => 'Boysen', 'category' => 'Paint',
+        ]));
+        Product::create($this->productData(['name' => 'Boysen Epoxy Reducer B-55', 'brand' => 'Boysen', 'category' => 'Paint']));
+        Product::create($this->productData(['name' => 'Wall Primer B-800', 'category' => 'Sealants']));
+
+        foreach (['Boysen B-800', 'b-800   boys', 'pain B-800'] as $search) {
+            $this->get(route('product.management', ['search' => $search]))->assertOk()
+                ->assertViewHas('products', fn ($products) => $products->pluck('id')->all() === [$paint->id]);
+        }
+
+        $admin = Admin::firstOrFail();
+        $admin->update(['permissions' => ['products', 'inventory']]);
+        $this->actingAs($admin, 'admin');
+        foreach (['inventory', 'inventory.management'] as $route) {
+            $this->get(route($route, ['search' => 'b-800   boys']))->assertOk()
+                ->assertViewHas('products', fn ($products) => $products->pluck('id')->all() === [$paint->id]);
+        }
+    }
+
+    public function test_inventory_categories_include_custom_categories_even_when_products_are_filtered(): void
     {
         Product::create($this->productData(['category' => 'Building Materials']));
+        $this->post(route('products.store'), $this->productData(['name' => 'G.I. wire #16', 'category' => 'Wire']))
+            ->assertSessionHasNoErrors()->assertRedirect(route('product.management'));
         $response = $this->get(route('product.management', ['search' => 'No match']))->assertOk();
         $document = new \DOMDocument;
         @$document->loadHTML($response->getContent());
-        $options = (new \DOMXPath($document))->query('//form[@id="productForm"]//select[@name="category"]/option');
-        $categories = array_map(fn ($option) => $option->getAttribute('value'), iterator_to_array($options));
-        foreach (['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes', 'Building Materials'] as $category) {
-            $this->assertContains($category, $categories);
+        $xpath = new \DOMXPath($document);
+        foreach (['Building Materials', 'Wire'] as $category) {
+            $this->assertSame(1, $xpath->query('//select[@id="category"]/option[@value="'.$category.'"]')->length);
+            $this->assertSame(1, $xpath->query('//select[@id="categoryFilter"]/option[@value="'.$category.'"]')->length);
         }
+        $this->assertSame(0, $xpath->query('//select[@id="categoryFilter"]/option[@value="Paint"]')->length);
+        $this->assertSame(1, $xpath->query('//select[@id="category"]/option[@data-new-category]')->length);
     }
 
     public function test_deleting_a_product_removes_its_image(): void
@@ -368,5 +394,27 @@ class ProductManagementTest extends AuthenticationTestCase
         $this->delete(route('products.delete', $product))->assertRedirect();
         $this->assertDatabaseMissing('products', ['id' => $product->id]);
         Storage::disk('public')->assertMissing($product->image_path);
+    }
+
+    public function test_an_inventory_item_awaiting_its_price_becomes_sellable_when_priced(): void
+    {
+        $product = Product::create($this->productData(['name' => 'Price pending wire', 'price' => 0, 'price_pending' => true]));
+        $this->get(route('product.management', ['status' => 'Price pending']))->assertOk()
+            ->assertViewHas('products', fn ($products) => $products->sole()->id === $product->id)
+            ->assertSee('Price pending');
+        $variant = $this->get(route('storefront.order'))->assertOk()
+            ->viewData('products')->sole()['variants'][0];
+        $this->assertSame($product->id, $variant['id']);
+        $this->assertTrue($variant['price_pending']);
+        $this->assertSame(0.0, $variant['price']);
+        $this->assertSame(0, $variant['stock']);
+        $this->getJson(route('storefront.product-suggestions', ['search' => 'pending wire']))
+            ->assertOk()->assertJsonPath('items.0.name', $product->name);
+
+        $this->post(route('products.store'), $this->productData(['id' => $product->id, 'name' => $product->name, 'price' => 55]))
+            ->assertSessionHasNoErrors()->assertRedirect(route('product.management'));
+        $this->getJson(route('storefront.product-suggestions', ['search' => 'pending wire']))
+            ->assertOk()->assertJsonPath('items.0.name', $product->name);
+        $this->assertSame(12, $product->refresh()->availableStock());
     }
 }

@@ -39,7 +39,8 @@
             <section id="step-order" class="pos-step" role="tabpanel" aria-labelledby="tab-order">
                 <div class="pos-order-grid">
                     <section class="pos-catalog" aria-label="Product and consumables catalog">        <div class="workspace-toolbar">
-            <input id="productSearch" placeholder="Search products and consumables…" aria-label="Search catalog">
+            <input id="productSearch" placeholder="Search products and consumables…" aria-label="Search catalog" maxlength="255"
+                   autocomplete="off" data-product-suggestions="{{ route('pos.product-suggestions') }}">
 
             <select id="categoryFilter" aria-label="Category">
                 <option value="">All categories</option>
@@ -239,5 +240,6 @@
     };
 </script>
 
+@include('partials.product-search')
 <script src="{{ asset('js/staff-pos.js') }}?v={{ filemtime(public_path('js/staff-pos.js')) }}" defer></script>
 @endpush

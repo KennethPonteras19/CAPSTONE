@@ -22,7 +22,7 @@ class CustomerWorkspaceController extends Controller
 
     public function storefront(CustomerOrderService $service)
     {
-        $featuredProducts = Product::where('stock', '>', 0)
+        $featuredProducts = Product::sellable()->where('stock', '>', 0)
             ->orderBy('name')
             ->orderBy('id')
             ->limit(5)
@@ -31,6 +31,7 @@ class CustomerWorkspaceController extends Controller
 
         return view('customer.home', [
             'featuredProducts' => $featuredProducts,
+            'departments' => $service->categories(),
             'guestStorefront' => auth('customer')->guest(),
         ]);
     }
@@ -52,7 +53,7 @@ class CustomerWorkspaceController extends Controller
     public function browse(Request $request, CustomerOrderService $service)
     {
         if ($request->user('customer')) {
-            return redirect()->route('customer.order', $request->only(['search', 'category', 'page', 'in_stock']));
+            return redirect()->route('customer.order', $request->only(['search', 'category', 'page', 'in_stock', 'sort']));
         }
 
         return $this->orderView($service, null);

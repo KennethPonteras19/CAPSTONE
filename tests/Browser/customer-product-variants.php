@@ -30,13 +30,16 @@ foreach ([
     ['Steel Bar 10mm', 'Hardware', 100, 8],
     ['Steel Bar 12mm', 'Hardware', 120, 5],
     ['Hollow Block #4', 'Building Materials', 30, 20],
-    ['Hollow Block #6', 'Construction Materials', 40, 15],
+    ['Hollow Block #6', 'Construction Materials', 190, 15],
     ['Boysen 1L', 'Paint', 250, 10],
     ['Boysen 4L', 'Paint', 900, 0],
     ['Sold Out Fastener', 'Hardware', 50, 0],
-] as [$name, $category, $price, $stock]) {
+    ['Awaiting Price', 'Hardware', 0, 8, true],
+] as $fixtureProduct) {
+    [$name, $category, $price, $stock, $pricePending] = array_pad($fixtureProduct, 5, false);
     App\Models\Product::create([
         'name' => $name, 'category' => $category, 'price' => $price,
+        'price_pending' => $pricePending,
         'stock' => $stock, 'stock_unit' => 'piece', 'status' => 'Available',
     ]);
 }
@@ -58,8 +61,9 @@ $html = preg_replace_callback('~<link\b[^>]*href="([^"]+)"[^>]*>~', function ($m
 }, $html);
 $html = preg_replace_callback('~<script\b[^>]*src="([^"]+)"[^>]*>\s*</script>~', function ($match) {
     $path = parse_url(html_entity_decode($match[1]), PHP_URL_PATH);
-    if (basename($path ?? '') !== 'customer-workspace.js') return '';
-    return '<script>'.file_get_contents(public_path('js/customer-workspace.js')).'</script>';
+    $script = basename($path ?? '');
+    if (!in_array($script, ['customer-workspace.js', 'product-search.js'], true)) return '';
+    return '<script>'.file_get_contents(public_path('js/'.$script)).'</script>';
 }, $html);
 
 $fixture = <<<'JS'
@@ -84,11 +88,32 @@ window.fetch = async (url, options = {}) => {
     const assert = (condition, message) => { if (!condition) throw new Error(message); };
     try {
         const cards = [...document.querySelectorAll('.product-card')];
-        assert(cards.length === 5, 'Size families, the consumable and sold-out item are initially shown');
+        assert(cards.length === 6, 'Size families, the consumable and unavailable items are initially shown');
+        const sort = document.getElementById('catalogSort');
+        const setSort = value => {
+            sort.value = value;
+            sort.dispatchEvent(new Event('change', {bubbles: true}));
+        };
+        const cardNames = () => [...document.querySelectorAll('.product-card h3')].map(heading => heading.textContent.trim()).join(', ');
+        setSort('stock_desc');
+        assert(cardNames() === 'Sand, Hollow Block, Steel Bar, Boysen, Awaiting Price, Sold Out Fastener', 'Highest stock sorts combined variant quantities before pagination');
+        assert(document.querySelectorAll('.product-stock')[1].textContent.trim() === '35 in stock across options', 'Variant groups display the quantity used for sorting');
+        assert(new URLSearchParams(location.search).get('sort') === 'stock_desc', 'The selected stock sort is stored in the URL');
+        setSort('stock_asc');
+        assert(cardNames() === 'Awaiting Price, Sold Out Fastener, Boysen, Steel Bar, Hollow Block, Sand', 'Lowest stock lists unavailable items first');
+        setSort('price_asc');
+        assert(cardNames() === 'Hollow Block, Sold Out Fastener, Steel Bar, Sand, Boysen, Awaiting Price', 'Lowest price uses the displayed starting price and places unpriced items last');
+        assert(new URLSearchParams(location.search).get('sort') === 'price_asc', 'Price sort is stored in the URL');
+        assert(document.querySelector('.product-stock').textContent.trim() === '2 of 2 options available', 'Price sort keeps the normal option summary');
+        setSort('price_desc');
+        assert(cardNames() === 'Boysen, Sand, Steel Bar, Sold Out Fastener, Hollow Block, Awaiting Price', 'Highest price reverses priced items and keeps unpriced items last');
+        setSort('stock_asc');
         const inStock = document.getElementById('inStockOnly');
         inStock.click();
         assert(inStock.getAttribute('aria-pressed') === 'true', 'In-stock filter is selected');
         assert(document.querySelectorAll('.product-card').length === 4, 'Out-of-stock product is hidden');
+        assert(cardNames() === 'Boysen 1L, Steel Bar, Hollow Block, Sand', 'In-stock filtering preserves the stock sort');
+        setSort('');
         const paintCategory = document.querySelector('[data-category="Paint"]');
         paintCategory.click();
         assert(paintCategory.getAttribute('aria-pressed') === 'true', 'Paint category is selected');
@@ -101,9 +126,12 @@ window.fetch = async (url, options = {}) => {
         assert(inStock.getAttribute('aria-pressed') === 'false', 'In-stock filter is cleared');
         assert(document.querySelector('.product-card h3')?.textContent.trim() === 'Boysen', 'The sold-out size is searchable again');
         document.querySelector('[data-category=""]').click();
-        search.value = '12mm';
+        search.value = '12mm   st';
         search.dispatchEvent(new Event('input', {bubbles: true}));
-        assert(document.querySelectorAll('.product-card').length === 1, 'Searching for a size finds its product family');
+        assert(cardNames() === 'Steel Bar', 'Reversed partial keywords find the matching size family');
+        search.value = '10mm 12mm';
+        search.dispatchEvent(new Event('input', {bubbles: true}));
+        assert(cardNames() === '', 'Search terms must match the same variant');
         search.value = '';
         search.dispatchEvent(new Event('input', {bubbles: true}));
         const steelCard = [...document.querySelectorAll('.product-card')].find(card => card.querySelector('h3').textContent.trim() === 'Steel Bar');

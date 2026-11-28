@@ -36,6 +36,7 @@ class ActivityLogger
         if (
             $request->is('superadmin/system-logs/stream') ||
             $request->is('admin/system-logs/stream') ||
+            $request->routeIs('*.product-suggestions') ||
             $request->is('css/*') ||
             $request->is('js/*') ||
             $request->is('images/*') ||

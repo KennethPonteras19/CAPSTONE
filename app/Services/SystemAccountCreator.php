@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Admin;
 use App\Models\Customer;
-use App\Models\Order;
 use App\Models\Staff;
 use App\Models\SuperAdmin;
 use App\Support\ModuleAccess;
@@ -12,10 +11,8 @@ use App\Support\RecoveryPhone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -85,7 +82,6 @@ class SystemAccountCreator
         $recoveryPhone = is_string($contact) ? RecoveryPhone::normalize($contact) : null;
 
         $validated = Validator::make($input, [
-            'receipt_number' => ['required', 'string', 'max:255'],
             'full_name' => ['required', 'string', 'min:2', 'max:255', 'not_regex:/[<>\x00-\x1f]/'],
             'username' => $this->usernameRules(),
             'contact_number' => ['bail', 'required', 'string', 'max:40', function ($attribute, $value, $fail) use ($recoveryPhone) {
@@ -100,71 +96,24 @@ class SystemAccountCreator
             }],
         ])->validateWithBag('customerAccount');
 
+        $customer = new Customer([
+            'name' => $validated['full_name'],
+            'username' => $validated['username'],
+            'phone' => $validated['contact_number'],
+            'password' => $validated['password'],
+            'is_active' => true,
+            'permissions' => array_keys(ModuleAccess::catalog('customer')),
+        ]);
+        $customer->recovery_phone = $recoveryPhone;
+
         try {
-            return DB::transaction(function () use ($validated, $recoveryPhone) {
-                $purchase = Order::where('number', $validated['receipt_number'])
-                    ->whereNotIn('status', ['Held', 'Quotation', 'Cancelled'])
-                    ->whereNull('scheduled_at')
-                    ->whereNotNull('placed_at')
-                    ->where('payment_status', 'Paid')
-                    ->where('paid_amount', '>', 0)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $purchase) {
-                    throw ValidationException::withMessages([
-                        'receipt_number' => 'Enter a paid in-store POS receipt number.',
-                    ])->errorBag('customerAccount');
-                }
-
-                $customer = $purchase->customer_id
-                    ? Customer::lockForUpdate()->findOrFail($purchase->customer_id)
-                    : new Customer;
-
-                if ($customer->exists) {
-                    // Older named POS sales generated placeholder credentials for contact records.
-                    $posSlug = preg_quote(Str::slug($customer->name) ?: 'customer', '/');
-                    $posPlaceholder = $customer->permissions === null
-                        && $customer->recovery_phone === null
-                        && preg_match('/^'.$posSlug.'-[a-z0-9]{8}$/', $customer->username ?? '')
-                        && preg_match('/^pos\+[a-z0-9]{12}@customers\.local$/', $customer->email ?? '');
-                    if (! $customer->is_active || $customer->archived_at || (! $posPlaceholder && ($customer->username || $customer->password))) {
-                        throw ValidationException::withMessages([
-                            'receipt_number' => 'This receipt is linked to an existing online account or an inactive customer.',
-                        ])->errorBag('customerAccount');
-                    }
-
-                    if (mb_strtolower(trim($customer->name)) !== mb_strtolower($validated['full_name'])) {
-                        throw ValidationException::withMessages([
-                            'full_name' => 'Enter the name of the customer linked to this receipt.',
-                        ])->errorBag('customerAccount');
-                    }
-
-                    if ($posPlaceholder) {
-                        $customer->email = null;
-                    }
-                } else {
-                    $customer->name = $validated['full_name'];
-                    $customer->is_active = true;
-                }
-
-                $customer->username = $validated['username'];
-                $customer->phone = $validated['contact_number'];
-                $customer->password = $validated['password'];
-                $customer->permissions ??= array_keys(ModuleAccess::catalog('customer'));
-                $customer->recovery_phone = $recoveryPhone;
-                $customer->save();
-
-                if ($purchase->customer_id === null) {
-                    $purchase->customer()->associate($customer)->save();
-                }
-
-                return $customer;
-            }, 3);
+            $customer->save();
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['username' => 'This username is already taken.'])
                 ->errorBag('customerAccount');
         }
+
+        return $customer;
     }
 
     private function usernameRules(): array

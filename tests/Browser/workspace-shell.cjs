@@ -8,7 +8,12 @@ const {spawn} = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const clean = html => html.replace(/^@props[^\n]*\n/, '').replace(/{{[\s\S]*?}}/g, 'Staff Member').replace(/@csrf/g, '');
-const account = clean(read('resources/views/components/workspace-account.blade.php'));
+const logoutConfirmation = read('resources/views/partials/logout-confirmation.blade.php').replace(/^@once\s*|@endonce\s*$/g, '');
+const account = clean(read('resources/views/components/workspace-account.blade.php'))
+    .replace(/@if\(\$account\?->single_session_exempt\)[\s\S]*?@endif/, '')
+    .replace(/@if\(\$loginUrl\)[\s\S]*?@else\s*/, '')
+    .replace("@include('partials.logout-confirmation')", logoutConfirmation)
+    .replace(/^\s*@(?:unless\(\$loginUrl\)|endif|endunless)\s*$/gm, '');
 const toggle = read('resources/views/components/sidebar-toggle.blade.php');
 let form = read('resources/views/staff/customers.blade.php').split('id="customerForm"')[1].split('</section>')[0];
 form = form.slice(form.indexOf('<form')).replace(/{{[\s\S]*?}}/g, '').replace(/@error[^\n]*@enderror/g, '').replace(/@[^\n]*/g, '');
@@ -19,7 +24,7 @@ function html(customer) {
     const sidebar = customer
         ? `<aside class="sidebar">${toggle}<div class="brand"><div>TMTA Store</div></div><nav class="navigation">${Array.from({length: 8}, (_, i) => `<a class="nav-item" aria-label="Page ${i}" title="Page ${i}" href="#"><svg class="customer-nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>Page ${i}</span></a>`).join('')}</nav><div class="customer-account">${account}</div></aside>`
         : `<aside class="admin-sidebar">${toggle}<div class="admin-sidebar-brand"><a href="#"><h2 class="admin-sidebar-name">TMTA Hardware</h2></a></div><ul class="admin-sidebar-menu">${links}</ul><div class="admin-sidebar-logout">${account}</div></aside>`;
-    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${styles}<script>${read('public/js/workspace-shell.js')}</script></head><body class="dashboard-theme ${customer ? 'customer-theme' : 'admin-workspace staff-workspace'}">${sidebar}<main class="${customer ? 'main-content' : 'workspace-main'}"><section class="panel staff-recent-orders"><h2>Recent Orders</h2><div class="table-scroll"><table class="workspace-table"><thead><tr><th>Receipt</th><th>Customer</th></tr></thead><tbody><tr><td>ORDER-001</td><td>Customer</td></tr></tbody></table></div><nav class="workspace-pagination"><p class="pagination-summary">Page 2 of 3 · 35 records</p><div class="pagination-pages"><a class="button secondary">1</a><span class="pagination-current">2</span><a class="button secondary">3</a></div></nav></section><section class="panel">${form}</section></main><script>window.fixtureReady=true;</script></body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${styles}${css(['logout-confirmation.css'])}<script>${read('public/js/workspace-shell.js')}</script></head><body class="dashboard-theme ${customer ? 'customer-theme' : 'admin-workspace staff-workspace'}">${sidebar}<main class="${customer ? 'main-content' : 'workspace-main'}"><section class="panel staff-recent-orders"><h2>Recent Orders</h2><div class="table-scroll"><table class="workspace-table"><thead><tr><th>Receipt</th><th>Customer</th></tr></thead><tbody><tr><td>ORDER-001</td><td>Customer</td></tr></tbody></table></div><nav class="workspace-pagination"><p class="pagination-summary">Page 2 of 3 · 35 records</p><div class="pagination-pages"><a class="button secondary">1</a><span class="pagination-current">2</span><a class="button secondary">3</a></div></nav></section><section class="panel">${form}</section></main><script>${read('public/js/logout-confirmation.js')}</script><script>window.fixtureReady=true;</script></body></html>`;
 }
 const server = http.createServer((req, res) => {res.setHeader('Content-Type', 'text/html'); res.end(html(req.url.includes('customer')));});
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tmta-shell-'));
@@ -104,6 +109,29 @@ let browser, socket;
                 fs.writeFileSync(`${process.env.WORKSPACE_SCREENSHOT}-${role}-${width}.png`, Buffer.from(capture.result.data, 'base64'));
             }
         }
+        console.log(await evaluate(`(async () => {
+            const form = document.querySelector('[data-confirm-logout]');
+            const trigger = form.querySelector('button');
+            const dialog = document.querySelector('[data-logout-confirmation]');
+            const cancel = dialog.querySelector('[value="cancel"]');
+            const confirm = dialog.querySelector('[value="logout"]');
+            let submissions = 0;
+            form.submit = () => { submissions++; };
+            const closeAfter = async button => {
+                const closed = new Promise(resolve => dialog.addEventListener('close', resolve, {once: true}));
+                button.click();
+                await closed;
+            };
+            trigger.focus();
+            trigger.click();
+            if (!dialog.open || document.activeElement !== cancel) throw new Error('Logout confirmation should open with Cancel focused');
+            await closeAfter(cancel);
+            if (submissions !== 0 || document.activeElement !== trigger) throw new Error('Cancel should keep the session and restore focus');
+            trigger.click();
+            await closeAfter(confirm);
+            if (submissions !== 1) throw new Error('Confirmation should submit the logout form once');
+            return 'PASS: ${role} logout confirmation, cancel, and form submission';
+        })()`));
         const expected = await evaluate('document.documentElement.dataset.theme');
         await send('Page.reload');
         for (let attempt = 0; attempt < 100; attempt++) {

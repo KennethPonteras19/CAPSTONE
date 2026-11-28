@@ -102,6 +102,7 @@ return [
             'route' => 'dashboardstaff',
             'routes' => [
                 'dashboardstaff',
+                'staff.dashboard.inventory-alerts',
             ],
         ],
 
@@ -134,6 +135,7 @@ return [
             'route' => 'staff.inventory',
             'routes' => [
                 'staff.inventory',
+                'staff.inventory.product-suggestions',
             ],
         ],
 

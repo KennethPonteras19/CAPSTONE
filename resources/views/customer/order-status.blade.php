@@ -25,7 +25,7 @@
         <div class="customer-order-tracking" data-order-tracking>
             @include('customer.partials.order-tracking')
         </div>
-        <div class="checkout-layout">
+        <div class="checkout-layout customer-order-layout">
             <section class="checkout-card">
                 <h2>Order items</h2>
                 <table class="customer-order-table" aria-label="Order items">
@@ -47,11 +47,12 @@
                     </tbody>
                 </table>
                 @if($order->type === 'Delivery')
-                    <div class="customer-order-address">
-                        <h3>Delivery address</h3>
-                        <p>{{ $order->address }}</p>
-                        @if($order->delivery_landmark)<p>{{ $order->delivery_landmark }}</p>@endif
-                    </div>
+                    <dl class="customer-order-address">
+                        <div><dt>Delivery address</dt><dd>{{ $order->address }}</dd></div>
+                        @if($order->delivery_landmark)
+                            <div><dt>Landmark / directions</dt><dd>{{ $order->delivery_landmark }}</dd></div>
+                        @endif
+                    </dl>
                 @endif
             </section>
 
@@ -60,6 +61,19 @@
             </div>
         </div>
     </main>
+    @if($order->canBeCancelledByCustomer())
+        <dialog id="cancel-order-dialog" class="service-info-dialog order-cancel-dialog" aria-labelledby="cancel-order-title" aria-describedby="cancel-order-message" data-cancel-order-dialog>
+            <header class="service-dialog-header"><h2 id="cancel-order-title">Cancel this order?</h2></header>
+            <form class="service-dialog-content" method="POST" action="{{ route('customer.checkout.cancel', ['number' => $order->number]) }}">
+                @csrf
+                <p id="cancel-order-message">If you have already transferred payment, contact the store instead.</p>
+                <div class="order-cancel-actions">
+                    <button type="submit" formmethod="dialog" class="dashboard-page" autofocus>Keep order</button>
+                    <button type="submit" class="dashboard-page order-cancel-confirm">Cancel order</button>
+                </div>
+            </form>
+        </dialog>
+    @endif
     @if($order->hasOnlinePaymentBalance())
         @include('customer.partials.online-payment-dialog')
     @endif

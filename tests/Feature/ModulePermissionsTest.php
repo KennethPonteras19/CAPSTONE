@@ -60,6 +60,31 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->postJson('/products/store', [])->assertForbidden();
     }
 
+    public function test_product_suggestions_use_the_permissions_of_their_search_pages(): void
+    {
+        Product::create(['name' => 'Boysen Flatwall Enamel White B-800', 'category' => 'Paint', 'stock' => 10, 'price' => 200]);
+        $search = ['search' => 'b-800 boys'];
+        $expected = ['items' => [['name' => 'Boysen Flatwall Enamel White B-800', 'category' => 'Paint']]];
+        $scopes = [
+            ['admin', 'products', 'products.product-suggestions'],
+            ['admin', 'inventory', 'inventory.product-suggestions'],
+            ['staff', 'pos', 'pos.product-suggestions'],
+            ['staff', 'inventory', 'staff.inventory.product-suggestions'],
+            ['customer', 'order', 'customer.order.product-suggestions'],
+        ];
+
+        $this->getJson(route('storefront.product-suggestions', $search))->assertOk()->assertExactJson($expected);
+        foreach ($scopes as [, , $route]) {
+            $this->getJson(route($route, $search))->assertUnauthorized();
+        }
+        foreach ($scopes as [$role, $module, $route]) {
+            $allowed = $this->account($role, [$module]);
+            $this->actingAs($allowed, $role)->getJson(route($route, $search))->assertOk()->assertExactJson($expected);
+            $this->actingAs($this->account($role, []), $role)->getJson(route($route, $search))->assertForbidden();
+        }
+        $this->getJson(route('storefront.product-suggestions', $search))->assertForbidden();
+    }
+
     public function test_admin_creation_preserves_full_access_when_the_creator_has_full_access(): void
     {
         $this->actingAs($this->account('admin'), 'admin')->post('/users', [
@@ -498,7 +523,8 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->actingAs($user, $role);
         $dashboard = ModuleAccess::catalog($role)['dashboard']['route'];
         $this->get(route($dashboard))->assertRedirect(route($role.'.access'));
-        $this->get(route($role.'.access'))->assertOk()->assertSee('No modules assigned')->assertSee('Logout');
+        $this->get(route($role.'.access'))->assertOk()->assertSee('No modules assigned')->assertSee('Logout')
+            ->assertSee('Are you sure you want to log out?');
         $this->getJson(route($dashboard))->assertForbidden();
         $this->post('/logout')->assertRedirect('/');
     }
@@ -522,16 +548,25 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->assertDatabaseMissing('customers', ['username' => 'unauthorized.customer']);
     }
 
+    public function test_live_inventory_alerts_use_the_staff_dashboard_permission(): void
+    {
+        $url = route('staff.dashboard.inventory-alerts');
+        $this->getJson($url)->assertUnauthorized();
+
+        $this->actingAs($this->account('staff', ['inventory']), 'staff');
+        $this->getJson($url)->assertForbidden();
+
+        $this->actingAs($this->account('staff', ['dashboard']), 'staff');
+        $this->get(route('dashboardstaff'))->assertOk()->assertSee('data-inventory-alerts-url=', false);
+        $this->getJson($url)->assertOk()->assertJsonPath('html', fn ($html) =>
+            str_contains($html, 'Inventory Alerts') && ! str_contains($html, 'View inventory'));
+    }
+
     public function test_staff_customer_account_creation_uses_the_customers_module(): void
     {
-        $staff = $this->account('staff', ['customers']);
-        $purchase = Order::create(['number' => 'IN-STORE-RECEIPT', 'request_key' => (string) Str::uuid(),
-            'staff_id' => $staff->id, 'staff_name' => $staff->name, 'type' => 'Pickup', 'status' => 'Completed',
-            'subtotal' => 100, 'total_amount' => 100, 'paid_amount' => 100, 'payment_status' => 'Paid', 'placed_at' => now()]);
-        $this->actingAs($staff, 'staff');
+        $this->actingAs($this->account('staff', ['customers']), 'staff');
         $this->get(route('customers'))->assertOk()->assertSee('Create Customer Account');
         $this->post(route('staff.customers.accounts.store'), [
-            'receipt_number' => $purchase->number,
             'full_name' => 'New Customer', 'username' => 'allowed.customer',
             'contact_number' => '09171234567', 'password' => 'customer-password',
         ])->assertSessionHas('success');

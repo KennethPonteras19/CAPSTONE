@@ -55,6 +55,39 @@ class StaffWorkflowTest extends TestCase
             ->assertDontSee('outside.example');
     }
 
+    public function test_regular_and_online_orders_are_filtered_and_paginated_separately(): void
+    {
+        $attributes = ['staff_name' => 'Test Cashier', 'customer_name' => 'Table Test Buyer',
+            'type' => 'Pickup', 'status' => 'Pending', 'subtotal' => 100, 'total_amount' => 100];
+
+        foreach (range(1, 16) as $index) {
+            Order::create([...$attributes, 'number' => "REGULAR-{$index}", 'request_key' => (string) Str::uuid(),
+                'staff_id' => $index === 1 ? null : $this->staff->id, 'payment_method' => 'Online']);
+            Order::create([...$attributes, 'number' => "ONLINE-{$index}", 'request_key' => (string) Str::uuid(),
+                'scheduled_at' => now()->addDay(), 'payment_method' => 'Cash']);
+        }
+        Order::create([...$attributes, 'number' => 'ONLINE-OTHER', 'request_key' => (string) Str::uuid(),
+            'customer_name' => 'Other Buyer', 'scheduled_at' => now()->addDay()]);
+
+        $filters = ['search' => 'Table Test Buyer'];
+        $onlinePage = route('orders', [...$filters, 'online_orders_page' => 2]);
+
+        $this->get(route('orders', $filters))->assertOk()
+            ->assertSeeTextInOrder(['Regular Orders', 'REGULAR-16', 'Online Orders', 'ONLINE-16'])
+            ->assertDontSee('ONLINE-OTHER')
+            ->assertSee('href="'.e($onlinePage).'#online-orders"', false)
+            ->assertViewHas('orders', fn ($orders) => $orders->total() === 16 && $orders->every(fn (Order $order) => ! $order->isPlacedOnline()))
+            ->assertViewHas('onlineOrders', fn ($orders) => $orders->total() === 16 && $orders->every(fn (Order $order) => $order->isPlacedOnline()));
+
+        $this->get($onlinePage)->assertOk()
+            ->assertViewHas('orders', fn ($orders) => $orders->currentPage() === 1)
+            ->assertViewHas('onlineOrders', fn ($orders) => $orders->pluck('number')->all() === ['ONLINE-1']);
+
+        $this->get(route('orders', [...$filters, 'page' => 2]))->assertOk()
+            ->assertViewHas('orders', fn ($orders) => $orders->pluck('number')->all() === ['REGULAR-1'])
+            ->assertViewHas('onlineOrders', fn ($orders) => $orders->currentPage() === 1);
+    }
+
     public function test_checkout_uses_database_prices_quantities_cashier_and_updates_every_screen(): void
     {
         $product = $this->product();
@@ -89,6 +122,33 @@ class StaffWorkflowTest extends TestCase
         $this->assertDatabaseCount('order_payments', 0);
         $this->assertSame(10, $first->fresh()->stock);
         $this->assertSame(1, $second->fresh()->stock);
+    }
+
+    public function test_pos_cannot_sell_or_quote_a_stocked_item_awaiting_its_price(): void
+    {
+        $product = $this->product(['price' => 0, 'price_pending' => true]);
+
+        $this->getJson(route('staff.catalog'))->assertOk()->assertJsonCount(0);
+        foreach (['checkout', 'quote'] as $action) {
+            $this->postJson(route('pos.checkout'), $this->payload($product, ['action' => $action]))
+                ->assertUnprocessable()->assertJsonValidationErrors('order');
+        }
+        $this->assertSame(10, $product->refresh()->stock);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_staff_inventory_and_orders_find_items_using_partial_keywords(): void
+    {
+        $paint = $this->product(['name' => 'Boysen Flatwall Enamel White B-800', 'category' => 'Paint', 'brand' => 'Boysen']);
+        $primer = $this->product(['name' => 'Boysen Primer B-55', 'category' => 'Paint', 'brand' => 'Boysen']);
+        $this->postJson(route('pos.checkout'), $this->payload($paint))->assertOk();
+        $this->postJson(route('pos.checkout'), $this->payload($primer))->assertOk();
+        $matchingOrder = Order::oldest('id')->firstOrFail();
+
+        $this->get(route('staff.inventory', ['search' => 'b-800   boys', 'category' => 'Paint']))->assertOk()
+            ->assertViewHas('products', fn ($products) => $products->pluck('id')->all() === [$paint->id]);
+        $this->get(route('orders', ['search' => 'b-800   boys']))->assertOk()
+            ->assertViewHas('orders', fn ($orders) => $orders->pluck('id')->all() === [$matchingOrder->id]);
     }
 
     public function test_pos_catalog_reports_boxes_without_changing_the_selling_quantity(): void
@@ -391,18 +451,13 @@ class StaffWorkflowTest extends TestCase
 
     public function test_staff_can_create_a_customer_login_with_an_sms_recovery_number(): void
     {
-        $purchase = $this->postJson('/pos/checkout', $this->payload($this->product(), [
-            'customer_name' => 'José Dela Cruz', 'customer_phone' => '0917 123 4567',
-        ]))->assertOk()->json('number');
-        $contact = Customer::sole();
-        $this->assertNull($contact->password);
-
         $this->get('/customers')->assertOk()
             ->assertSeeInOrder(['Add Customer', 'Create Customer Account'])
-            ->assertSee('action="'.route('staff.customers.accounts.store').'"', false);
+            ->assertSee('action="'.route('staff.customers.accounts.store').'"', false)
+            ->assertDontSee('In-store receipt number')
+            ->assertDontSee('name="receipt_number"', false);
 
         $this->post(route('staff.customers.accounts.store'), [
-            'receipt_number' => $purchase,
             'full_name' => 'José Dela Cruz',
             'username' => 'customer.login',
             'contact_number' => '0917 123 4567',
@@ -414,7 +469,6 @@ class StaffWorkflowTest extends TestCase
         ])->assertSessionHas('success')->assertSessionHasNoErrors();
 
         $customer = Customer::where('username', 'customer.login')->sole();
-        $this->assertSame($contact->id, $customer->id);
         $this->assertDatabaseCount('customers', 1);
         $this->assertSame('José Dela Cruz', $customer->name);
         $this->assertSame('0917 123 4567', $customer->phone);
@@ -443,13 +497,10 @@ class StaffWorkflowTest extends TestCase
         $route = route('staff.customers.accounts.store');
         $this->from('/customers')->post($route, ['password' => 'too-short-but-redacted'])
             ->assertRedirect(route('customers').'#customerAccountForm')
-            ->assertSessionHasErrorsIn('customerAccount', ['receipt_number', 'full_name', 'username', 'contact_number'])
+            ->assertSessionHasErrorsIn('customerAccount', ['full_name', 'username', 'contact_number'])
             ->assertSessionMissing('_old_input.password');
 
-        $product = $this->product();
-        $purchase = $this->postJson('/pos/checkout', $this->payload($product))->assertOk()->json('number');
         $valid = [
-            'receipt_number' => $purchase,
             'full_name' => 'Customer Account', 'username' => 'customer.login',
             'contact_number' => '09171234567', 'password' => 'customer-password',
         ];
@@ -457,7 +508,6 @@ class StaffWorkflowTest extends TestCase
             'contact_number' => '555',
             'username' => $this->staff->username,
             'password' => 'short',
-            'receipt_number' => 'MISSING-RECEIPT',
         ] as $field => $invalid) {
             $this->post($route, array_replace($valid, [$field => $invalid]))
                 ->assertSessionHasErrorsIn('customerAccount', $field);
@@ -466,50 +516,25 @@ class StaffWorkflowTest extends TestCase
 
         $this->post($route, $valid)->assertSessionHasNoErrors();
         $this->post($route, $valid)->assertSessionHasErrorsIn('customerAccount', 'username');
-        $this->post($route, array_replace($valid, ['username' => 'second.account']))
-            ->assertSessionHasErrorsIn('customerAccount', 'receipt_number');
         $this->assertDatabaseCount('customers', 1);
-        $this->assertSame(Customer::sole()->id, Order::where('number', $purchase)->sole()->customer_id);
     }
 
-    public function test_staff_account_creation_rejects_receipts_without_a_paid_in_store_purchase(): void
+    public function test_creating_a_customer_login_preserves_existing_pos_purchase_links(): void
     {
-        $product = $this->product();
-        $this->postJson('/pos/checkout', $this->payload($product, ['action' => 'hold']))->assertOk();
-        $this->postJson('/pos/checkout', $this->payload($product, ['customer_name' => 'Buyer',
-            'payment_method' => 'Charge', 'amount_tendered' => 0]))->assertOk();
-        Order::create(['number' => 'ONLINE-RECEIPT', 'request_key' => (string) Str::uuid(),
-            'staff_name' => 'Customer order', 'type' => 'Pickup', 'status' => 'Completed', 'subtotal' => 100,
-            'total_amount' => 100, 'paid_amount' => 100, 'payment_status' => 'Paid', 'placed_at' => now(),
-            'scheduled_at' => now()->addDay()]);
-
-        foreach (Order::pluck('number') as $receipt) {
-            $this->post(route('staff.customers.accounts.store'), [
-                'receipt_number' => $receipt, 'full_name' => 'Buyer', 'username' => 'store.buyer',
-                'contact_number' => '09171234567', 'password' => 'customer-password',
-            ])->assertSessionHasErrorsIn('customerAccount', 'receipt_number');
-        }
-        $this->assertDatabaseMissing('customers', ['username' => 'store.buyer']);
-    }
-
-    public function test_existing_pos_placeholder_can_receive_a_customer_login_without_losing_purchase_history(): void
-    {
-        $contact = Customer::create(['name' => 'Legacy Buyer', 'username' => 'legacy-buyer-ab12cd34',
-            'email' => 'pos+ab12cd34ef56@customers.local', 'password' => Str::random(40), 'is_active' => true]);
         $purchase = $this->postJson('/pos/checkout', $this->payload($this->product(), [
-            'customer_id' => $contact->id, 'type' => 'Delivery', 'address' => 'Silang, Cavite', 'delivery_fee' => 50,
+            'customer_name' => 'Existing Buyer', 'customer_phone' => '09171234567',
         ]))->assertOk()->json('number');
-        $details = ['receipt_number' => $purchase, 'full_name' => $contact->name, 'username' => 'legacy.login',
-            'contact_number' => '09171234567', 'password' => 'customer-password'];
+        $contact = Customer::sole();
 
-        $this->post(route('staff.customers.accounts.store'), array_replace($details, ['full_name' => 'Different Buyer']))
-            ->assertSessionHasErrorsIn('customerAccount', 'full_name');
-        $this->post(route('staff.customers.accounts.store'), $details)->assertSessionHasNoErrors();
+        $this->post(route('staff.customers.accounts.store'), [
+            'full_name' => $contact->name, 'username' => 'existing.buyer',
+            'contact_number' => $contact->phone, 'password' => 'customer-password',
+        ])->assertSessionHasNoErrors();
 
-        $this->assertSame('legacy.login', $contact->fresh()->username);
-        $this->assertNull($contact->fresh()->email);
+        $this->assertNull($contact->fresh()->username);
         $this->assertSame($contact->id, Order::where('number', $purchase)->sole()->customer_id);
-        $this->assertDatabaseCount('customers', 1);
+        $this->assertDatabaseHas('customers', ['username' => 'existing.buyer']);
+        $this->assertDatabaseCount('customers', 2);
     }
 
     public function test_dashboard_counts_pending_deliveries_and_paginates_recent_orders(): void
@@ -529,6 +554,44 @@ class StaffWorkflowTest extends TestCase
             ->assertViewHas('recentOrders', fn ($orders) => $orders->currentPage() === 2 && $orders->count() === 2)
             ->assertSee('aria-current="page"', false);
         $this->get('/dashboardstaff?recent_orders_page=999')->assertOk();
+    }
+
+    public function test_dashboard_alerts_follow_stock_changes_and_preserve_dashboard_pagination(): void
+    {
+        $outOfStock = $this->product(['name' => 'Empty Cement', 'stock' => 0]);
+        foreach (range(1, 5) as $index) {
+            $this->product(['name' => "Low Stock Item {$index}", 'stock' => 3, 'reorder_threshold' => 3]);
+        }
+        $inStock = $this->product(['name' => 'Initially In Stock', 'stock' => 7, 'reorder_threshold' => 3]);
+        $query = ['recent_orders_page' => 2, 'stock_alerts_page' => 2];
+        $url = route('staff.dashboard.inventory-alerts', $query);
+        $pageOne = route('dashboardstaff', [...$query, 'stock_alerts_page' => 1]).'#inventory-alerts';
+
+        $response = $this->getJson($url)->assertOk()->assertJsonPath('page', 2);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $html = $response->json('html');
+        $this->assertStringContainsString('Low Stock Item 5', $html);
+        $this->assertStringContainsString('href="'.e($pageOne).'"', $html);
+        $this->assertStringNotContainsString('Empty Cement', $html);
+
+        $outOfStock->update(['stock' => 40]);
+        $this->getJson($url)->assertOk()->assertJsonPath('page', 1)->assertJsonPath('html', fn ($html) =>
+            str_contains($html, '5 items') && ! str_contains($html, 'Empty Cement'));
+
+        $inStock->update(['stock' => 0]);
+        $this->getJson(route('staff.dashboard.inventory-alerts'))->assertOk()->assertJsonPath('html', fn ($html) =>
+            str_contains($html, '6 items') && str_contains($html, 'Initially In Stock') && str_contains($html, 'Out of stock'));
+    }
+
+    public function test_dashboard_top_sellers_omit_trailing_zeros_and_keep_fractional_quantities(): void
+    {
+        foreach (['Hollow Block' => 145, 'Sand' => 10.250] as $name => $quantity) {
+            Sale::create(['receipt_no' => (string) Str::uuid(), 'staff_name' => 'Test Cashier',
+                'item_name' => $name, 'qty' => $quantity, 'total_amount' => 100, 'status' => 'Completed']);
+        }
+
+        $this->get(route('dashboardstaff'))->assertOk()->assertSeeTextInOrder(['Hollow Block', '145 sold', 'Sand', '10.25 sold'])
+            ->assertDontSeeText('145.000 sold')->assertDontSeeText('10.250 sold');
     }
 
     public function test_legacy_sales_are_grouped_and_inventory_filters_use_actual_stock(): void

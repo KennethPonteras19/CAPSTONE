@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\SearchTerms;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Product extends Model
@@ -19,9 +21,26 @@ class Product extends Model
         'stock_unit',
         'units_per_box',
         'price',
+        'price_pending',
         'status',
         'image_path',
     ];
+
+    public function scopeMatchingSearch(Builder $query, ?string $search): Builder
+    {
+        return SearchTerms::apply($query, $search, ['name', 'category', 'brand']);
+    }
+
+    public function scopeSellable(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $products) => $products
+            ->where('price_pending', false)->orWhere('price', '>', 0));
+    }
+
+    public function isPricePending(): bool
+    {
+        return $this->price_pending && (float) $this->price <= 0;
+    }
 
     public function getImageUrlAttribute(): ?string
     {
@@ -39,7 +58,7 @@ class Product extends Model
 
     public function availableStock(): int
     {
-        return max(0, (int) $this->stock);
+        return $this->isPricePending() ? 0 : max(0, (int) $this->stock);
     }
 
     public function boxesInStock(?int $quantity = null): ?int

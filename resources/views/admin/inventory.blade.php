@@ -18,8 +18,10 @@
     <!-- TOPBAR -->
     <div class="topbar">
         <form method="GET">
-    <input type="text"
+    <input type="search"
            name="search"
+           autocomplete="off" maxlength="255" aria-label="Search products"
+           data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion
            value="{{ request('search') }}"
            placeholder="Search Product">
 </form>
@@ -50,7 +52,10 @@
 @forelse($products as $product)
 
 @php
-    if ($product->stock == 0) {
+    if ($product->isPricePending()) {
+        $status = 'Price pending';
+        $class = 'status-low';
+    } elseif ($product->stock == 0) {
         $status = 'Out of Stock';
         $class = 'status-low';
     } elseif ($product->stock <= $product->reorder_threshold) {

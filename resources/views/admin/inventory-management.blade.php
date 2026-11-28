@@ -150,7 +150,8 @@
 <div class="main">
     <div class="topbar">
         <form method="GET" action="{{ route('inventory.management') }}">
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="Search Product">
+            <input type="search" name="search" value="{{ request('search') }}" placeholder="Search Product" aria-label="Search products"
+                   autocomplete="off" maxlength="255" data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion>
         </form>
         <div class="right-section">
             <div id="datetime" class="datetime"></div>
@@ -200,7 +201,10 @@
             <tbody>
                 @forelse($products as $product)
                     @php
-                        if ($product->stock <= 0) {
+                        if ($product->isPricePending()) {
+                            $status = 'Price pending';
+                            $class = 'status-low';
+                        } elseif ($product->stock <= 0) {
                             $status = 'Out of Stock';
                             $class = 'status-low';
                         } elseif ($product->stock <= ($product->reorder_threshold ?? 5)) {
@@ -609,6 +613,7 @@
     });
 @endphp
 
+@include('partials.product-search')
 <script>
 const purchaseOrderItems = {{ \Illuminate\Support\Js::from($receiveOrderData) }};
 let preferredProductId = '';
@@ -876,11 +881,11 @@ document.getElementById('consumable_unit').addEventListener('input', updateConsu
 document.getElementById('consumable_unit').addEventListener('change', updateConsumableUnitLabels);
 
 function filterConsumables() {
-    const filter = document.getElementById('consumableSearch').value.toLowerCase();
+    const terms = ProductSearch.terms(document.getElementById('consumableSearch').value);
     const rows = document.querySelectorAll('#consumableManagementTable tbody tr');
 
     rows.forEach(row => {
-        row.style.display = row.innerText.toLowerCase().includes(filter) ? '' : 'none';
+        row.style.display = ProductSearch.matches(terms, row.textContent) ? '' : 'none';
     });
 }
 

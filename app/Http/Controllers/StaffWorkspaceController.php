@@ -11,6 +11,7 @@ use App\Models\Sale;
 use App\Services\StaffOrderService;
 use App\Services\SystemAccountCreator;
 use App\Support\ReceiptTemplates;
+use App\Support\SearchTerms;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -49,8 +50,8 @@ class StaffWorkspaceController extends Controller
     {
         $service->expireStockReservations();
 
-        $products = Product::orderBy('name')->get([
-            'id', 'name', 'category', 'price', 'stock', 'stock_unit', 'units_per_box', 'image_path',
+        $products = Product::sellable()->orderBy('name')->get([
+            'id', 'name', 'category', 'brand', 'price', 'stock', 'stock_unit', 'units_per_box', 'image_path',
         ])->map(fn (Product $product) => array_merge($product->toArray(), [
             'item_type' => 'product',
             'unit' => $product->stock_unit ?: 'piece',
@@ -189,7 +190,7 @@ class StaffWorkspaceController extends Controller
 
     public function inventory(Request $request)
     {
-        $request->validate([
+        $filters = $request->validate([
             'search' => 'nullable|string|max:255',
             'category' => 'nullable|string|max:255',
             'stock' => [
@@ -202,15 +203,7 @@ class StaffWorkspaceController extends Controller
             ],
         ]);
 
-        $query = Product::query();
-
-        if ($request->filled('search')) {
-            $query->where(
-                'name',
-                'like',
-                '%' . $request->search . '%'
-            );
-        }
+        $query = Product::matchingSearch($filters['search'] ?? null);
 
         if ($request->filled('category')) {
             $query->where('category', $request->category);
@@ -274,26 +267,10 @@ class StaffWorkspaceController extends Controller
         }
 
         if ($request->filled('search')) {
-            $query->where(function ($query) use ($request) {
-                $query
-                    ->where(
-                        'number',
-                        'like',
-                        '%' . $request->search . '%'
-                    )
-                    ->orWhere(
-                        'customer_name',
-                        'like',
-                        '%' . $request->search . '%'
-                    )
-                    ->orWhereHas(
-                        'items',
-                        fn ($items) => $items->where(
-                            'name',
-                            'like',
-                            '%' . $request->search . '%'
-                        )
-                    );
+            $search = $request->input('search');
+            $query->where(function ($query) use ($search) {
+                $query->whereAny(['number', 'customer_name'], 'like', "%{$search}%")
+                    ->orWhereHas('items', fn ($items) => SearchTerms::apply($items, $search, ['name']));
             });
         }
 
@@ -307,12 +284,18 @@ class StaffWorkspaceController extends Controller
         }
 
         $this->dates($query, $request);
+        $query->latest('id');
 
         return view('staff.orders', [
-            'orders' => $query
-                ->latest('id')
+            'orders' => (clone $query)
+                ->whereNot(fn ($orders) => $orders->placedOnline())
                 ->paginate(15)
                 ->withQueryString(),
+
+            'onlineOrders' => $query->placedOnline()
+                ->paginate(15, ['*'], 'online_orders_page')
+                ->withQueryString()
+                ->fragment('online-orders'),
 
             'metrics' => [
                 'Total Orders' => Order::count(),
@@ -664,7 +647,7 @@ class StaffWorkspaceController extends Controller
     public function createCustomerAccount(Request $request, SystemAccountCreator $accounts)
     {
         try {
-            $customer = $accounts->createCustomer($request->only('receipt_number', 'full_name', 'username', 'contact_number', 'password'));
+            $customer = $accounts->createCustomer($request->only('full_name', 'username', 'contact_number', 'password'));
         } catch (ValidationException $exception) {
             throw $exception->redirectTo(route('customers').'#customerAccountForm');
         }

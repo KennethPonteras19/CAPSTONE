@@ -198,9 +198,10 @@
     function renderCatalog() {
         const grid = byId('productGrid');
         grid.replaceChildren();
-        const search = byId('productSearch').value.toLocaleLowerCase();
+        const searchTerms = ProductSearch.terms(byId('productSearch').value);
         const category = byId('categoryFilter').value;
-        const filtered = products.filter(product => product.name.toLocaleLowerCase().includes(search) && (!category || product.category === category));
+        const filtered = products.filter(product => (!category || product.category === category)
+            && ProductSearch.matches(searchTerms, product.name, product.category, product.brand));
         filtered.forEach(product => {
             const card = element('button', undefined, 'catalog-card');
             card.type = 'button';

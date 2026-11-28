@@ -6,6 +6,7 @@
     <title>Module Access | TMTA POS</title>
     <link rel="stylesheet" href="{{ asset('css/superadmin.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
+    @include('partials.logout-confirmation-assets')
 </head>
 <body class="dashboard-theme">
     <main class="access-page-main">
@@ -16,11 +17,12 @@
             @if(\App\Support\ModuleAccess::landingRoute($role) !== $role.'.access')
                 <p><a class="btn primary" href="{{ route(\App\Support\ModuleAccess::landingRoute($role)) }}">Go to my available modules</a></p>
             @endif
-            <form action="{{ route('logout') }}" method="POST">
+            <form action="{{ route('logout') }}" method="POST" data-confirm-logout>
                 @csrf
-                <button class="btn danger" type="submit">Logout</button>
+                <button class="btn danger" type="submit" aria-haspopup="dialog">Logout</button>
             </form>
         </section>
     </main>
+    @include('partials.logout-confirmation')
 </body>
 </html>

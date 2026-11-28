@@ -194,6 +194,10 @@ class StaffOrderService
                     $this->fail('A selected item is no longer available.');
                 }
 
+                if ($stockItem instanceof Product && $stockItem->isPricePending()) {
+                    $this->fail("{$stockItem->name} is awaiting a selling price.");
+                }
+
                 $quantity = round((float) $item['quantity'], 3);
                 if ($item['item_type'] === 'product' && $quantity !== (float) (int) $quantity) {
                     $this->fail("{$stockItem->name} is sold in whole {$stockItem->stock_unit} units.");

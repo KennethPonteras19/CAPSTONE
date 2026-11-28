@@ -6,6 +6,7 @@ use App\Models\Sale;
 use App\Models\Product;
 use App\Models\Order;
 use App\Services\StaffOrderService;
+use App\Support\SearchTerms;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,13 +22,12 @@ class SalesController extends Controller
 
         $query = Sale::query();
 
-        if ($request->filled('search')) {
-            $search = $request->input('search');
-
+        $filters = $request->validate(['search' => 'nullable|string|max:255']);
+        $search = $filters['search'] ?? '';
+        if ($search !== '') {
             $query->where(function ($q) use ($search) {
-                $q->where('receipt_no', 'like', "%{$search}%")
-                    ->orWhere('staff_name', 'like', "%{$search}%")
-                    ->orWhere('item_name', 'like', "%{$search}%");
+                $q->whereAny(['receipt_no', 'staff_name'], 'like', "%{$search}%")
+                    ->orWhere(fn ($items) => SearchTerms::apply($items, $search, ['item_name']));
             });
         }
 
@@ -44,7 +44,7 @@ class SalesController extends Controller
             ->get()
             ->groupBy('receipt_no');
 
-        $products = Product::where('stock', '>', 0)
+        $products = Product::sellable()->where('stock', '>', 0)
             ->orderBy('name')
             ->get();
 
@@ -76,12 +76,6 @@ class SalesController extends Controller
             ->orderByDesc('total_quantity')
             ->value('item_name');
 
-        $topStaff = Sale::select('staff_name')
-            ->selectRaw('SUM(total_amount) as total_sales')
-            ->groupBy('staff_name')
-            ->orderByDesc('total_sales')
-            ->value('staff_name');
-
         return view('admin.sales', compact(
             'sales',
             'groupedSales',
@@ -92,8 +86,7 @@ class SalesController extends Controller
             'paymentsCollected',
             'outstandingBalance',
             'averageOrder',
-            'topProduct',
-            'topStaff'
+            'topProduct'
         ));
     }
 

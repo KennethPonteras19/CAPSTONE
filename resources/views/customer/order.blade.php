@@ -39,7 +39,17 @@
 
             <h2>Available Products &amp; Consumables</h2>
 
-            <span id="productCount"></span>
+            <div class="catalog-controls">
+                <span id="productCount"></span>
+                <label class="catalog-sort" for="catalogSort">Sort by</label>
+                <select id="catalogSort">
+                    <option value="">Name (A–Z)</option>
+                    <option value="stock_desc">Stock: Highest to lowest</option>
+                    <option value="stock_asc">Stock: Lowest to highest</option>
+                    <option value="price_desc">Price: Highest to lowest</option>
+                    <option value="price_asc">Price: Lowest to highest</option>
+                </select>
+            </div>
 
         </div>
 
@@ -274,6 +284,7 @@
 @endif
 
 @include('customer.partials.backend')
+@include('partials.product-search')
 <script>
 
 /* =====================================
@@ -303,6 +314,7 @@ const categoryButtons =
     document.querySelectorAll("[data-category]");
 
 const inStockButton = document.getElementById('inStockOnly');
+const catalogSort = document.getElementById('catalogSort');
 
 
 /* =====================================
@@ -317,8 +329,14 @@ function categoryFromUrl(params) {
     return [...categoryButtons].find(button => button.dataset.category.toLowerCase() === requested)?.dataset.category || '';
 }
 
+function sortFromUrl(params) {
+    const sort = params.get('sort');
+    return [...catalogSort.options].some(option => option.value === sort) ? sort : '';
+}
+
 let currentCategory = categoryFromUrl(urlParams);
 let inStockOnly = urlParams.get('in_stock') === '1';
+catalogSort.value = sortFromUrl(urlParams);
 
 const productsPerPage = 6;
 let currentPage = Math.max(1, Number.parseInt(urlParams.get('page'), 10) || 1);
@@ -330,7 +348,7 @@ const catalogNext = document.getElementById('catalogNext');
 function saveCatalogLocation() {
     const url = new URL(window.location.href);
     for (const [key, value] of Object.entries({category: currentCategory, in_stock: inStockOnly ? '1' : '',
-        search: searchInput.value.trim(), page: currentPage > 1 ? String(currentPage) : ''})) {
+        search: searchInput.value.trim(), sort: catalogSort.value, page: currentPage > 1 ? String(currentPage) : ''})) {
         if (value) url.searchParams.set(key, value);
         else url.searchParams.delete(key);
     }
@@ -357,13 +375,18 @@ function updateFilterButtons() {
    DISPLAY PRODUCTS
 ===================================== */
 
+function totalStock(product) {
+    return Number(product.variants.reduce((total, variant) => total + variant.stock, 0).toFixed(3));
+}
+
+function lowestCatalogPrice(variants) {
+    const prices = variants.filter(variant => !variant.price_pending).map(variant => variant.price);
+    return prices.length ? Math.min(...prices) : null;
+}
+
 function displayProducts() {
 
-    const searchText =
-        searchInput.value
-            .toLowerCase()
-            .trim();
-
+    const searchTerms = ProductSearch.terms(searchInput.value);
 
     const catalog = inStockOnly ? products.map(product => ({
         ...product, variants: product.variants.filter(variant => variant.stock > 0),
@@ -375,20 +398,23 @@ function displayProducts() {
             const categoryMatch = !currentCategory || product.category === currentCategory;
 
 
-            const searchMatch =
-                product.name.toLowerCase().includes(searchText) ||
-                product.category.toLowerCase().includes(searchText) ||
-                product.variants.some(variant =>
-                    variant.name.toLowerCase().includes(searchText) ||
-                    (variant.variant_label || '').toLowerCase().includes(searchText) ||
-                    (variant.brand || '').toLowerCase().includes(searchText)
-                );
+            return categoryMatch && product.variants.some(variant => ProductSearch.matches(
+                searchTerms, product.name, product.category, variant.name, variant.variant_label, variant.brand
+            ));
 
+        }).map(product => ({...product, lowestPrice: lowestCatalogPrice(product.variants)}));
 
-            return product.variants.length > 0 && categoryMatch && searchMatch;
-
+    const [sortBy, sortDirection] = catalogSort.value.split('_');
+    const direction = sortDirection === 'asc' ? 1 : -1;
+    if (sortBy === 'stock') {
+        filteredProducts.sort((left, right) => direction * (totalStock(left) - totalStock(right)));
+    } else if (sortBy === 'price') {
+        filteredProducts.sort((left, right) => {
+            if (left.lowestPrice === null) return right.lowestPrice === null ? 0 : 1;
+            if (right.lowestPrice === null) return -1;
+            return direction * (left.lowestPrice - right.lowestPrice);
         });
-
+    }
 
     productContainer.innerHTML = "";
 
@@ -437,8 +463,13 @@ function displayProducts() {
         const firstAvailable = variants.find(variant => variant.stock > 0) || variants[0];
         const availableVariants = variants.filter(variant => variant.stock > 0).length;
         const canOrder = availableVariants > 0;
-        const actionLabel = canOrder ? (isVariantGroup ? 'Choose options' : 'Add to Order') : 'Out of stock';
-        const lowestPrice = Math.min(...variants.map(variant => variant.price));
+        const pendingCount = variants.filter(variant => variant.price_pending).length;
+        const allPricesPending = product.lowestPrice === null;
+        const canViewOptions = isVariantGroup && pendingCount > 0;
+        const canOpen = canOrder || canViewOptions;
+        let actionLabel = allPricesPending ? 'Add to Order' : 'Out of stock';
+        if (canOrder) actionLabel = isVariantGroup ? 'Choose options' : 'Add to Order';
+        else if (canViewOptions) actionLabel = 'View options';
         const commonUnit = variants.every(variant => variant.unit === firstAvailable.unit) ? firstAvailable.unit : '';
         const truckLoadPrices = variants
             .filter(hasTruckloadOption)
@@ -479,20 +510,23 @@ function displayProducts() {
                 </h3>
 
                 <p class="product-price">
-                    ${isVariantGroup ? 'From ' : ''}₱${lowestPrice.toFixed(2)}
+                    ${isVariantGroup && !allPricesPending ? 'From ' : ''}₱${(product.lowestPrice ?? 0).toFixed(2)}
                     ${commonUnit ? `/ ${CustomerWorkspace.escape(commonUnit)}` : ''}
                 </p>
                 ${lowestTruckLoadPrice !== null ? `<p class="truck-load-price">Truck load from ₱${lowestTruckLoadPrice.toFixed(2)} / load</p>` : ''}
 
                 <p class="product-stock">
-                    ${isVariantGroup
-                        ? `${availableVariants} of ${variants.length} options available`
-                    : `${firstAvailable.stock} ${CustomerWorkspace.escape(firstAvailable.unit)} in stock`}
+                    ${allPricesPending ? 'Price pending' : isVariantGroup
+                        ? (sortBy === 'stock'
+                            ? `${totalStock(product)} in stock across options`
+                            : `${availableVariants} of ${variants.length} options available`)
+                        : `${firstAvailable.stock} ${CustomerWorkspace.escape(firstAvailable.unit)} in stock`}
+                    ${!allPricesPending && pendingCount ? ` · ${pendingCount} awaiting price` : ''}
                 </p>
 
                 <button
-                    class="add-product ${canOrder ? 'is-available' : 'is-out-of-stock'}"
-                    type="button" ${canOrder ? '' : 'disabled'}>
+                    class="add-product"
+                    type="button" ${canOpen ? '' : 'disabled'}>
 
                     ${actionLabel}
 
@@ -548,6 +582,12 @@ inStockButton.addEventListener('click', () => {
     displayProducts();
 });
 
+catalogSort.addEventListener('change', () => {
+    currentPage = 1;
+    window.history.pushState({}, '', window.location.href);
+    displayProducts();
+});
+
 
 /* =====================================
    SEARCH
@@ -575,6 +615,7 @@ window.addEventListener('popstate', () => {
     const params = new URLSearchParams(window.location.search);
     currentCategory = categoryFromUrl(params);
     inStockOnly = params.get('in_stock') === '1';
+    catalogSort.value = sortFromUrl(params);
     searchInput.value = params.get('search') || '';
     currentPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
     updateFilterButtons();
@@ -709,9 +750,10 @@ function validateVariantSelection(report = false) {
     const selections = variantSelections();
     const invalid = selections.find(selection => !selection.valid);
     const chosen = selections.filter(selection => selection.quantity > 0);
+    const canChoose = selections.some(selection => !selection.input.disabled);
     variantSelectionError.textContent = invalid
         ? invalid.input.validationMessage
-        : chosen.length
+        : chosen.length || !canChoose
             ? ''
             : 'Enter a quantity for at least one option.';
     addToCartButton.disabled = savingCart || Boolean(invalid) || !chosen.length;
@@ -826,7 +868,9 @@ function addVariantGroupToOrder(group) {
     const hasAvailableOptions = group.variants.some(variant =>
         availableQuantityFor(variant) > 0
         || (hasTruckloadOption(variant) && availableQuantityFor(variant, 'truck_load') > 0));
-    modalProductPrice.textContent = `${group.variants.length} options · ${hasAvailableOptions ? 'choose quantities' : 'none available to add'}`;
+    const groupStatus = group.variants.every(variant => variant.price_pending) ? 'Price pending'
+        : (hasAvailableOptions ? 'choose quantities' : 'none available to add');
+    modalProductPrice.textContent = `${group.variants.length} options · ${groupStatus}`;
 
     group.variants.forEach(product => {
         const available = availableQuantityFor(product);
@@ -889,7 +933,8 @@ function addVariantGroupToOrder(group) {
             quantity.max = String(max);
             quantity.step = unitCount ? '1' : '0.001';
             quantity.disabled = max <= 0;
-            priceAndStock.textContent = `₱${salePrice(product, saleUnit).toFixed(2)} / ${saleUnit === 'truck_load' ? 'truck load' : product.unit} · ${max} available`;
+            const stockStatus = product.price_pending ? 'Price pending' : `${max} available`;
+            priceAndStock.textContent = `₱${salePrice(product, saleUnit).toFixed(2)} / ${saleUnit === 'truck_load' ? 'truck load' : product.unit} · ${stockStatus}`;
         }
 
         updateVariantOption();

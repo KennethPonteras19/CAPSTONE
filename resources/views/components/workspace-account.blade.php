@@ -22,11 +22,14 @@
         @if($loginUrl)
             <a class="storefront-login" href="{{ $loginUrl }}">Log in</a>
         @else
-            <form action="{{ route('logout') }}" method="POST">@csrf
-                <button type="submit" class="workspace-icon-button workspace-logout-icon" aria-label="Logout" title="Logout">
+            <form action="{{ route('logout') }}" method="POST" data-confirm-logout>@csrf
+                <button type="submit" class="workspace-icon-button workspace-logout-icon" aria-label="Logout" title="Logout" aria-haspopup="dialog">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 4H4v16h6M14 7l5 5-5 5M8 12h11"/></svg>
                 </button>
             </form>
         @endif
     </div>
 </div>
+@unless($loginUrl)
+    @include('partials.logout-confirmation')
+@endunless

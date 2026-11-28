@@ -378,6 +378,14 @@ img {
    SALES SUMMARY CARDS
 ========================= */
 
+.sales-summary .ui-metric-value {
+    font-size: clamp(1.125rem, 7cqi, 1.375rem);
+}
+
+.sales-summary .sales-top-product .ui-metric-value {
+    font-size: 1.125rem;
+}
+
 .stats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

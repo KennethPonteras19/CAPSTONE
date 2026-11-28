@@ -83,8 +83,8 @@
             @else
                 @foreach($order->items as $item)
                     <div class="receipt-item"><strong>{{ $item->name }}</strong>
-                        @if($template === 'delivery')<div class="receipt-line"><span>Quantity</span><span>{{ $item->quantity }} {{ $item->unit }}</span></div>
-                        @else<div class="receipt-line"><span>{{ $item->quantity }} {{ $item->unit }} × {{ $item->unit_price === null ? 'Not recorded' : '₱'.number_format($item->unit_price, 2) }}</span><span>₱{{ number_format($item->total_amount, 2) }}</span></div>
+                        @if($template === 'delivery')<div class="receipt-line"><span>Quantity</span><span>{{ (float) $item->quantity }} {{ $item->unit }}</span></div>
+                        @else<div class="receipt-line"><span>{{ (float) $item->quantity }} {{ $item->unit }} × {{ $item->unit_price === null ? 'Not recorded' : '₱'.number_format($item->unit_price, 2) }}</span><span>₱{{ number_format($item->total_amount, 2) }}</span></div>
                             @if($item->discount_amount > 0)<div class="receipt-line"><span>Item discount (included)</span><span>−₱{{ number_format($item->discount_amount, 2) }}</span></div>@endif
                         @endif
                     </div>

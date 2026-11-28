@@ -1,4 +1,4 @@
-<nav class="workspace-pagination no-print" aria-label="Pagination">
+<nav class="workspace-pagination no-print" aria-label="{{ $paginationLabel ?? 'Pagination' }}">
     <p class="pagination-summary">Page {{ $paginator->currentPage() }} of {{ $paginator->lastPage() }} &middot; {{ $paginator->total() }} records</p>
     @if($paginator->hasPages())
         @php($previousPage = null)

@@ -83,6 +83,7 @@
         <form class="product-filters" method="GET" action="{{ route('product.management') }}" role="search" aria-label="Filter products">
             <label for="productSearch">Search
                 <input type="search" name="search" id="productSearch" value="{{ request('search') }}"
+                       autocomplete="off" maxlength="255" data-product-suggestions="{{ route('products.product-suggestions') }}" data-submit-suggestion
                        aria-controls="productTable" placeholder="Name, category or brand">
             </label>
             <label for="categoryFilter">Category
@@ -101,10 +102,10 @@
                     @endforeach
                 </select>
             </label>
-            <label for="statusFilter">Stock Status
+            <label for="statusFilter">Status
                 <select name="status" id="statusFilter" aria-controls="productTable">
                     <option value="">All statuses</option>
-                    @foreach(['Available', 'Low Stock', 'Out of Stock'] as $status)
+                    @foreach(['Available', 'Low Stock', 'Out of Stock', 'Price pending'] as $status)
                         <option value="{{ $status }}" @selected(request('status') === $status)>{{ $status }}</option>
                     @endforeach
                 </select>
@@ -215,7 +216,9 @@
                         <!-- STATUS -->
                         <td>
 
-                            @if($product->stock == 0)
+                            @if($product->isPricePending())
+                                <span class="warning">Price pending</span>
+                            @elseif($product->stock == 0)
 
                                 <span class="danger">
                                     Out of Stock
@@ -240,38 +243,23 @@
 
 
                         <!-- ACTION -->
-                        <td class="actions">
-
-                            <button
-                                type="button"
-                                class="edit-btn"
-                                data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'units_per_box', 'price', 'image_url']) + ['stock_boxes' => $product->boxesInStock()]) }}">
-
-                                Edit
-
-                            </button>
-
-
-
-                            <form
-                                action="{{ route('products.delete', $product->id) }}"
-                                method="POST">
-
-                                @csrf
-
-                                @method('DELETE')
-
+                        <td class="product-action-cell">
+                            <div class="product-actions">
                                 <button
-                                    type="submit"
-                                    class="delete-btn"
-                                    onclick="return confirm('Delete this product?')">
-
-                                    Delete
-
+                                    type="button"
+                                    class="edit-btn"
+                                    data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'units_per_box', 'price', 'image_url']) + ['stock_boxes' => $product->boxesInStock()]) }}">
+                                    Edit
                                 </button>
 
-                            </form>
-
+                                <form action="{{ route('products.delete', $product->id) }}" method="POST">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="delete-btn" onclick="return confirm('Delete this product?')">
+                                        Delete
+                                    </button>
+                                </form>
+                            </div>
                         </td>
 
                     </tr>
@@ -381,11 +369,12 @@
                             <option value="Consumables">Consumables</option>
                         @endmodule
 
-                        @foreach($filterCategories->reject(fn ($productCategory) => $productCategory === 'Consumables') as $productCategory)
+                        @foreach($filterCategories->concat(['Wire'])->unique()->sort()->reject(fn ($productCategory) => $productCategory === 'Consumables') as $productCategory)
                             <option value="{{ $productCategory }}">{{ $productCategory }}</option>
                         @endforeach
-
+                        <option value="__new_product_category__" data-new-category>New category…</option>
                     </select>
+                    <input type="text" id="newProductCategory" name="category" aria-label="New category name" placeholder="Enter category name" maxlength="255" hidden disabled>
                 </div>
 
             </div>
@@ -734,6 +723,7 @@ function openModal()
 
 
     form.reset();
+    setCustomProductCategory(false);
     setProductImagePreview(null);
 
     document.getElementById("product_id").value = "";
@@ -762,6 +752,7 @@ function editProduct(product)
 {
     const {id = '', name = '', category = '', brand, stock = '', reorder_threshold: reorderThreshold = 5, stock_unit: stockUnit, price = '', image_url: imageUrl} = product;
     document.getElementById('productForm').reset();
+    setCustomProductCategory(false);
     setProductImagePreview(imageUrl);
     productForm.dataset.mode = 'edit';
     setInventoryEntryType(false);
@@ -907,7 +898,20 @@ function updatePricePreview() {
     preview.textContent = `${quantity} ${symbol} × ${consumablePriceFormatter.format(price)} = ${consumablePriceFormatter.format(quantity * price)}`;
 }
 
+function setCustomProductCategory(enabled) {
+    const category = document.getElementById('category');
+    const customCategory = document.getElementById('newProductCategory');
+    category.name = enabled ? '' : 'category';
+    category.required = !enabled;
+    customCategory.hidden = !enabled;
+    customCategory.disabled = !enabled;
+    customCategory.required = enabled;
+}
+
 document.getElementById('category').addEventListener('change', event => {
+    const isCustom = event.target.selectedOptions[0]?.hasAttribute('data-new-category') ?? false;
+    setCustomProductCategory(isCustom);
+    if (isCustom) document.getElementById('newProductCategory').focus();
     if (productForm.dataset.mode !== 'add') return;
     setInventoryEntryType(event.target.value === 'Consumables');
 });

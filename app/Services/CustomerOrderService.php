@@ -15,6 +15,12 @@ use Illuminate\Validation\ValidationException;
 
 class CustomerOrderService
 {
+    private const SIZE_NUMBER = '\d+(?:\.\d+|(?:[ -]\d+)?\/\d+)?';
+
+    private const SIZE_UNIT = <<<'REGEX'
+        mm|cm|cc|m|in(?:ch(?:es)?)?|ft|feet|kg|g|lb(?:s)?|ml|l(?:it(?:er|re)s?)?|gal(?:lons?)?|oz|awg|ga|sq\.?\s?mm|pcs?|pieces?|packs?|["″′']
+        REGEX;
+
     public function cart(Customer $customer): CustomerCart
     {
         return CustomerCart::firstOrCreate(['customer_id' => $customer->id], [
@@ -24,11 +30,17 @@ class CustomerOrderService
 
     public function product(Product $product): array
     {
-        $cutout = config('product_images.customer_cutouts', [])[$product->image_path] ?? null;
-        $imageUrl = $cutout && is_file(public_path($cutout)) ? asset($cutout) : $product->image_url;
+        $imagePath = $product->image_path;
+        $photo = config('product_images.customer_cutouts', [])[$imagePath] ?? null;
+        if ($imagePath === 'images/products/catalog-reference/thhn-wire.jpg') {
+            $brand = Str::lower(trim($product->brand ?? ''));
+            $photo = config('product_images.customer_thhn_photos', [])[$brand] ?? null;
+        }
+        $imageUrl = $photo && is_file(public_path($photo)) ? asset($photo) : $product->image_url;
 
         return ['id' => $product->id, 'item_type' => 'product', 'name' => $product->name, 'category' => $product->category,
             'price' => (float) $product->price, 'stock' => $product->availableStock(),
+            'price_pending' => $product->isPricePending(),
             'unit' => $product->stock_unit ?: 'piece', 'truck_load_price' => null,
             'truck_load_quantity' => null, 'image_url' => $imageUrl];
     }
@@ -83,9 +95,13 @@ class CustomerOrderService
                     }
                 }
                 unset($item);
-                usort($family['variants'], fn (array $left, array $right): int => strnatcasecmp(
-                    $left['variant_label'], $right['variant_label']
-                ));
+                usort($family['variants'], function (array $left, array $right): int {
+                    $leftLabel = $left['variant_label'];
+                    $rightLabel = $right['variant_label'];
+
+                    return ($this->variantSize($leftLabel) <=> $this->variantSize($rightLabel))
+                        ?: strnatcasecmp($leftLabel, $rightLabel);
+                });
                 $entries[] = $family;
                 continue;
             }
@@ -109,6 +125,14 @@ class CustomerOrderService
         return $entries;
     }
 
+    public function categories(): Collection
+    {
+        return Product::distinct()->pluck('category')
+            ->concat(Consumable::where('is_active', true)->distinct()->pluck('category'))
+            ->map(fn ($category) => $this->catalogCategory($category))
+            ->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+    }
+
     private function catalogCategory(?string $category): string
     {
         $key = $this->catalogKey($category ?? '');
@@ -128,29 +152,72 @@ class CustomerOrderService
 
     private function variantDetails(string $name): ?array
     {
-        $number = '\d+(?:\.\d+|(?:[ -]\d+)?\/\d+)?';
-        $unit = <<<'REGEX'
-        mm|cm|m|in(?:ch(?:es)?)?|ft|feet|kg|g|lb(?:s)?|ml|l(?:it(?:er|re)s?)?|gal(?:lons?)?|oz|awg|ga|sq\.?\s?mm|pcs?|pieces?|packs?|["″′']
-        REGEX;
+        $number = self::SIZE_NUMBER;
+        $unit = self::SIZE_UNIT;
         $dimension = "$number(?:\s*(?:$unit))?";
         $measure = "(?:$dimension\s*[x×]\s*)+$dimension|$number\s*(?:$unit)";
-        $separator = '[\s\-–—,:]+';
+        $secondarySize = '(?:\s+\((?:'.$measure.')\))?';
+        $packaging = '(?:\s+(?:jar|pouch|can|bottle|bag|roll|pack|sachet|tube|box))?';
+        $separator = '[\s\-–—,:_]+';
         $patterns = [
-            '/^(?<family>.+?)[\s\-–—,:]*#\s*(?<label>'.$number.')$/u',
-            '/^(?<family>.+?)'.$separator.'\(?(?<label>'.$measure.')\)?$/iu',
+            '/^(?<family>GI C-Purlin 1\/4 (?:Substandard|Standard))\s+(?:\((?<note>[^()]+)\)\s+)?(?<label>'.$measure.')$/iu',
+            '/^(?<family>.+?)[\s\-–—,:_]*(?<label>#\s*'.$number.$secondarySize.')$/iu',
+            '/^(?<family>.+?)'.$separator.'(?<label>(?:'.$measure.')'.$secondarySize.$packaging.')$/iu',
+            '/^(?<family>.+?)'.$separator.'\((?<label>'.$measure.')\)$/iu',
             '/^(?<label>'.$measure.')'.$separator.'(?<family>.+)$/iu',
+            '/^(?<family>.+?)'.$separator.'(?<label>extra small|small|medium|large|big|extra large|tall can)$/iu',
         ];
 
-        foreach ($patterns as $index => $pattern) {
+        foreach ($patterns as $pattern) {
             if (preg_match($pattern, trim($name), $matches)) {
+                $label = preg_replace('/^#\s+/u', '#', $matches['label']);
+                $label = preg_replace('/^(\d+(?:\.\d+)?)\s*mm$/iu', '$1mm', $label);
+                if (! empty($matches['note'])) {
+                    $label .= ' ('.$matches['note'].')';
+                }
+
                 return [
                     'family' => trim($matches['family']),
-                    'label' => $index === 0 ? '#'.$matches['label'] : preg_replace('/^(\d+(?:\.\d+)?)\s*mm$/iu', '$1mm', $matches['label']),
+                    'label' => $label,
                 ];
             }
         }
 
         return null;
+    }
+
+    private function variantSize(string $label): float
+    {
+        $namedSizes = ['extra small' => 1, 'small' => 2, 'medium' => 3, 'large' => 4, 'big' => 4, 'extra large' => 5];
+        $normalizedLabel = strtolower($label);
+        if (isset($namedSizes[$normalizedLabel])) {
+            return $namedSizes[$normalizedLabel];
+        }
+        if (preg_match('/^#(\d+)/', $label, $gauge)) {
+            return (float) $gauge[1];
+        }
+        if (! preg_match('/^(?<number>'.self::SIZE_NUMBER.')\s*(?<unit>'.self::SIZE_UNIT.')?/iu', $label, $size)) {
+            return INF;
+        }
+
+        $value = (float) $size['number'];
+        if (str_contains($size['number'], '/')) {
+            [$numerator, $denominator] = explode('/', $size['number']);
+            $parts = preg_split('/[ -]/', $numerator);
+            if ((int) $denominator === 0) {
+                return INF;
+            }
+            $whole = count($parts) === 2 ? (float) $parts[0] : 0;
+            $value = $whole + (float) end($parts) / (int) $denominator;
+        }
+
+        return $value * match (strtolower($size['unit'] ?? '')) {
+            'cm' => 10,
+            'm', 'kg', 'l', 'liter', 'liters', 'litre', 'litres' => 1000,
+            '"', '″', 'in', 'inch', 'inches' => 25.4,
+            '′', "'", 'ft', 'feet' => 304.8,
+            default => 1,
+        };
     }
 
     public function snapshot(CustomerCart $cart): array

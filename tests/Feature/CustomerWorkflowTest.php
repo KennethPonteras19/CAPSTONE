@@ -69,6 +69,10 @@ class CustomerWorkflowTest extends AuthenticationTestCase
     public function test_catalog_uses_database_products_and_cart_survives_navigation(): void
     {
         $product = $this->product(['name' => 'Builder\'s <script>alert(1)</script> Cement']);
+        $this->get(route('storefront.order', ['sort' => 'stock_desc']))
+            ->assertRedirect(route('customer.order', ['sort' => 'stock_desc']));
+        $this->get(route('storefront.order', ['sort' => 'price_asc']))
+            ->assertRedirect(route('customer.order', ['sort' => 'price_asc']));
         $this->get('/customer/order')->assertOk()->assertViewHas('products', fn ($products) => $products[0]['variants'][0]['id'] === $product->id && $products[0]['variants'][0]['unit'] === 'bag')
             ->assertDontSee('<script>alert(1)</script>', false);
         $cart = $this->saveCart($product);
@@ -107,6 +111,31 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertNotNull($catalog->firstWhere('name', 'Boysen 8L'));
     }
 
+    public function test_customer_catalog_uses_a_distinct_thhn_photo_per_brand_and_preserves_uploads(): void
+    {
+        $sharedImage = 'images/products/catalog-reference/thhn-wire.jpg';
+        $brands = ['Phelps Dodge' => 'phelps-dodge', 'Omega' => 'omega', 'Boston' => 'boston', 'Powerflex' => 'powerflex'];
+        foreach ($brands as $brand => $fileName) {
+            $this->product(['name' => 'THHN Wire #14/7', 'category' => 'Wire', 'brand' => $brand, 'image_path' => $sharedImage]);
+            $this->product(['name' => 'THHN Wire #12/7', 'category' => 'Wire', 'brand' => $brand, 'image_path' => $sharedImage]);
+            $this->assertFileExists(public_path("images/products/catalog-reference/thhn-{$fileName}.jpg"));
+        }
+        $uploaded = $this->product(['name' => 'THHN Wire #10/7', 'category' => 'Wire', 'brand' => 'Boston',
+            'image_path' => 'products/custom-thhn.jpg']);
+
+        $catalog = $this->get(route('customer.order'))->assertOk()->viewData('products');
+        $variants = $catalog->flatMap(fn (array $family) => $family['variants']);
+        foreach ($variants as $variant) {
+            $fileName = $brands[$variant['brand']];
+            $expected = $variant['id'] === $uploaded->id
+                ? $uploaded->image_url
+                : asset("images/products/catalog-reference/thhn-{$fileName}.jpg");
+            $this->assertSame($expected, $variant['image_url']);
+        }
+
+        $this->get(route('customer.home'))->assertOk()->assertDontSee('Reference photo');
+    }
+
     public function test_new_admin_products_automatically_join_the_customer_catalog_and_categories(): void
     {
         $first = $this->product(['name' => '1/2" PVC Pipe', 'category' => 'Pipes', 'brand' => 'Brand A']);
@@ -132,6 +161,43 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertSame(['1/2"', '3/4"'], array_column($pipes['variants'], 'variant_label'));
         $this->assertSame($first->id, $pipes['variants'][0]['id']);
         $this->assertSame('Pipes', $first->fresh()->category);
+    }
+
+    public function test_qualified_sizes_and_package_sizes_share_customer_product_cards(): void
+    {
+        $variants = [
+            ['PDX Wire #14/2 (1.6 mm)', 'Wire', null],
+            ['PDX Wire #12/2 (2.0 mm)', 'Wire', null],
+            ['GI Tubular (Red) 1" x 1" (0.8 mm)', 'Construction Materials', null],
+            ['GI Tubular (Red) 3/4" x 3/4"', 'Construction Materials', null],
+            ['GI Tubular (Yellow) 2" x 3" (1.2 mm)', 'Construction Materials', null],
+            ['GI C-Purlin 1/4 Standard (White) 2" x 3"', 'Construction Materials', null],
+            ['GI C-Purlin 1/4 Standard 2" x 6"', 'Construction Materials', null],
+            ['GI C-Purlin 1/4 Substandard (Makapal) 2" x 3"', 'Construction Materials', null],
+            ['Toilet Bowl Small', 'Pipes', 'Soho'],
+            ['Toilet Bowl Big', 'Pipes', 'Soho'],
+            ['Toilet Flush Set', 'Pipes', 'Soho'],
+            ['Stikwel Water-Based Wood Glue - 1 kg Jar', 'Hardware', 'Stikwel'],
+            ['Stikwel Water-Based Wood Glue - 500 g Pouch', 'Hardware', 'Stikwel'],
+            ['PVC Pipe Cement - 100 cc', 'Pipes', 'Neltex'],
+            ['PVC Pipe Cement - Tall Can', 'Pipes', 'Neltex'],
+        ];
+        foreach ($variants as [$name, $category, $brand]) {
+            $this->product(['name' => $name, 'category' => $category, 'brand' => $brand]);
+        }
+
+        $catalog = $this->get(route('customer.order'))->assertOk()->viewData('products');
+        $options = fn (string $family) => array_column($catalog->firstWhere('name', $family)['variants'], 'variant_label');
+        $this->assertSame(['#12/2 (2.0 mm)', '#14/2 (1.6 mm)'], $options('PDX Wire'));
+        $this->assertSame(['3/4" x 3/4"', '1" x 1" (0.8 mm)'], $options('GI Tubular (Red)'));
+        $this->assertSame(['2" x 3" (White)', '2" x 6"'], $options('GI C-Purlin 1/4 Standard'));
+        $this->assertSame(['Small', 'Big'], $options('Toilet Bowl'));
+        $this->assertSame(['500 g Pouch', '1 kg Jar'], $options('Stikwel Water-Based Wood Glue'));
+        $this->assertSame(['100 cc', 'Tall Can'], $options('PVC Pipe Cement'));
+        $this->assertSame($catalog->flatMap(fn ($group) => $group['variants'])->count(), count($variants));
+        $this->assertNotNull($catalog->firstWhere('name', 'GI Tubular (Yellow) 2" x 3" (1.2 mm)'));
+        $this->assertNotNull($catalog->firstWhere('name', 'GI C-Purlin 1/4 Substandard (Makapal) 2" x 3"'));
+        $this->assertNotNull($catalog->firstWhere('name', 'Toilet Flush Set'));
     }
 
     public function test_customer_catalog_groups_consumable_options_with_fractional_stock(): void
@@ -436,7 +502,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
     public function test_delivery_progress_above_order_items_follows_staff_updates(): void
     {
         $data = $this->checkoutData($this->saveCart($this->product()), [
-            'fulfillment' => 'delivery', 'address' => '29 Manual Street, Silang',
+            'fulfillment' => 'delivery', 'address' => '29 Manual Street, Silang', 'delivery_landmark' => 'Blue gate',
         ]);
         $this->postJson(route('customer.checkout.store'), $data)->assertOk();
         $order = Order::sole();
@@ -445,6 +511,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
 
         $this->get(route('customer.checkout.order-status', $parameters))->assertOk()
             ->assertSeeInOrder(['Order placed', 'Preparing for delivery', 'In transit', 'Delivered', 'Order items'])
+            ->assertSeeTextInOrder(['Delivery address', '29 Manual Street, Silang', 'Landmark / directions', 'Blue gate'])
             ->assertSee('For the delivery date please call and inquire the main store.')
             ->assertSee('href="'.route('customer.more').'#contact"', false)
             ->assertDontSee($order->scheduled_at->format('M j, Y'));
@@ -548,7 +615,8 @@ class CustomerWorkflowTest extends AuthenticationTestCase
 
         $staff = Staff::create(['name' => 'Cashier', 'username' => 'payment.cashier', 'password' => 'password123',
             'role' => 'Staff', 'is_active' => true]);
-        $this->actingAs($staff, 'staff')->get('/orders')->assertOk()->assertSee($order->number)->assertSee('Online order');
+        $this->actingAs($staff, 'staff')->get('/orders')->assertOk()
+            ->assertSeeTextInOrder(['Online Orders', $order->number]);
         $this->post(route('staff.orders.payment', $order), ['request_key' => (string) Str::uuid(),
             'method' => 'Online', 'amount' => '100.00', 'reference' => 'TEST-TRANSFER-1'])->assertSessionHasNoErrors();
         $partial = $this->actingAs($this->customer, 'customer')->getJson($updates)->assertOk()
@@ -660,11 +728,14 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $parameters = ['number' => $order->number];
         $cancel = route('customer.checkout.cancel', $parameters);
         $status = route('customer.checkout.order-status', $parameters);
-        $this->get($status)->assertOk()->assertSee('Cancel order');
+        $this->get($status)->assertOk()->assertSee('aria-controls="cancel-order-dialog"', false)
+            ->assertSee('id="cancel-order-dialog"', false)->assertSee('action="'.e($cancel).'"', false)
+            ->assertSee('Keep order')->assertDontSee('return confirm(', false);
         $other = Customer::create(['name' => 'Other customer', 'is_active' => true]);
         $this->actingAs($other, 'customer')->postJson($cancel)->assertNotFound();
         $this->actingAs($this->customer, 'customer')->post($cancel)->assertRedirect($status);
-        $this->get($status)->assertOk()->assertSee('Your order has been cancelled.')->assertDontSee('Cancel order');
+        $this->get($status)->assertOk()->assertSee('Your order has been cancelled.')->assertDontSee('Cancel order')
+            ->assertDontSee('id="cancel-order-dialog"', false);
         $this->postJson($cancel)->assertUnprocessable();
         $this->assertSame(0, $product->fresh()->reserved_stock);
         $this->assertSame(10, $product->fresh()->stock);

@@ -29,18 +29,8 @@ class InventoryController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $query = Product::query();
-
-        if ($request->filled('search')) {
-
-            $query->where(
-                'name',
-                'like',
-                '%' . $request->search . '%'
-            );
-        }
-
-        $products = $query
+        $filters = $request->validate(['search' => 'nullable|string|max:255']);
+        $products = Product::matchingSearch($filters['search'] ?? null)
             ->latest()
             ->paginate(15, ['*'], 'inventory_products_page')
             ->withQueryString();

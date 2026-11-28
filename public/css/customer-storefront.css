@@ -85,6 +85,20 @@ body.customer-theme .order-categories { margin-top: 0; padding-bottom: 20px; bor
 body.customer-theme .order-category { background: var(--shop-surface); color: var(--shop-ink); border-color: var(--shop-line); border-radius: 5px; }
 body.customer-theme .order-category.selected { background: var(--shop-ink); color: var(--shop-bg); border-color: var(--shop-ink); }
 body.customer-theme .product-heading { margin-top: 22px; }
+.catalog-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.catalog-sort { margin-inline-start: 8px; color: var(--shop-muted); font-size: 14px; }
+#catalogSort {
+    min-height: 44px;
+    max-width: 100%;
+    padding-inline: 10px;
+    border: 1px solid var(--shop-line);
+    border-radius: 5px;
+    background: var(--shop-surface);
+    color: var(--shop-ink);
+    font: inherit;
+    font-size: 16px;
+}
+#catalogSort:focus-visible { outline: 2px solid #1683f5; outline-offset: 2px; }
 body.customer-theme .order-products { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 body.customer-theme .product-card { border-radius: 8px; background: var(--shop-surface); border-color: var(--shop-line); box-shadow: none; }
 body.customer-theme .product-card:hover { border-color: #8c9db0; }
@@ -102,17 +116,22 @@ body.customer-theme :is(.add-product, .checkout-button, .cart-checkout-button, .
 body.customer-theme :is(.add-product, .checkout-button, .cart-checkout-button, .place-order-button):hover:not(:disabled) { background: #e9bd38; border-color: #e9bd38; color: #172d45; }
 body.customer-theme button:disabled { cursor: not-allowed; opacity: .5; }
 body.customer-theme .cart-bar { inset-inline: 0; width: min(calc(100% - 2 * var(--storefront-gutter)), 1360px); margin-inline: auto; background: var(--shop-surface); border: 1px solid var(--shop-line); box-shadow: 0 -4px 24px #00000014; }
+body.customer-theme .cart-total span { font-size: 1.0625rem; }
+body.customer-theme .cart-total strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 body.customer-theme :is(.cart-items-section, .cart-summary, .checkout-card, .checkout-summary, .info-panel, .more-hero) { border-radius: 8px; box-shadow: none; border-color: var(--shop-line); }
 body.customer-theme :is(.cart-actions, .modal-actions) { align-items: stretch; }
-body.customer-theme .cart-item-quantity button { flex: 0 0 44px; }
-body.customer-theme .cart-item-quantity { flex-wrap: wrap; }
-body.customer-theme .cart-item-quantity input { width: 7ch; min-width: 0; min-height: 44px; border: 1px solid var(--shop-line); border-radius: 8px; background: var(--shop-surface); color: var(--shop-ink); font: inherit; text-align: center; }
-.cart-quantity-feedback { flex-basis: 100%; color: var(--shop-ink); overflow-wrap: anywhere; }
+body.customer-theme .cart-item-quantity {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 7ch) 44px;
+}
+body.customer-theme .cart-item-quantity input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--shop-line); border-radius: 8px; background: var(--shop-surface); color: var(--shop-ink); font: inherit; text-align: center; }
+.cart-quantity-feedback { grid-column: 1 / -1; color: var(--shop-ink); overflow-wrap: anywhere; }
 .cart-quantity-feedback:empty { display: none; }
 .cart-import-notice { margin-bottom: 16px; padding: 12px; border-radius: 8px; background: var(--shop-soft); }
 body.customer-theme .cart-item-subtotal { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 body.customer-theme .checkout-summary { padding: 0; }
 body.customer-theme .checkout-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+body.customer-theme .customer-order-layout { grid-template-columns: minmax(0, 1fr) minmax(22rem, .65fr); }
 body.customer-theme .checkout-item > strong { text-align: end; font-variant-numeric: tabular-nums; }
 .checkout-privacy-notice { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; padding: 12px; border-radius: 6px; background: var(--shop-soft); color: var(--shop-ink); font-size: 14px; line-height: 1.45; cursor: pointer; }
 .checkout-privacy-notice input { flex: none; inline-size: 1.125rem; block-size: 1.125rem; margin: 1px 0 0; accent-color: var(--tmta-blue); }
@@ -138,16 +157,27 @@ html[data-theme="dark"] .customer-order-confirmation { border-color: #518568; ba
 .customer-order-progress [aria-current="step"] { font-weight: 700; }
 .customer-order-progress [aria-current="step"] .customer-order-progress-marker { width: 24px; height: 24px; margin-block: 0; border: 3px solid var(--tmta-link); box-shadow: inset 0 0 0 3px var(--shop-surface); background: var(--tmta-link); }
 .customer-orders a:not(.dashboard-page) { color: var(--tmta-link); text-underline-offset: 3px; }
-.customer-order-summary p { font-size: 14px; line-height: 1.5; }
+.customer-order-summary.checkout-card { padding: clamp(22px, 2.5vw, 34px); }
+.customer-order-summary h2 { font-size: 1.5rem; line-height: 1.25; }
+.customer-order-summary p { font-size: 1rem; line-height: 1.6; }
 .customer-order-summary .customer-delivery-contact a { text-decoration: underline !important; }
-.customer-order-summary dl { margin-block: 16px; }
-.customer-order-summary dd { margin: 0 0 0 auto; text-align: end; font-variant-numeric: tabular-nums; }
+.customer-order-summary dl { margin-block: 20px; }
+.customer-order-summary .checkout-summary-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: start; gap: 12px; color: var(--shop-muted); font-size: 1rem; line-height: 1.45; }
+.customer-order-summary dd { margin: 0; color: var(--shop-ink); text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.customer-order-summary dd strong { font-size: 1.125rem; }
 .customer-order-summary [data-show-online-payment] { min-height: 44px; align-items: center; }
 .customer-order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .customer-order-actions [data-cancel-order] { min-height: 44px; color: var(--tmta-action); }
 .customer-order-payment-state { display: block; margin-top: 4px; color: var(--shop-muted); }
-.customer-order-address { margin-top: 18px; overflow-wrap: anywhere; }
-.customer-order-address p { white-space: pre-line; }
+.customer-order-address { display: grid; gap: 14px; margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--shop-line); overflow-wrap: anywhere; }
+.customer-order-address dt { margin-bottom: 4px; color: var(--shop-ink); font-weight: 700; }
+.customer-order-address dd { margin: 0; line-height: 1.5; white-space: pre-line; }
+.order-cancel-dialog .service-dialog-header { padding-inline-end: 22px; }
+.order-cancel-dialog .service-dialog-content { font-size: 1rem; }
+.order-cancel-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.order-cancel-actions .dashboard-page { min-height: 44px; align-items: center; }
+body.customer-theme .order-cancel-actions .order-cancel-confirm { border-color: var(--tmta-action); background: var(--tmta-action); color: #fff; }
+body.customer-theme .order-cancel-actions .order-cancel-confirm:hover { border-color: var(--tmta-action-hover); background: var(--tmta-action-hover); color: #fff; }
 .online-payment-dialog { width: min(760px, calc(100% - 32px)); }
 .online-payment-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; margin: 0 0 16px; }
 .online-payment-summary dt { font-size: 13px; color: var(--shop-muted); }
@@ -243,5 +273,7 @@ html[data-theme="dark"] .customer-order-confirmation { border-color: #518568; ba
     body.customer-theme .cart-item :is(.cart-item-quantity, .cart-item-subtotal) { grid-column: 1 / -1; }
     .checkout-login-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     html body.customer-theme .checkout-login-actions :is(button, a.storefront-login) { width: 100%; min-height: 44px; height: 100%; }
+    .order-cancel-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .order-cancel-actions .dashboard-page { justify-content: center; padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { body.customer-theme .category-card { transition: none; } }

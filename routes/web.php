@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\PurchaseOrderController;
 
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductSuggestionController;
 use App\Http\Controllers\SalesController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\ReportsController;
@@ -39,6 +40,8 @@ use App\Http\Controllers\Auth\PasswordRecoveryController;
 Route::get('/', [CustomerWorkspaceController::class, 'storefront'])->name('home');
 
 Route::get('/order', [CustomerWorkspaceController::class, 'browse'])->name('storefront.order');
+Route::get('/order/suggestions', ProductSuggestionController::class)
+    ->middleware('throttle:product-suggestions')->name('storefront.product-suggestions');
 Route::get('/more', fn () => auth('customer')->check()
     ? redirect()->route('customer.more')
     : view('customer.more', ['guestStorefront' => true]))->name('storefront.more');
@@ -162,6 +165,9 @@ Route::middleware([
 
     Route::get('/product-management', [ProductController::class, 'index'])
         ->name('product.management');
+
+    Route::get('/products/suggestions', ProductSuggestionController::class)
+        ->middleware('throttle:product-suggestions')->name('products.product-suggestions');
 
     Route::post('/products/store', [ProductController::class, 'store'])
         ->name('products.store');
@@ -295,6 +301,9 @@ Route::post('/sales/receipt/{receipt}/receive-payment', [SalesController::class,
         Route::get('/inventory-management', [InventoryController::class, 'index'])
             ->name('inventory.management');
 
+        Route::get('/inventory/suggestions', ProductSuggestionController::class)
+            ->middleware('throttle:product-suggestions')->name('inventory.product-suggestions');
+
         Route::post('/inventory-management/receive-stock', [InventoryController::class, 'receiveStock'])
             ->name('inventory.updateStock');
 
@@ -306,17 +315,8 @@ Route::post('/sales/receipt/{receipt}/receive-payment', [SalesController::class,
 
         Route::get('/inventory', function (Request $request) {
 
-            $query = Product::query();
-
-            if ($request->search) {
-                $query->where(
-                    'name',
-                    'like',
-                    '%' . $request->search . '%'
-                );
-            }
-
-            $products = $query->latest()->get();
+            $filters = $request->validate(['search' => 'nullable|string|max:255']);
+            $products = Product::matchingSearch($filters['search'] ?? null)->latest()->get();
 
             return view('admin.inventory', compact('products'));
 
@@ -456,6 +456,9 @@ Route::middleware([
     Route::get('/customer/order', [CustomerWorkspaceController::class, 'order'])
         ->name('customer.order');
 
+    Route::get('/customer/order/suggestions', ProductSuggestionController::class)
+        ->middleware('throttle:product-suggestions')->name('customer.order.product-suggestions');
+
     Route::put('/customer/order/cart', [CustomerWorkspaceController::class, 'updateCart'])
         ->name('customer.order.cart.update');
 
@@ -522,12 +525,18 @@ Route::middleware([
 
     Route::get('/dashboardstaff', [StaffDashboardController::class, 'index'])
         ->name('dashboardstaff');
+    Route::get('/staff/dashboard/inventory-alerts', [StaffDashboardController::class, 'inventoryAlerts'])
+        ->withoutMiddleware('activity.logger')
+        ->name('staff.dashboard.inventory-alerts');
 
     Route::get('/orders', [StaffWorkspaceController::class, 'orders'])
         ->name('orders');
 
     Route::get('/pos', [StaffWorkspaceController::class, 'pos'])
         ->name('pos');
+
+    Route::get('/pos/suggestions', ProductSuggestionController::class)
+        ->middleware('throttle:product-suggestions')->name('pos.product-suggestions');
 
     Route::get('/staff/catalog', [StaffWorkspaceController::class, 'catalog'])
         ->name('staff.catalog');
@@ -561,6 +570,9 @@ Route::middleware([
 
     Route::get('/staff/inventory', [StaffWorkspaceController::class, 'inventory'])
         ->name('staff.inventory');
+
+    Route::get('/staff/inventory/suggestions', ProductSuggestionController::class)
+        ->middleware('throttle:product-suggestions')->name('staff.inventory.product-suggestions');
 
     Route::get('/staff/orders/{order}', [StaffWorkspaceController::class, 'show'])
         ->name('staff.orders.show');

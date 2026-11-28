@@ -18,19 +18,10 @@ class ProductController extends Controller
             'search' => ['nullable', 'string', 'max:255'],
             'category' => ['nullable', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', 'in:Available,Low Stock,Out of Stock'],
+            'status' => ['nullable', 'in:Available,Low Stock,Out of Stock,Price pending'],
         ]);
 
-        $query = Product::query();
-
-        if (! empty($filters['search'])) {
-            $search = $filters['search'];
-            $query->where(function ($query) use ($search) {
-                $query->where('name', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%")
-                    ->orWhere('brand', 'like', "%{$search}%");
-            });
-        }
+        $query = Product::matchingSearch($filters['search'] ?? null);
 
         if (! empty($filters['category'])) {
             $query->where('category', $filters['category']);
@@ -46,12 +37,14 @@ class ProductController extends Controller
             }
         }
 
-        if (($filters['status'] ?? null) === 'Out of Stock') {
-            $query->where('stock', '<=', 0);
+        if (($filters['status'] ?? null) === 'Price pending') {
+            $query->where('price_pending', true)->where('price', '<=', 0);
+        } elseif (($filters['status'] ?? null) === 'Out of Stock') {
+            $query->sellable()->where('stock', '<=', 0);
         } elseif (($filters['status'] ?? null) === 'Low Stock') {
-            $query->where('stock', '>', 0)->whereRaw('stock <= reorder_threshold');
+            $query->sellable()->where('stock', '>', 0)->whereRaw('stock <= reorder_threshold');
         } elseif (($filters['status'] ?? null) === 'Available') {
-            $query->whereRaw('stock > reorder_threshold');
+            $query->sellable()->whereRaw('stock > reorder_threshold');
         }
 
         $products = $query->orderBy('name')
@@ -80,12 +73,7 @@ class ProductController extends Controller
         return response()->view('admin.product-management', [
             'products' => $products,
             'editingProduct' => $editingId ? Product::find($editingId) : null,
-            'filterCategories' => collect(['Tools', 'Electrical', 'Hardware', 'Paint', 'Pipes', 'Construction Materials'])
-                ->merge($filterCategories)
-                ->filter()
-                ->unique()
-                ->sort()
-                ->values(),
+            'filterCategories' => $filterCategories,
             'filterBrands' => $filterBrands->sort()->values(),
             'totalProducts' => Product::count(),
         ])

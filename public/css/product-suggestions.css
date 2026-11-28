@@ -1,0 +1,31 @@
+.product-suggestions {
+    position: fixed;
+    z-index: 1200;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #172d45;
+    box-shadow: 0 8px 22px #10213d26;
+    font: 600 14px/1.4 Arial, sans-serif;
+}
+
+.product-suggestions li {
+    padding: 8px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.product-suggestions li:hover,
+.product-suggestions li[aria-selected="true"] { background: #edf2f6; }
+.product-suggestions small { display: block; color: #52667c; font-weight: 400; }
+
+html[data-theme="dark"] .product-suggestions { background: #1a293d; color: #e1eafb; border-color: #425d7b; }
+html[data-theme="dark"] .product-suggestions li:is(:hover, [aria-selected="true"]) { background: #29415e; }
+html[data-theme="dark"] .product-suggestions small { color: #a9bad2; }

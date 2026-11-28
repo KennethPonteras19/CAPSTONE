@@ -64,24 +64,22 @@
     </section>
 
     {{-- SALES SUMMARY --}}
-    <section class="ui-metrics">
+    <section class="ui-metrics sales-summary">
 
         <x-metric label="Orders Today" :value="number_format($todayOrders)" tone="info" icon="fa-receipt" hint="Distinct receipts created today" />
 
         <x-metric label="Sales Revenue Today" :value="'₱'.number_format($todayRevenue, 2)" tone="success" icon="fa-peso-sign" hint="Total recorded sales value today" />
 
-        <x-metric label="Payments Collected Today" :value="'₱'.number_format($paymentsCollected, 2)" tone="success" icon="fa-circle-check" hint="Payments recorded against today&#039;s sales" />
+        <x-metric label="Payments Collected Today" :value="'₱'.number_format($paymentsCollected, 2)" tone="success" icon="fa-circle-check" hint="Payments recorded against today's sales" />
 
-        <x-metric label="Outstanding Balance Today" :value="'₱'.number_format($outstandingBalance, 2)" tone="warning" icon="fa-clock" hint="Remaining balance on today&#039;s sales" />
+        <x-metric label="Outstanding Balance Today" :value="'₱'.number_format($outstandingBalance, 2)" tone="warning" icon="fa-clock" hint="Remaining balance on today's sales" />
 
     </section>
 
-    <section class="ui-metrics">
+    <section class="ui-metrics sales-summary">
         <x-metric label="Average Order Value Today" :value="'₱'.number_format($averageOrder, 2)" icon="fa-chart-line" />
 
-        <x-metric label="Top Product by Quantity" :value="$topProduct ?: 'No sales yet'" icon="fa-box" />
-
-        <x-metric label="Top Staff by Recorded Sales" :value="$topStaff ?: 'No sales yet'" icon="fa-user" />
+        <x-metric class="sales-top-product" label="Top Product by Quantity" :value="$topProduct ?: 'No sales yet'" icon="fa-box" />
     </section>
 
     {{-- TRANSACTIONS --}}

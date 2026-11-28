@@ -14,6 +14,15 @@
     <label>From<input type="date" name="from" value="{{ request('from') }}"></label><label>To<input type="date" name="to" value="{{ request('to') }}"></label>
     <button>Filter</button>@moduleRoute('staff', 'orders')<a href="{{ route('orders') }}">Reset</a>@endmoduleRoute
 </form>
-<section class="panel">@include('staff.partials.order-table')@include('staff.partials.pagination', ['paginator' => $orders])</section>
+<section class="panel" aria-labelledby="regular-orders-heading">
+    <h2 id="regular-orders-heading">Regular Orders</h2>
+    @include('staff.partials.order-table')
+    @include('staff.partials.pagination', ['paginator' => $orders, 'paginationLabel' => 'Regular orders pages'])
+</section>
+<section class="panel" id="online-orders" aria-labelledby="online-orders-heading">
+    <h2 id="online-orders-heading">Online Orders</h2>
+    @include('staff.partials.order-table', ['orders' => $onlineOrders, 'showOrderSource' => false])
+    @include('staff.partials.pagination', ['paginator' => $onlineOrders, 'paginationLabel' => 'Online orders pages'])
+</section>
 </div>
 @endsection

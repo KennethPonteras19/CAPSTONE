@@ -112,6 +112,7 @@
         </section>
 
         <!-- PRODUCT CATEGORIES -->
+        @if($departments->isNotEmpty())
         <section class="categories" id="departments">
 
             <div class="section-heading">
@@ -125,93 +126,21 @@
             </div>
 
 
-            <!-- CATEGORY GRID -->
             <div class="category-grid">
-
-
-                <!-- ELECTRICAL -->
-                <button
-                    class="category-card"
-                    @disabled(!$showShoppingLinks) onclick="goToCategory('Electrical')">
-
-                    <div class="category-icon electrical">
-                        @include('customer.partials.icon', ['icon' => 'Electrical'])
-                    </div>
-
-                    <h3>
-                        Electrical
-                    </h3>
-
-                    <p>
-                        Electrical supplies and equipment
-                    </p>
-
-                </button>
-
-
-                <!-- TOOLS -->
-                <button
-                    class="category-card"
-                    @disabled(!$showShoppingLinks) onclick="goToCategory('Tools')">
-
-                    <div class="category-icon tools">
-                        @include('customer.partials.icon', ['icon' => 'Tools'])
-                    </div>
-
-                    <h3>
-                        Tools
-                    </h3>
-
-                    <p>
-                        Tools and equipment
-                    </p>
-
-                </button>
-
-
-                <!-- HARDWARE -->
-                <button
-                    class="category-card"
-                    @disabled(!$showShoppingLinks) onclick="goToCategory('Hardware')">
-
-                    <div class="category-icon hardware">
-                        @include('customer.partials.icon', ['icon' => 'Hardware'])
-                    </div>
-
-                    <h3>
-                        Hardware
-                    </h3>
-
-                    <p>
-                        Construction hardware
-                    </p>
-
-                </button>
-
-
-                <!-- CONSTRUCTION MATERIALS -->
-                <button
-                    class="category-card"
-                    @disabled(!$showShoppingLinks) onclick="goToCategory('Construction Materials')">
-
-                    <div class="category-icon others">
-                        @include('customer.partials.icon', ['icon' => 'Others'])
-                    </div>
-
-                    <h3>
-                        Construction Materials
-                    </h3>
-
-                    <p>
-                        Cement, concrete blocks, and other building supplies
-                    </p>
-
-                </button>
-
-
+                @foreach($departments as $department)
+                    @php($icon = in_array($department, ['Electrical', 'Tools', 'Hardware'], true) ? $department : 'Others')
+                    <button type="button" class="category-card" @disabled(!$showShoppingLinks)
+                        @if($showShoppingLinks) data-department-url="{{ route($orderRoute, ['category' => $department]) }}" @endif>
+                        <div class="category-icon {{ strtolower($icon) }}">
+                            @include('customer.partials.icon', ['icon' => $icon])
+                        </div>
+                        <h3>{{ $department }}</h3>
+                    </button>
+                @endforeach
             </div>
 
         </section>
+        @endif
 
     </main>
 
@@ -276,13 +205,9 @@
     startRotation();
 })();
 
-function goToCategory(category) {
-
-    window.location.href =
-        "{{ route($orderRoute) }}?category=" +
-        encodeURIComponent(category);
-
-}
+document.querySelectorAll('[data-department-url]').forEach(button => {
+    button.addEventListener('click', () => window.location.assign(button.dataset.departmentUrl));
+});
 
 </script>
 

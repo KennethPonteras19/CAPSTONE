@@ -10,4 +10,12 @@ return [
         'products/SD3Ycs3te9t4T6J1CsmWb5ABEaumTwaIVWX9o6QU.png' => 'images/products/steel-bars-cutout.png',
         'products/GXt83y9lgNYDm89RECkJRn91ceRTA6MaSdZUS3CQ.png' => 'images/products/steel-bars-cutout.png',
     ],
+
+    // Show a matching product-family photo for each brand using the original shared THHN photo.
+    'customer_thhn_photos' => [
+        'phelps dodge' => 'images/products/catalog-reference/thhn-phelps-dodge.jpg',
+        'omega' => 'images/products/catalog-reference/thhn-omega.jpg',
+        'boston' => 'images/products/catalog-reference/thhn-boston.jpg',
+        'powerflex' => 'images/products/catalog-reference/thhn-powerflex.jpg',
+    ],
 ];

@@ -4,6 +4,8 @@
     const message = document.querySelector('[data-order-update-message]');
     const dialog = document.querySelector('[data-online-payment-dialog]');
     const paymentButton = '[data-show-online-payment]';
+    const cancelDialog = document.querySelector('[data-cancel-order-dialog]');
+    const cancelButton = '[data-cancel-order]';
     const referencePanel = dialog?.querySelector('[data-payment-reference-panel]');
     const referenceForm = referencePanel?.querySelector('[data-payment-reference-form], [data-payment-screenshot-form]');
     const referenceClock = referencePanel?.querySelector('[data-reference-deadline]');
@@ -36,6 +38,15 @@
             window.history.replaceState(window.history.state, '', url);
             dialog.showModal();
         }
+    }
+
+    if (cancelDialog) {
+        region.addEventListener('click', event => {
+            if (event.target.closest(cancelButton) && !cancelDialog.open) cancelDialog.showModal();
+        });
+        cancelDialog.addEventListener('close', () => {
+            (region.querySelector(cancelButton) ?? region.querySelector('[data-order-status]'))?.focus({preventScroll: true});
+        });
     }
 
     function updateReferenceClock() {
@@ -120,7 +131,7 @@
 
         const focused = document.activeElement;
         const focusedLink = region.contains(focused) && focused.matches('a') ? focused.href : null;
-        const focusedAction = region.contains(focused) && [paymentButton, '[data-cancel-order]'].find(selector => focused.matches(selector));
+        const focusedAction = region.contains(focused) && [paymentButton, cancelButton].find(selector => focused.matches(selector));
         region.replaceChildren(template.content);
 
         if (focusedLink) {
@@ -140,6 +151,8 @@
                 dialog.close();
             }
         }
+
+        if (cancelDialog?.open && !region.querySelector(cancelButton)) cancelDialog.close();
 
         const status = region.querySelector('[data-order-status]')?.textContent;
         const payment = region.querySelector('[data-order-payment]')?.textContent;
@@ -162,9 +175,10 @@
                 message.textContent = 'Live updates ended. Reload the page to check your access.';
                 message.classList.remove('storefront-sr-only');
                 region.querySelector(paymentButton)?.remove();
-                region.querySelector('[data-cancel-order]')?.closest('form')?.remove();
+                region.querySelector(cancelButton)?.remove();
                 window.clearInterval(referenceCountdown);
                 if (dialog?.open) dialog.close();
+                if (cancelDialog?.open) cancelDialog.close();
                 return;
             }
             if (response.ok && !document.hidden) {
