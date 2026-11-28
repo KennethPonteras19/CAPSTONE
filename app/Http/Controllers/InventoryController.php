@@ -182,6 +182,7 @@ class InventoryController extends Controller
             ],
 
             'destination' => ['nullable', 'in:store,warehouse'],
+            'store_price' => ['exclude_if:destination,warehouse', 'nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
 
             'purchase_order_id' => [
                 'required',
@@ -290,6 +291,11 @@ class InventoryController extends Controller
                 $warehouse->increment('quantity', $validated['quantity']);
             } else {
                 $product->stock += $validated['quantity'];
+
+                if (isset($validated['store_price'])) {
+                    $product->price = $validated['store_price'];
+                    $product->price_pending = false;
+                }
             }
 
 

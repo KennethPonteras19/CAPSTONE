@@ -482,29 +482,28 @@ class CustomerOrderService
                     $this->fail('An item is unavailable or has insufficient stock. Return to your cart and review it.');
                 }
             }
-            $fee = $data['fulfillment'] === 'delivery' ? StaffOrderService::cents(config('customer.delivery_fee')) : 0;
-            if ($subtotal + $fee > 9999999999) {
+            if ($subtotal > 9999999999) {
                 $this->fail('Order total exceeds the supported amount.');
             }
-            $schedule = $data['date'].' '.$data['time'].':00';
+            $delivery = $data['fulfillment'] === 'delivery';
+            $schedule = $data['date'].' '.($delivery ? '00:00' : $data['time']).':00';
             $placedAt = now();
-            $deadline = $data['payment_method'] === 'Online' && $subtotal + $fee > 0
+            $deadline = ! $delivery && $data['payment_method'] === 'Online' && $subtotal > 0
                 ? $placedAt->copy()->addMinutes(config('customer.payment_reference_minutes'))
                 : null;
             $order = Order::create([
                 'number' => 'ORD-'.now()->format('Ymd').'-'.strtoupper((string) Str::ulid()),
                 'request_key' => $data['request_key'], 'staff_name' => 'Customer order',
                 'customer_id' => $customer->id, 'customer_name' => $data['name'], 'phone' => $data['phone'],
-                'address' => $data['fulfillment'] === 'delivery' ? $data['address'] : null,
-                'delivery_landmark' => $data['fulfillment'] === 'delivery' ? ($data['delivery_landmark'] ?? null) : null,
-                'type' => $data['fulfillment'] === 'delivery' ? 'Delivery' : 'Pickup',
-                'status' => 'Pending', 'payment_method' => $data['payment_method'], 'payment_status' => $subtotal + $fee > 0 ? 'Unpaid' : 'Paid',
-                'subtotal' => $subtotal / 100, 'delivery_fee' => $fee / 100,
-                'total_amount' => ($subtotal + $fee) / 100, 'paid_amount' => 0,
+                'address' => $delivery ? $data['address'] : null,
+                'delivery_landmark' => $delivery ? ($data['delivery_landmark'] ?? null) : null,
+                'type' => $delivery ? 'Delivery' : 'Pickup', 'delivery_details_pending' => $delivery,
+                'status' => 'Pending', 'payment_method' => $data['payment_method'], 'payment_status' => $subtotal > 0 ? 'Unpaid' : 'Paid',
+                'subtotal' => $subtotal / 100, 'delivery_fee' => 0,
+                'total_amount' => $subtotal / 100, 'paid_amount' => 0,
                 'placed_at' => $placedAt, 'scheduled_at' => $schedule, 'stock_reserved' => true,
                 'payment_reference_due_at' => $deadline,
-                // The existing staff receipt already displays notes.
-                'notes' => 'Customer scheduled '.$data['fulfillment'].' for '.$data['date'].' at '.$data['time'].'.',
+                'notes' => $delivery ? null : 'Customer scheduled pickup for '.$data['date'].' at '.$data['time'].'.',
             ]);
             $order->items()->createMany($lines);
             foreach ($lines as $line) {

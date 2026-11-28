@@ -253,7 +253,7 @@
 
                         <p class="schedule-description">
 
-                            Select your preferred delivery date.
+                            Choose a tentative delivery date. The store will confirm the date and delivery fee after you place your order.
 
                         </p>
 
@@ -499,12 +499,6 @@
                 );
 
 
-            const deliveryFeeElement =
-                document.getElementById(
-                    "deliveryFee"
-                );
-
-
             const totalElement =
                 document.getElementById(
                     "checkoutTotal"
@@ -533,10 +527,6 @@
 
 
                 subtotalElement.textContent =
-                    "₱0.00";
-
-
-                deliveryFeeElement.textContent =
                     "₱0.00";
 
 
@@ -614,39 +604,14 @@
 
 
 
-            let deliveryFee = 0;
-
-
-
-            if (
-                fulfillmentMethod ===
-                "delivery"
-            ) {
-
-                deliveryFee = {{ \Illuminate\Support\Js::from($deliveryFee) }};
-
-            }
-
-
-
-            const total =
-                subtotal + deliveryFee;
-
-
-
             subtotalElement.textContent =
                 "₱" +
                 subtotal.toFixed(2);
 
 
-            deliveryFeeElement.textContent =
-                "₱" +
-                deliveryFee.toFixed(2);
-
-
             totalElement.textContent =
                 "₱" +
-                total.toFixed(2);
+                subtotal.toFixed(2);
 
         }
 
@@ -1050,7 +1015,7 @@
                     address: fulfillmentMethod === 'delivery' ? document.getElementById('address').value.trim() : null,
                     delivery_landmark: fulfillmentMethod === 'delivery' ? document.getElementById('deliveryLandmarks').value.trim() : null,
                     date: document.getElementById(fulfillmentMethod + 'Date').value,
-                    time: '08:00',
+                    ...(fulfillmentMethod === 'pickup' ? {time: '08:00'} : {}),
                     items: cart.map(item => ({
                         item_type: item.item_type, item_id: item.id, quantity: item.quantity,
                         sale_unit: item.sale_unit || 'unit', expected_price: item.price

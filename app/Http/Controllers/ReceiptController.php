@@ -121,7 +121,8 @@ class ReceiptController extends Controller
             $payment = $order->payments->firstWhere('id', $data['payment']);
             abort_unless($payment, 404);
             $previousPaid = $order->payments->where('id', '<', $payment->id)->sum('amount');
-            $previousBalance = max(0, round($order->total_amount - $previousPaid, 2));
+            $paymentTotal = $payment->order_total_at_payment ?? $order->total_amount;
+            $previousBalance = max(0, round($paymentTotal - $previousPaid, 2));
             $remainingBalance = max(0, round($previousBalance - $payment->amount, 2));
         }
 

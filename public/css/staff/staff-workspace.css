@@ -1030,6 +1030,8 @@ a.inventory-alert-product:hover {
     min-width: 0;
 }
 
+.order-detail-panel .order-items .table-scroll { min-height: 0; }
+
 .order-summary {
     align-content: start;
     gap: 10px;
@@ -1047,6 +1049,18 @@ a.inventory-alert-product:hover {
     margin: 10px 0 0;
     font-size: 13px;
 }
+
+.order-delivery-fee { align-items: center; }
+.order-delivery-fee input { width: 8rem; max-width: 100%; text-align: end; }
+.order-delivery-schedule { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.order-delivery-schedule h3 { margin-bottom: 12px; font-size: 1.25rem; }
+.order-delivery-schedule form { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.order-delivery-schedule input[type="date"] { width: 12rem; max-width: 100%; font-size: 1rem; }
+.order-item-discount { width: 7.5rem; text-align: end; }
+.order-discount-hint { margin-top: 12px; }
+.order-payment-panel [data-payment-reference-field][hidden] { display: none; }
+.order-detail-print { display: none; }
+@media print { .order-detail-print { display: inline; } }
 
 .order-management-grid {
     align-items: start;

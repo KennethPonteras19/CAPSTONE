@@ -272,6 +272,69 @@ class StaffWorkflowTest extends TestCase
         $this->get('/transactions?payment_status=Partial')->assertOk()->assertDontSee($order->number);
     }
 
+    public function test_staff_can_save_item_discounts_on_an_order_with_a_partial_payment(): void
+    {
+        $first = $this->product(['price' => 100]);
+        $second = $this->product(['name' => 'Steel', 'price' => 50]);
+        $this->postJson(route('pos.checkout'), $this->payload($first, [
+            'customer_id' => $this->customer()->id, 'amount_tendered' => 100,
+            'items' => [['product_id' => $first->id, 'quantity' => 2, 'discount_percent' => 10],
+                ['product_id' => $second->id, 'quantity' => 1]],
+        ]))->assertOk();
+        $order = Order::sole();
+        [$firstItem, $secondItem] = $order->items()->orderBy('id')->get()->all();
+        $payment = $order->payments()->sole();
+        $payment->update(['order_total_at_payment' => null]);
+        $url = route('staff.orders.discounts', $order);
+
+        $this->get(route('staff.orders.show', $order))->assertOk()->assertSee('Total Discount')
+            ->assertSee('name="discounts['.$firstItem->id.']"', false)->assertSee('Press Enter to save discounts.')
+            ->assertDontSee('>Save discounts</button>', false);
+
+        $data = ['version' => $order->version, 'discounts' => [$firstItem->id => '30.25', $secondItem->id => '5.50']];
+        $this->patch($url, $data)->assertSessionHasNoErrors();
+        $this->assertSame('35.75', $order->refresh()->discount_amount);
+        $this->assertSame('214.25', $order->total_amount);
+        $this->assertEquals(114.25, $order->balance);
+        $this->assertSame('Partial', $order->payment_status);
+        $this->assertEquals(169.75, $firstItem->refresh()->total_amount);
+        $this->assertEquals(44.50, $secondItem->refresh()->total_amount);
+        $this->assertEquals(214.25, Sale::sum('total_amount'));
+        $this->assertEquals(100, Sale::sum('paid_amount'));
+        $this->assertEquals(230, $payment->refresh()->order_total_at_payment);
+        $this->get(route('staff.receipts.show', ['order' => $order, 'template' => 'payment', 'payment' => $payment->id]))
+            ->assertOk()->assertViewHas('previousBalance', 230.0)->assertViewHas('remainingBalance', 130.0);
+
+        $this->patchJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('order');
+        $this->patchJson($url, ['version' => $order->version, 'discounts' => [99999999 => '5.00']])
+            ->assertUnprocessable()->assertJsonValidationErrors('discounts');
+        $this->patchJson($url, ['version' => $order->version, 'discounts' => [$firstItem->id => '200.01']])
+            ->assertUnprocessable()->assertJsonValidationErrors('discounts.'.$firstItem->id);
+        $this->patchJson($url, ['version' => $order->version, 'discounts' => [$firstItem->id => '180', $secondItem->id => '50']])
+            ->assertUnprocessable()->assertJsonValidationErrors('order');
+        $this->assertEquals(30.25, $firstItem->refresh()->discount_amount);
+        $this->assertSame('214.25', $order->fresh()->total_amount);
+    }
+
+    public function test_staff_payment_reference_is_required_only_for_online_payments(): void
+    {
+        $this->postJson(route('pos.checkout'), $this->payload($this->product(), [
+            'customer_id' => $this->customer()->id, 'amount_tendered' => 25,
+        ]))->assertOk();
+        $order = Order::sole();
+        $url = route('staff.orders.payment', $order);
+        $payment = ['request_key' => (string) Str::uuid(), 'amount' => 40];
+
+        $html = $this->get(route('staff.orders.show', $order))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-payment-reference-field\s+hidden\b/', $html);
+        $this->postJson($url, $payment + ['method' => 'Online'])->assertUnprocessable()->assertJsonValidationErrors('reference');
+        $this->post($url, $payment + ['method' => 'Cash', 'reference' => 'NOT-APPLICABLE'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('order_payments', ['request_key' => $payment['request_key'], 'reference' => null]);
+        $this->post($url, ['request_key' => (string) Str::uuid(), 'amount' => 40, 'method' => 'Online', 'reference' => 'ONLINE-REF'])
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('order_payments', ['order_id' => $order->id, 'method' => 'Online', 'reference' => 'ONLINE-REF']);
+    }
+
     public function test_unpaid_cancellation_releases_stock_once_and_removes_revenue(): void
     {
         $product = $this->product(['stock' => 2, 'status' => 'Low Stock']);

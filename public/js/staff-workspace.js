@@ -33,6 +33,27 @@
     let dirty = false;
     document.addEventListener('input', () => { dirty = true; });
     document.addEventListener('change', () => { dirty = true; });
+    document.querySelectorAll('[data-discount-on-enter]').forEach(input => {
+        input.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || event.isComposing) return;
+            event.preventDefault();
+            if (!event.repeat) input.form.requestSubmit();
+        });
+    });
+    document.querySelectorAll('[data-record-payment]').forEach(form => {
+        const method = form.elements.method;
+        const reference = form.elements.reference;
+        const field = form.querySelector('[data-payment-reference-field]');
+        const updateReference = () => {
+            const online = method.value === 'Online';
+            field.hidden = !online;
+            reference.disabled = !online;
+            reference.required = online;
+        };
+        method.addEventListener('change', updateReference);
+        window.addEventListener('pageshow', updateReference);
+        updateReference();
+    });
     document.querySelectorAll('[data-print]').forEach(button => button.addEventListener('click', () => window.print()));
     document.querySelectorAll('form[data-confirm]').forEach(form => form.addEventListener('submit', event => {
         if (!window.confirm(form.dataset.confirm)) event.preventDefault();

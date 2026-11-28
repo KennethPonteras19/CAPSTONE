@@ -439,7 +439,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->get($statusUrl)->assertOk()->assertSee($order->number)->assertSee('Cash · Unpaid')
             ->assertSeeInOrder(['Order placed', 'Preparing order', 'Ready for pickup', 'Picked up', 'Order items'])
             ->assertSeeInOrder(['Pickup date', $order->scheduled_at->format('M j, Y')])
-            ->assertDontSee('For the delivery date please call and inquire the main store.')
+            ->assertDontSee('Tentative delivery date')
             ->assertDontSee('In transit')
             ->assertDontSee('id="online-payment-dialog"', false);
         $this->get(route('customer.checkout.orders'))->assertOk()->assertSee($statusUrl)
@@ -475,17 +475,20 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             ->assertSee('Cash · Paid')->assertSee('Completed');
     }
 
-    public function test_delivery_fee_and_address_are_saved_and_cancellation_releases_stock(): void
+    public function test_tentative_delivery_has_zero_fee_and_cancellation_releases_stock(): void
     {
         $product = $this->product();
         $this->get(route('customer.checkout'))->assertOk()->assertSee('id="address"', false)
             ->assertSee('id="deliveryLandmarks"', false)->assertDontSee('<iframe', false);
         $data = $this->checkoutData($this->saveCart($product), ['fulfillment' => 'delivery', 'address' => 'Delivery address',
-            'delivery_landmark' => 'Blue gate', 'delivery_fee' => 0]);
+            'delivery_landmark' => 'Blue gate', 'delivery_fee' => 900]);
+        unset($data['time']);
         $this->postJson('/customer/checkout', $data)->assertOk();
         $order = Order::firstOrFail();
-        $this->assertEquals('250.50', $order->total_amount);
-        $this->assertEquals('50.00', $order->delivery_fee);
+        $this->assertSame('200.50', $order->total_amount);
+        $this->assertSame('0.00', $order->delivery_fee);
+        $this->assertTrue($order->delivery_details_pending);
+        $this->assertSame($data['date'].' 00:00:00', $order->scheduled_at->toDateTimeString());
         $this->assertSame('Delivery address', $order->address);
         $this->assertSame('Blue gate', $order->delivery_landmark);
         $this->assertSame(10, $product->fresh()->stock);
@@ -512,10 +515,29 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->get(route('customer.checkout.order-status', $parameters))->assertOk()
             ->assertSeeInOrder(['Order placed', 'Preparing for delivery', 'In transit', 'Delivered', 'Order items'])
             ->assertSeeTextInOrder(['Delivery address', '29 Manual Street, Silang', 'Landmark / directions', 'Blue gate'])
-            ->assertSee('For the delivery date please call and inquire the main store.')
+            ->assertSeeTextInOrder(['Tentative delivery date', $order->scheduled_at->format('M j, Y'), 'Delivery fee', '₱0.00'])
             ->assertSee('href="'.route('customer.more').'#contact"', false)
-            ->assertDontSee($order->scheduled_at->format('M j, Y'));
+            ->assertDontSee('08:15');
         $this->get(route('customer.more'))->assertOk()->assertSee('id="contact"', false);
+
+        $staff = Staff::create(['name' => 'Dispatcher', 'username' => 'delivery.dispatcher', 'password' => 'password123',
+            'role' => 'Staff', 'is_active' => true, 'permissions' => ['orders']]);
+        $this->actingAs($staff, 'staff')->get(route('staff.orders.show', $order))->assertOk()
+            ->assertSee('Customer requested delivery date')->assertSee('name="delivery_fee" type="text"', false)
+            ->assertDontSee('08:15');
+        $this->patchJson(route('staff.orders.status', $order), ['status' => 'Processing', 'version' => $order->version])
+            ->assertUnprocessable()->assertJsonValidationErrors('order');
+        $finalDate = today()->addDays(3);
+        $details = ['delivery_date' => $finalDate->toDateString(), 'delivery_fee' => '65.50', 'version' => $order->version];
+        $this->patch(route('staff.orders.delivery-details', $order), $details)->assertSessionHasNoErrors();
+        $this->patchJson(route('staff.orders.delivery-details', $order), $details)
+            ->assertUnprocessable()->assertJsonValidationErrors('order');
+        $this->assertFalse($order->refresh()->delivery_details_pending);
+        $this->assertSame('266.00', $order->total_amount);
+        $this->assertDatabaseHas('sales', ['order_id' => $order->id, 'total_amount' => 266]);
+        $this->actingAs($this->customer, 'customer')->getJson($updates)->assertOk()->assertJsonPath('html', fn ($html) =>
+            str_contains($html, $finalDate->format('M j, Y')) && str_contains($html, '₱65.50')
+                && str_contains($html, '₱266.00') && ! str_contains($html, 'Tentative delivery date'));
 
         $workflow = app(StaffOrderService::class);
         $workflow->changeStatus($order, 'Processing', $order->version);
@@ -524,6 +546,74 @@ class CustomerWorkflowTest extends AuthenticationTestCase
 
         $html = $this->getJson($updates)->assertOk()->json('tracking');
         $this->assertMatchesRegularExpression('/aria-current="step"\s*>\s*<span[^>]*><\/span>\s*In transit/', $html);
+    }
+
+    public function test_online_delivery_payment_opens_after_staff_updates_the_date_and_fee(): void
+    {
+        $this->freezeSecond();
+        $data = $this->checkoutData($this->saveCart($this->product()), [
+            'fulfillment' => 'delivery', 'payment_method' => 'Online', 'address' => '29 Manual Street, Silang',
+        ]);
+        unset($data['time']);
+        $placed = $this->postJson(route('customer.checkout.store'), $data)->assertOk();
+        $order = Order::sole();
+        $parameters = ['number' => $order->number];
+        $status = route('customer.checkout.order-status', $parameters);
+        $updates = route('customer.checkout.order-updates', $parameters + ['include_payment_dialog' => 1]);
+        $reference = route('customer.checkout.payment-reference', $parameters);
+        $placed->assertJsonPath('redirect', $status);
+        $this->assertNull($order->payment_reference_due_at);
+        $this->getJson($updates)->assertOk()->assertJsonPath('paymentDialog', null);
+        $this->postJson($reference, ['reference' => '00123456789'])->assertUnprocessable()->assertJsonValidationErrors('reference');
+
+        $this->travel(30)->minutes();
+        $staff = Staff::create(['name' => 'Dispatcher', 'username' => 'delivery.payment', 'password' => 'password123',
+            'role' => 'Staff', 'is_active' => true]);
+        $this->actingAs($staff, 'staff')->postJson(route('staff.orders.payment', $order), [
+            'request_key' => (string) Str::uuid(), 'method' => 'Cash', 'amount' => '100.00',
+        ])->assertUnprocessable()->assertJsonValidationErrors('order');
+        $detailsRoute = route('staff.orders.delivery-details', $order);
+        $details = ['delivery_date' => today()->addDays(2)->toDateString(), 'delivery_fee' => '80.25', 'version' => $order->version];
+        $this->patchJson($detailsRoute, array_diff_key($details, ['delivery_fee' => true]))
+            ->assertUnprocessable()->assertJsonValidationErrors('delivery_fee');
+        $this->patch($detailsRoute, $details)->assertSessionHasNoErrors();
+        $this->assertTrue($order->refresh()->payment_reference_due_at->eq(now()->addMinutes(15)));
+        $this->actingAs($this->customer, 'customer')->getJson($updates)->assertOk()
+            ->assertJsonPath('paymentDialog', fn ($html) => str_contains($html, '₱280.75') && str_contains($html, 'data-reference-deadline'));
+        $this->postJson($reference, ['reference' => '00123456789'])->assertOk();
+
+        $details = ['delivery_date' => today()->addDays(3)->toDateString(), 'version' => $order->refresh()->version];
+        $this->actingAs($staff, 'staff')->patchJson($detailsRoute, $details + ['delivery_fee' => '120.00'])
+            ->assertUnprocessable()->assertJsonValidationErrors('delivery_fee');
+        $this->patch($detailsRoute, $details)->assertSessionHasNoErrors();
+        $this->assertSame('80.25', $order->refresh()->delivery_fee);
+        $this->assertSame($details['delivery_date'], $order->scheduled_at->toDateString());
+    }
+
+    public function test_customer_order_updates_show_saved_item_discounts_and_a_revised_online_balance(): void
+    {
+        $this->freezeSecond();
+        $this->postJson(route('customer.checkout.store'), $this->checkoutData($this->saveCart($this->product()), [
+            'payment_method' => 'Online',
+        ]))->assertOk();
+        $order = Order::sole();
+        $version = $order->version;
+        $item = $order->items()->sole();
+        $staff = Staff::create(['name' => 'Discount Staff', 'username' => 'discount.staff', 'password' => 'password123',
+            'role' => 'Staff', 'is_active' => true, 'permissions' => ['orders']]);
+        $this->travel(2)->minutes();
+        $this->actingAs($staff, 'staff')->patch(route('staff.orders.discounts', $order), [
+            'version' => $version, 'discounts' => [$item->id => '29.75'],
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue($order->refresh()->payment_reference_due_at->eq(now()->addMinutes(15)));
+        $updates = route('customer.checkout.order-updates', ['number' => $order->number, 'items_version' => $version]);
+        $this->actingAs($this->customer, 'customer')->getJson($updates)->assertOk()
+            ->assertJsonPath('items', fn ($html) => str_contains($html, '₱170.75'))
+            ->assertJsonPath('html', fn ($html) => str_contains($html, 'Total discount') && str_contains($html, '₱29.75')
+                && str_contains($html, '₱170.75'))
+            ->assertJsonPath('version', $version + 1);
+        $this->getJson(route('customer.checkout.order-updates', ['number' => $order->number, 'items_version' => $version + 1]))
+            ->assertOk()->assertJsonPath('items', null);
     }
 
     public function test_delivery_address_suggestions_use_live_philippine_map_data_without_a_saved_address(): void

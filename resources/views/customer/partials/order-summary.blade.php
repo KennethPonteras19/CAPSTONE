@@ -16,20 +16,24 @@
 <section class="checkout-card customer-order-summary">
     <h2 tabindex="-1" data-order-status>{{ $order->status }}</h2>
     @if($message)<p>{{ $message }}</p>@endif
-    @if($delivery)
+    @if($delivery && $order->delivery_details_pending && $order->status !== 'Cancelled')
         <p class="customer-delivery-contact">
-            For the delivery date please call and inquire the main store.
+            The store will confirm your delivery date and fee. Your total will update once the details are saved.
             @moduleRoute('customer', 'customer.more')
-                <a href="{{ route('customer.more') }}#contact" aria-label="Click Here for store contact information">Click Here</a>
+                <a href="{{ route('customer.more') }}#contact">Contact the store</a>
             @endmoduleRoute
         </p>
     @endif
     <dl>
-        @unless($delivery)
-            <div class="checkout-summary-line"><dt>Pickup date</dt><dd>{{ $order->scheduled_at->format('M j, Y') }}</dd></div>
-        @endunless
+        <div class="checkout-summary-line">
+            <dt>{{ $delivery ? ($order->delivery_details_pending ? 'Tentative delivery date' : 'Delivery date') : 'Pickup date' }}</dt>
+            <dd>{{ $order->scheduled_at->format('M j, Y') }}</dd>
+        </div>
         <div class="checkout-summary-line"><dt>Payment</dt><dd data-order-payment>{{ $paymentMethods ?: $order->payment_method }} · {{ $order->payment_status }}</dd></div>
         <div class="checkout-summary-line"><dt>Subtotal</dt><dd>₱{{ number_format($order->subtotal, 2) }}</dd></div>
+        @if($order->discount_amount > 0)
+            <div class="checkout-summary-line"><dt>Total discount</dt><dd>−₱{{ number_format($order->discount_amount, 2) }}</dd></div>
+        @endif
         @if($delivery)
             <div class="checkout-summary-line"><dt>Delivery fee</dt><dd>₱{{ number_format($order->delivery_fee, 2) }}</dd></div>
         @endif
@@ -39,7 +43,7 @@
         @endif
     </dl>
     @if($order->isAwaitingPaymentReference())
-        <p data-payment-reference-required>Submit your payment reference by {{ $order->payment_reference_due_at->format('M j, g:i:s A') }}.</p>
+        <p data-payment-reference-required="{{ $order->payment_reference_due_at->getTimestampMs() }}">Submit your payment reference by {{ $order->payment_reference_due_at->format('M j, g:i:s A') }}.</p>
     @elseif($order->customer_payment_reference && $order->status !== 'Cancelled')
         <p data-payment-reference-submitted>Payment reference {{ $order->customer_payment_reference }} submitted.</p>
         @if($order->customer_payment_reference_screenshot)

@@ -18,6 +18,7 @@ class Order extends Model
         return ['placed_at' => 'datetime', 'completed_at' => 'datetime', 'scheduled_at' => 'datetime',
             'payment_reference_due_at' => 'datetime', 'payment_reference_submitted_at' => 'datetime',
             'payment_reference_expired_at' => 'datetime', 'stock_reserved' => 'boolean',
+            'delivery_details_pending' => 'boolean',
             'subtotal' => 'decimal:2', 'discount_amount' => 'decimal:2',
             'delivery_fee' => 'decimal:2', 'total_amount' => 'decimal:2', 'paid_amount' => 'decimal:2'];
     }
@@ -60,7 +61,26 @@ class Order extends Model
     public function hasOnlinePaymentBalance(): bool
     {
         return $this->isPlacedOnline() && $this->payment_method === 'Online'
-            && $this->status !== 'Cancelled' && $this->balance > 0;
+            && ! $this->delivery_details_pending && $this->status !== 'Cancelled' && $this->balance > 0;
+    }
+
+    public function canEditDeliveryDetails(): bool
+    {
+        return $this->isPlacedOnline() && $this->type === 'Delivery'
+            && in_array($this->status, ['Pending', 'Processing', 'Ready'], true);
+    }
+
+    public function canEditDeliveryFee(): bool
+    {
+        return $this->canEditDeliveryDetails() && (float) $this->paid_amount === 0.0
+            && $this->customer_payment_reference === null;
+    }
+
+    public function canEditItemDiscounts(): bool
+    {
+        return in_array($this->status, ['Pending', 'Processing', 'Ready', 'Out for Delivery'], true)
+            && ((float) $this->paid_amount === 0.0 || $this->balance > 0)
+            && ($this->customer_payment_reference === null || (float) $this->paid_amount > 0);
     }
 
     public function isAwaitingPaymentReference(): bool

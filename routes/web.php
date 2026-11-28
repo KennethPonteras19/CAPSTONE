@@ -580,6 +580,12 @@ Route::middleware([
     Route::patch('/staff/orders/{order}/status', [StaffWorkspaceController::class, 'status'])
         ->name('staff.orders.status');
 
+    Route::patch('/staff/orders/{order}/delivery-details', [StaffWorkspaceController::class, 'updateDeliveryDetails'])
+        ->name('staff.orders.delivery-details');
+
+    Route::patch('/staff/orders/{order}/discounts', [StaffWorkspaceController::class, 'updateItemDiscounts'])
+        ->name('staff.orders.discounts');
+
     Route::post('/staff/orders/{order}/payments', [StaffWorkspaceController::class, 'payment'])
         ->name('staff.orders.payment');
 

@@ -372,6 +372,7 @@ class StaffOrderService
                         'reference' => $data['reference'] ?? null,
                         'amount' => $paid / 100,
                         'tendered' => $tendered / 100,
+                        'order_total_at_payment' => $order->total_amount,
                     ]);
                 }
 
@@ -440,6 +441,120 @@ class StaffOrderService
         }
     }
 
+    public function updateItemDiscounts(Order $order, int $version, array $discounts): void
+    {
+        DB::transaction(function () use ($order, $version, $discounts) {
+            $order = Order::lockForUpdate()->findOrFail($order->id);
+            if ($order->version !== $version) {
+                $this->fail('This order has changed. Refresh it before updating.');
+            }
+            if (! $order->canEditItemDiscounts() || $order->paymentReferenceHasExpired()) {
+                $this->fail('Discounts can no longer be edited for this order.');
+            }
+
+            $items = $order->items()->get()->keyBy('id');
+            if (array_diff_key($discounts, $items->all())) {
+                throw ValidationException::withMessages(['discounts' => 'Discounts must belong to items in this order.']);
+            }
+
+            $totalDiscount = 0;
+            $changed = false;
+            foreach ($items as $item) {
+                $previous = self::cents($item->discount_amount);
+                $discount = isset($discounts[$item->id]) ? self::cents($discounts[$item->id]) : $previous;
+                $gross = self::cents($item->total_amount) + $previous;
+                if ($discount > $gross) {
+                    throw ValidationException::withMessages(["discounts.{$item->id}" => "The discount for {$item->name} cannot exceed its line subtotal."]);
+                }
+                $totalDiscount += $discount;
+                if ($discount === $previous) {
+                    continue;
+                }
+
+                $item->update([
+                    'discount_amount' => $discount / 100,
+                    'discount_percent' => $gross > 0 ? round($discount * 100 / $gross, 2) : 0,
+                    'total_amount' => ($gross - $discount) / 100,
+                ]);
+                $changed = true;
+            }
+            if (! $changed) {
+                return;
+            }
+
+            $total = self::cents($order->subtotal) - $totalDiscount + self::cents($order->delivery_fee);
+            $paid = self::cents($order->paid_amount);
+            if ($total < $paid) {
+                $this->fail('The new total cannot be lower than the payments already recorded.');
+            }
+
+            $deadline = $order->payment_reference_due_at;
+            if ($total !== self::cents($order->total_amount)) {
+                $order->payments()->whereNull('order_total_at_payment')
+                    ->update(['order_total_at_payment' => $order->total_amount]);
+
+                if ($order->isPlacedOnline() && $order->status === 'Pending' && $order->payment_method === 'Online'
+                    && ! $order->delivery_details_pending && $paid === 0 && $order->customer_payment_reference === null) {
+                    $deadline = $total > 0 ? now()->addMinutes(config('customer.payment_reference_minutes')) : null;
+                }
+            }
+
+            $order->update([
+                'discount_amount' => $totalDiscount / 100,
+                'total_amount' => $total / 100,
+                'payment_status' => $paid === $total ? 'Paid' : ($paid > 0 ? 'Partial' : 'Unpaid'),
+                'payment_reference_due_at' => $deadline,
+                'version' => $order->version + 1,
+            ]);
+            $this->syncSales($order);
+        }, 3);
+    }
+
+    public function updateDeliveryDetails(Order $order, array $data): void
+    {
+        DB::transaction(function () use ($order, $data) {
+            $order = Order::lockForUpdate()->findOrFail($order->id);
+
+            if ($order->version !== (int) $data['version']) {
+                $this->fail('This order has changed. Refresh it before updating.');
+            }
+            if (! $order->canEditDeliveryDetails() || $order->paymentReferenceHasExpired()) {
+                $this->fail('Delivery details can no longer be updated for this order.');
+            }
+            if ($order->delivery_details_pending && ! isset($data['delivery_fee'])) {
+                throw ValidationException::withMessages(['delivery_fee' => 'Enter the delivery fee, or enter 0 for free delivery.']);
+            }
+
+            $previousFee = self::cents($order->delivery_fee);
+            $fee = isset($data['delivery_fee']) ? self::cents($data['delivery_fee']) : $previousFee;
+            if ($fee !== $previousFee && ! $order->canEditDeliveryFee()) {
+                throw ValidationException::withMessages(['delivery_fee' => 'The delivery fee is locked after a payment or payment reference is recorded.']);
+            }
+
+            $total = self::cents($order->total_amount) - $previousFee + $fee;
+            if ($total > 9999999999) {
+                $this->fail('Order total exceeds the supported amount.');
+            }
+            $paid = self::cents($order->paid_amount);
+            $deadline = $order->payment_reference_due_at;
+            if ($order->payment_method === 'Online' && $order->status === 'Pending'
+                && ($order->delivery_details_pending || $fee !== $previousFee)) {
+                $deadline = $total > 0 ? now()->addMinutes(config('customer.payment_reference_minutes')) : null;
+            }
+
+            $order->update([
+                'scheduled_at' => $data['delivery_date'].' 00:00:00',
+                'delivery_details_pending' => false,
+                'delivery_fee' => $fee / 100,
+                'total_amount' => $total / 100,
+                'payment_status' => $paid >= $total ? 'Paid' : ($paid > 0 ? 'Partial' : 'Unpaid'),
+                'payment_reference_due_at' => $deadline,
+                'version' => $order->version + 1,
+            ]);
+            $this->syncSales($order);
+        }, 3);
+    }
+
     public function changeStatus(
         Order $order,
         string $status,
@@ -472,6 +587,10 @@ class StaffOrderService
                 $this->fail(
                     'That status transition is not available.'
                 );
+            }
+
+            if ($status !== 'Cancelled' && $order->delivery_details_pending) {
+                $this->fail('Save the delivery date and fee before processing this order.');
             }
 
             if ($status !== 'Cancelled' && $order->isAwaitingPaymentReference()) {
@@ -724,6 +843,10 @@ class StaffOrderService
                 $this->fail('This order cannot receive payments.');
             }
 
+            if ($order->delivery_details_pending) {
+                $this->fail('Save the delivery date and fee before recording payment.');
+            }
+
             if ($order->paymentReferenceHasExpired()) {
                 $this->fail('The online payment reference deadline has passed.');
             }
@@ -753,6 +876,7 @@ class StaffOrderService
                 'reference' => $data['reference'] ?? null,
                 'amount' => $paid / 100,
                 'tendered' => $tendered / 100,
+                'order_total_at_payment' => $order->total_amount,
             ]);
 
             $order->update([

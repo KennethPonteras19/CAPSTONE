@@ -606,10 +606,13 @@ class ModulePermissionsTest extends AuthenticationTestCase
     {
         $staff = $this->account('staff', ['transactions']);
         $order = Order::create(['number' => 'PERM-1', 'request_key' => (string) Str::uuid(),
-            'staff_name' => $staff->name, 'type' => 'Walk-in', 'status' => 'Pending', 'subtotal' => 100, 'total_amount' => 100]);
+            'staff_name' => 'Customer order', 'type' => 'Delivery', 'status' => 'Pending', 'subtotal' => 100,
+            'total_amount' => 100, 'scheduled_at' => today()->addDay(), 'delivery_details_pending' => true]);
         $this->actingAs($staff, 'staff')->get(route('staff.orders.show', $order))->assertOk()
-            ->assertDontSee('Record Payment')->assertDontSee('Mark Processing')->assertDontSee('Cancel Order');
+            ->assertDontSee('Record Payment')->assertDontSee('Mark Processing')->assertDontSee('Cancel Order')->assertDontSee('Save delivery details');
         $this->patch(route('staff.orders.status', $order), ['status' => 'Cancelled', 'version' => 1])->assertForbidden();
+        $this->patch(route('staff.orders.delivery-details', $order), [])->assertForbidden();
+        $this->patch(route('staff.orders.discounts', $order), [])->assertForbidden();
         $this->post(route('staff.orders.payment', $order), [])->assertForbidden();
         $this->assertSame('Pending', $order->fresh()->status);
     }
@@ -728,7 +731,8 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $customer = $this->account('customer', ['order']);
         $order = Order::create(['number' => 'ORDER-HISTORY-PERM', 'request_key' => (string) Str::uuid(),
             'customer_id' => $customer->id, 'staff_name' => 'Customer order', 'type' => 'Delivery', 'status' => 'Pending',
-            'subtotal' => 100, 'total_amount' => 100, 'placed_at' => now(), 'scheduled_at' => now()->addDay()]);
+            'subtotal' => 100, 'total_amount' => 100, 'placed_at' => now(), 'scheduled_at' => now()->addDay(),
+            'delivery_details_pending' => true]);
         $history = route('customer.checkout.orders');
         $status = route('customer.checkout.order-status', ['number' => $order->number]);
         $liveHistory = route('customer.checkout.order-updates');
@@ -750,7 +754,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->get(route('customer.checkout'))->assertOk()->assertSee($history);
         $this->get($history)->assertOk()->assertSee($order->number);
         $this->get($status)->assertOk()->assertSee($order->number)
-            ->assertSee('For the delivery date please call and inquire the main store.')
+            ->assertSee('Tentative delivery date')
             ->assertDontSee('href="'.route('customer.more').'#contact"', false);
         $this->getJson($liveHistory)->assertOk()->assertSee($order->number);
         $this->getJson($liveStatus)->assertOk()->assertSee('Pending');

@@ -395,6 +395,16 @@
                 <small id="receiveQuantityInfo" class="receive-help-text"></small>
             </div>
 
+            <div class="form-group" id="receiveStorePriceGroup">
+                <label for="receiveStorePrice">Store Price (optional)</label>
+                <input type="number" name="store_price" id="receiveStorePrice"
+                    min="0.01" max="99999999.99" step="0.01" disabled
+                    placeholder="Select a product first" aria-describedby="receiveStorePriceHelp">
+                <small id="receiveStorePriceHelp" class="receive-help-text">
+                    Enter a new selling price per stock unit to update Product Inventory.
+                </small>
+            </div>
+
             <div class="modal-actions">
                 <button type="button" class="cancel-btn" onclick="closeReceiveModal()">Cancel</button>
                 <button type="submit" class="submit-btn">
@@ -606,6 +616,7 @@
                     'received' => $received,
                     'remaining' => max(0, $ordered - $received),
                     'stock' => (int) ($item->product->stock ?? 0),
+                    'store_price' => $item->product?->isPricePending() ? null : $item->product?->price,
                     'unit' => $item->product->stock_unit ?? '',
                 ];
             })->values()
@@ -621,6 +632,7 @@ let preferredProductId = '';
 function openReceiveModal(productId = '', productName = '') {
     const poSelect = document.getElementById('receivePurchaseOrderId');
     preferredProductId = productId ? String(productId) : '';
+    document.getElementById('stockDestination').value = 'store';
     poSelect.value = '';
     resetReceiveProductOptions();
     document.getElementById('receiveModal').style.display = 'flex';
@@ -632,6 +644,7 @@ function resetReceiveProductOptions() {
 
     productSelect.innerHTML = '<option value="">Select Purchase Order First</option>';
     productSelect.disabled = true;
+    syncReceiveStorePrice();
 
     quantityInput.value = '';
     quantityInput.max = '';
@@ -651,6 +664,7 @@ function loadProductsForPurchaseOrder() {
     const quantityInfo = document.getElementById('receiveQuantityInfo');
 
     productSelect.innerHTML = '<option value="">Select Product</option>';
+    syncReceiveStorePrice();
     quantityInput.value = '';
     quantityInput.max = '';
     quantityInput.disabled = true;
@@ -686,6 +700,7 @@ function loadProductsForPurchaseOrder() {
         option.dataset.ordered = String(item.ordered);
         option.dataset.received = String(item.received);
         option.dataset.stock = String(item.stock);
+        option.dataset.storePrice = item.store_price ?? '';
         option.dataset.unit = item.unit || '';
 
         productSelect.appendChild(option);
@@ -713,6 +728,7 @@ function updateReceiveQuantityLimit() {
     const quantityInfo = document.getElementById('receiveQuantityInfo');
     const option = productSelect.options[productSelect.selectedIndex];
 
+    syncReceiveStorePrice();
     quantityInput.value = '';
     quantityInput.setCustomValidity('');
 
@@ -740,9 +756,26 @@ function updateReceiveQuantityLimit() {
     quantityInfo.textContent = '';
 }
 
+function syncReceiveStorePrice() {
+    const isStore = document.getElementById('stockDestination').value === 'store';
+    const product = document.getElementById('receiveProductId').selectedOptions[0];
+    const priceInput = document.getElementById('receiveStorePrice');
+    const currentPrice = product?.dataset.storePrice;
+
+    document.getElementById('receiveStorePriceGroup').hidden = !isStore;
+    priceInput.disabled = !isStore || !product?.value;
+    priceInput.value = '';
+    priceInput.placeholder = priceInput.disabled ? 'Select a product first' : (
+        currentPrice ? 'Current price: \u20B1' + Number(currentPrice).toFixed(2) : 'Enter store price'
+    );
+}
+
 function closeReceiveModal() {
     document.getElementById('receiveModal').style.display = 'none';
 }
+
+document.getElementById('stockDestination')
+    .addEventListener('change', syncReceiveStorePrice);
 
 document.getElementById('receivePurchaseOrderId')
     .addEventListener('change', loadProductsForPurchaseOrder);

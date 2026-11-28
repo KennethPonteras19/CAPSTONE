@@ -1,16 +1,18 @@
 (() => {
     const region = document.querySelector('[data-order-updates]');
     const tracking = document.querySelector('[data-order-tracking]');
+    const items = document.querySelector('[data-order-items]');
     const message = document.querySelector('[data-order-update-message]');
-    const dialog = document.querySelector('[data-online-payment-dialog]');
+    const initialPaymentDialog = document.querySelector('[data-online-payment-dialog]');
     const paymentButton = '[data-show-online-payment]';
     const cancelDialog = document.querySelector('[data-cancel-order-dialog]');
     const cancelButton = '[data-cancel-order]';
-    const referencePanel = dialog?.querySelector('[data-payment-reference-panel]');
-    const referenceForm = referencePanel?.querySelector('[data-payment-reference-form], [data-payment-screenshot-form]');
-    const referenceClock = referencePanel?.querySelector('[data-reference-deadline]');
-    const referenceFeedback = referencePanel?.querySelector('[data-payment-reference-feedback]');
-    const referenceReceived = dialog?.querySelector('[data-payment-reference-received]');
+    let dialog;
+    let referencePanel;
+    let referenceForm;
+    let referenceClock;
+    let referenceFeedback;
+    let referenceReceived;
     let serverOffset = Number(region.dataset.serverTime || Date.now()) - Date.now();
     let referenceCountdown;
     let submittingReference = false;
@@ -25,20 +27,9 @@
         tracking?.querySelector('[data-payment-reference-confirmation]')?.focus();
     }
 
-    if (dialog) {
-        region.addEventListener('click', event => {
-            if (event.target.closest(paymentButton) && !dialog.open) dialog.showModal();
-        });
-        dialog.addEventListener('close', () => {
-            (region.querySelector(paymentButton) ?? region.querySelector('[data-order-status]'))?.focus();
-        });
-
-        if (url.searchParams.get('payment') === '1' || referenceFeedback?.textContent.trim()) {
-            url.searchParams.delete('payment');
-            window.history.replaceState(window.history.state, '', url);
-            dialog.showModal();
-        }
-    }
+    region.addEventListener('click', event => {
+        if (event.target.closest(paymentButton) && dialog && !dialog.open) dialog.showModal();
+    });
 
     if (cancelDialog) {
         region.addEventListener('click', event => {
@@ -78,7 +69,18 @@
         if (focused && dialog.open) dialog.querySelector('.service-dialog-close').focus();
     }
 
-    if (referenceForm) {
+    function attachPaymentDialog(element) {
+        dialog = element;
+        referencePanel = dialog.querySelector('[data-payment-reference-panel]');
+        referenceForm = referencePanel?.querySelector('[data-payment-reference-form], [data-payment-screenshot-form]');
+        referenceClock = referencePanel?.querySelector('[data-reference-deadline]');
+        referenceFeedback = referencePanel?.querySelector('[data-payment-reference-feedback]');
+        referenceReceived = dialog.querySelector('[data-payment-reference-received]');
+        dialog.addEventListener('close', () => {
+            (region.querySelector(paymentButton) ?? region.querySelector('[data-order-status]'))?.focus();
+        });
+
+        if (!referenceForm) return;
         if (referenceClock) referenceCountdown = window.setInterval(updateReferenceClock, 250);
         updateReferenceClock();
         referenceForm.addEventListener('submit', async event => {
@@ -113,6 +115,15 @@
         });
     }
 
+    if (initialPaymentDialog) {
+        attachPaymentDialog(initialPaymentDialog);
+        if (url.searchParams.get('payment') === '1' || referenceFeedback?.textContent.trim()) {
+            url.searchParams.delete('payment');
+            window.history.replaceState(window.history.state, '', url);
+            dialog.showModal();
+        }
+    }
+
     function updateOrder(html, trackingHtml) {
         const template = document.createElement('template');
         if (tracking && typeof trackingHtml === 'string') {
@@ -142,13 +153,20 @@
         }
 
         if (dialog) {
-            if (!region.querySelector(referenceClock ? '[data-payment-reference-required]' : '[data-payment-screenshot-available]')) {
+            const requirement = region.querySelector(referenceClock ? '[data-payment-reference-required]' : '[data-payment-screenshot-available]');
+            if (!requirement) {
                 finishReference(Boolean(region.querySelector('[data-payment-reference-submitted]')));
+            } else if (referenceClock && referenceClock.dataset.referenceDeadline !== requirement.dataset.paymentReferenceRequired) {
+                referenceClock.dataset.referenceDeadline = requirement.dataset.paymentReferenceRequired;
+                referenceClock.dateTime = new Date(Number(referenceClock.dataset.referenceDeadline)).toISOString();
+                updateReferenceClock();
             }
             if (region.querySelector(paymentButton)) {
                 dialog.querySelector('[data-dialog-balance]').textContent = region.querySelector('[data-order-balance]').textContent;
-            } else if (dialog.open) {
-                dialog.close();
+            } else {
+                if (dialog.open) dialog.close();
+                dialog.remove();
+                dialog = null;
             }
         }
 
@@ -165,7 +183,10 @@
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 10000);
         try {
-            const response = await fetch(region.dataset.orderUpdates, {
+            const endpoint = new URL(region.dataset.orderUpdates);
+            if (!dialog) endpoint.searchParams.set('include_payment_dialog', '1');
+            if (items) endpoint.searchParams.set('items_version', items.dataset.orderVersion);
+            const response = await fetch(endpoint, {
                 headers: {Accept: 'application/json'},
                 cache: 'no-store',
                 signal: controller.signal,
@@ -184,6 +205,17 @@
             if (response.ok && !document.hidden) {
                 const result = await response.json();
                 serverOffset = result.serverTime - Date.now();
+                if (!dialog && result.paymentDialog) {
+                    const template = document.createElement('template');
+                    template.innerHTML = result.paymentDialog.trim();
+                    const element = template.content.firstElementChild;
+                    document.body.append(element);
+                    attachPaymentDialog(element);
+                }
+                if (items && typeof result.items === 'string') {
+                    if (items.innerHTML.trim() !== result.items.trim()) items.innerHTML = result.items;
+                    items.dataset.orderVersion = result.version;
+                }
                 updateOrder(result.html, result.tracking);
             }
         } catch {

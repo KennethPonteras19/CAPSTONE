@@ -36,7 +36,7 @@ class SystemAccountCreator
         $rules = [
             'role' => ['required', Rule::in($bySuperAdmin
                 ? ['Super Admin', 'Admin', 'Staff', 'Customer']
-                : ['Admin', 'Staff', 'Cashier', 'Inventory Staff', 'Manager'])],
+                : ['Admin', 'Staff'])],
             'name' => ['required', 'string', 'max:255'],
             'username' => $this->usernameRules(),
             'email' => $modelClass === Staff::class ? ['nullable', 'email', 'max:255']

@@ -36,14 +36,8 @@
                             <th scope="col" class="order-number-cell">Amount</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        @foreach($order->items as $item)
-                            <tr>
-                                <th scope="row">{{ $item->name }}</th>
-                                <td class="order-number-cell">{{ (float) $item->quantity }} {{ $item->unit }}</td>
-                                <td class="order-number-cell">₱{{ number_format($item->total_amount, 2) }}</td>
-                            </tr>
-                        @endforeach
+                    <tbody data-order-items data-order-version="{{ $order->version }}">
+                        @include('customer.partials.order-items')
                     </tbody>
                 </table>
                 @if($order->type === 'Delivery')

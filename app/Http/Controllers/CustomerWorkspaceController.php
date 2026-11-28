@@ -103,7 +103,6 @@ class CustomerWorkspaceController extends Controller
         return view('customer.checkout', [
             'customerCart' => $service->snapshot($service->cart($customer)),
             'customer' => $customer,
-            'deliveryFee' => (float) config('customer.delivery_fee'),
             'paymentMethods' => Order::PAYMENT_METHODS,
             'minimumDate' => today()->addDay()->toDateString(),
         ]);
@@ -145,6 +144,13 @@ class CustomerWorkspaceController extends Controller
         return response()->json([
             'html' => view('customer.partials.order-summary', compact('order'))->render(),
             'tracking' => view('customer.partials.order-tracking', compact('order'))->render(),
+            'items' => $request->has('items_version') && $request->integer('items_version') !== $order->version
+                ? view('customer.partials.order-items', ['order' => $order->load('items')])->render()
+                : null,
+            'version' => $order->version,
+            'paymentDialog' => $request->boolean('include_payment_dialog') && $order->hasOnlinePaymentBalance()
+                ? view('customer.partials.online-payment-dialog', compact('order'))->render()
+                : null,
             'serverTime' => now()->getTimestampMs(),
         ]);
     }
@@ -232,7 +238,7 @@ class CustomerWorkspaceController extends Controller
             'address' => ['nullable', 'required_if:fulfillment,delivery', 'string', 'min:8', 'max:2000'],
             'delivery_landmark' => ['nullable', 'string', 'max:1000'],
             'date' => ['required', 'date_format:Y-m-d', 'after:today'],
-            'time' => ['required', Rule::in($times)],
+            'time' => ['exclude_if:fulfillment,delivery', 'required', Rule::in($times)],
             'items' => ['required', 'array', 'list', 'min:1', 'max:100'],
             'items.*.item_type' => ['nullable', Rule::in(['product', 'consumable'])],
             'items.*.item_id' => ['nullable', 'integer', 'min:1'],

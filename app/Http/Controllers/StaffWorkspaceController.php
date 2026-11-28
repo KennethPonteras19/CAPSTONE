@@ -310,11 +310,6 @@ class StaffWorkspaceController extends Controller
                     'Completed'
                 )->count(),
 
-                'Saved Drafts' => Order::whereIn(
-                    'status',
-                    ['Held', 'Quotation']
-                )->count(),
-
                 'Ongoing Delivery' => Order::where(
                     'status',
                     'Out for Delivery'
@@ -333,6 +328,32 @@ class StaffWorkspaceController extends Controller
         return view('staff.order', [
             'order' => $order->load(['items', 'payments']),
         ]);
+    }
+
+    public function updateItemDiscounts(Request $request, Order $order, StaffOrderService $service)
+    {
+        $data = $request->validate([
+            'version' => ['required', 'integer', 'min:1'],
+            'discounts' => ['required', 'array', 'max:100'],
+            'discounts.*' => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
+        ]);
+
+        $service->updateItemDiscounts($order, (int) $data['version'], $data['discounts']);
+
+        return back()->with('success', 'Item discounts updated.');
+    }
+
+    public function updateDeliveryDetails(Request $request, Order $order, StaffOrderService $service)
+    {
+        $data = $request->validate([
+            'delivery_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:1000000', 'decimal:0,2'],
+            'version' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $service->updateDeliveryDetails($order, $data);
+
+        return back()->with('success', 'Delivery date and fee updated.');
     }
 
     public function status(
@@ -385,6 +406,7 @@ class StaffWorkspaceController extends Controller
                 'decimal:0,2',
             ],
             'reference' => [
+                'exclude_unless:method,Online',
                 'nullable',
                 'string',
                 'max:255',

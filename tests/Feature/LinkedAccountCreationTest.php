@@ -26,7 +26,7 @@ class LinkedAccountCreationTest extends AuthenticationTestCase
             'email' => 'supervisor@example.test', 'password' => 'password123', 'is_active' => true]);
     }
 
-    private function payload(string $role = 'Cashier'): array
+    private function payload(string $role = 'Staff'): array
     {
         return ['name' => 'Created Account', 'username' => 'new.account', 'role' => $role,
             'email' => $role === 'Admin' ? 'new@example.test' : null,
@@ -35,7 +35,7 @@ class LinkedAccountCreationTest extends AuthenticationTestCase
 
     public static function roles(): array
     {
-        return [['Admin'], ['Cashier'], ['Inventory Staff'], ['Manager']];
+        return [['Admin'], ['Staff']];
     }
 
     #[DataProvider('roles')]
@@ -88,6 +88,9 @@ class LinkedAccountCreationTest extends AuthenticationTestCase
         foreach (['/add-account', '/users/create'] as $url) {
             $this->get($url)->assertOk()->assertSee('Create Account')
                 ->assertSee('action="'.route('users.store').'"', false)
+                ->assertSee('value="Admin"', false)->assertSee('value="Staff"', false)
+                ->assertDontSee('value="Cashier"', false)->assertDontSee('value="Inventory Staff"', false)
+                ->assertDontSee('value="Manager"', false)
                 ->assertDontSee('name="status"', false)->assertDontSee('name="permissions"', false)
                 ->assertDontSee('Edit Password')->assertDontSee('Deactivate')->assertDontSee('Delete Account');
         }
@@ -109,6 +112,16 @@ class LinkedAccountCreationTest extends AuthenticationTestCase
             $this->assertDatabaseMissing('staffs', ['username' => 'new.account']);
             $this->assertDatabaseMissing('superadmin', ['username' => 'new.account']);
         }
+    }
+
+    public function test_admin_cannot_create_accounts_with_retired_roles(): void
+    {
+        $this->actingAs($this->admin(), 'admin');
+        foreach (['Cashier', 'Inventory Staff', 'Manager'] as $role) {
+            $this->post('/users', $this->payload($role))->assertSessionHasErrors('role');
+        }
+
+        $this->assertDatabaseMissing('staffs', ['username' => 'new.account']);
     }
 
     public function test_both_creation_screens_reject_usernames_created_in_the_other_screen(): void
