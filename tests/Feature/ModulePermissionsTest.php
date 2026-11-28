@@ -460,6 +460,21 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->get('/suppliers')->assertOk()->assertViewIs('admin.suppliers')->assertSee('Supplier Management');
     }
 
+    public function test_admin_navigation_pages_share_a_page_header(): void
+    {
+        $this->actingAs($this->account('admin'), 'admin');
+
+        foreach (ModuleAccess::catalog('admin') as $module) {
+            $this->get(route($module['route']))->assertOk()
+                ->assertSee('<header class="admin-page-header">', false)
+                ->assertSee('data-admin-clock', false)
+                ->assertSee('css/admin-workspace.css', false);
+        }
+
+        $this->get(route('product.management'))->assertSee('<h1>Product Management</h1>', false);
+        $this->get(route('inventory'))->assertSee('<h1>Inventory</h1>', false);
+    }
+
     public function test_new_admin_modules_without_an_icon_render_safely_and_respect_permissions(): void
     {
         config(['modules.admin.new_module' => [
