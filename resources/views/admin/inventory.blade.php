@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,32 +7,19 @@
     <link rel="stylesheet" href="{{ asset('css/sales.css') }}?v={{ filemtime(public_path('css/sales.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/inventory.css') }}?v={{ filemtime(public_path('css/inventory.css')) }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 </head>
 <body class="admin-workspace dashboard-theme">
 
 @include('partials.workspace.sidebar')
 <!-- MAIN -->
-<div class="main">
+<div class="main admin-page">
+    <x-admin-page-header title="Inventory" subtitle="Check product stock and availability." />
 
-    <!-- TOPBAR -->
-    <div class="topbar">
-        <form method="GET">
-    <input type="search"
-           name="search"
-           autocomplete="off" maxlength="255" aria-label="Search products"
-           data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion
-           value="{{ request('search') }}"
-           placeholder="Search Product">
-</form>
-
-        <div class="right-section">
-            <div id="datetime" class="datetime"></div>
-            <div class="user">Admin</div>
-        </div>
-    </div>
-
-    <h2>Inventory</h2>
+    <form class="admin-page-search" method="GET" role="search">
+        <input type="search" name="search" value="{{ request('search') }}" placeholder="Search products" aria-label="Search products"
+               autocomplete="off" maxlength="255" data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion>
+    </form>
 
     <!-- TABLE -->
     <div class="table-container">
@@ -92,24 +79,6 @@
     </div>
 
 </div>
-
-<!-- SCRIPT -->
-<script>
-// REALTIME CLOCK
-function updateDateTime() {
-    const now = new Date();
-    const date = now.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-    });
-    const time = now.toLocaleTimeString();
-
-    document.getElementById('datetime').innerHTML = date + " | " + time;
-}
-setInterval(updateDateTime, 1000);
-updateDateTime();
-</script>
 
 </body>
 </html>

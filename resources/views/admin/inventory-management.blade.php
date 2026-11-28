@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="{{ asset('css/table-pagination.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 
     <style>
         .consumable-section-header {
@@ -147,19 +147,17 @@
 <body class="admin-workspace dashboard-theme">
 @include('partials.workspace.sidebar')
 
-<div class="main">
-    <div class="topbar">
-        <form method="GET" action="{{ route('inventory.management') }}">
-            <input type="search" name="search" value="{{ request('search') }}" placeholder="Search Product" aria-label="Search products"
-                   autocomplete="off" maxlength="255" data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion>
-        </form>
-        <div class="right-section">
-            <div id="datetime" class="datetime"></div>
-            <div class="user">Admin</div>
-        </div>
-    </div>
+<div class="main admin-page">
+    <x-admin-page-header title="Inventory Management" subtitle="Track stock, consumables, and warehouse transfers.">
+        <button type="button" class="admin-page-action" onclick="openReceiveModal()">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i> Receive Stock
+        </button>
+    </x-admin-page-header>
 
-    <h1>Inventory Management</h1>
+    <form class="admin-page-search" method="GET" action="{{ route('inventory.management') }}" role="search">
+        <input type="search" name="search" value="{{ request('search') }}" placeholder="Search products" aria-label="Search products"
+               autocomplete="off" maxlength="255" data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion>
+    </form>
 
     @if(session('success'))
         <div class="alert-success">
@@ -176,10 +174,6 @@
             </ul>
         </div>
     @endif
-
-    <button type="button" class="receive-main-btn" onclick="openReceiveModal()">
-        <i class="fa-solid fa-plus"></i> Receive Stock
-    </button>
 
     @moduleRoute('admin', 'inventory.losses.store')
         @include('admin.partials.inventory-loss-form')
@@ -932,21 +926,6 @@ window.addEventListener('click', function (event) {
     if (event.target === consumableFormModal) closeConsumableForm();
 });
 
-function updateDateTime() {
-    const now = new Date();
-    const date = now.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-    });
-    const time = now.toLocaleTimeString();
-    const element = document.getElementById('datetime');
-
-    if (element) element.textContent = date + ' | ' + time;
-}
-
-setInterval(updateDateTime, 1000);
-updateDateTime();
 </script>
 
 

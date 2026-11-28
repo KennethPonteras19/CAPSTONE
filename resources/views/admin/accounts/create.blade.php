@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="{{ asset('css/account-create.css') }}">
 
     @include('partials.password-toggle-assets')
-    @include('partials.workspace.assets')
+    @include('admin.partials.assets')
 </head>
 
 <body class="admin-workspace dashboard-theme">
@@ -21,22 +21,12 @@
 
         @include('partials.workspace.sidebar')
 
-        <main class="main-content">
+        <main class="main-content admin-page">
+            <x-admin-page-header title="Create Account" subtitle="Set up a new account for the Admin or Staff workspace." />
 
             @moduleRoute('admin', 'dashboard')
                 <x-back-link :fallback="route('dashboard')" label="Back to Dashboard" />
             @endmoduleRoute
-
-            <header class="topbar">
-
-                <h1>Create Account</h1>
-
-                <div class="topbar-right">
-                    <div id="datetime" class="datetime"></div>
-                    <span class="admin-pill">Admin</span>
-                </div>
-
-            </header>
 
             <p class="account-help">
                 Create an account here. Super admin manages passwords,
@@ -49,34 +39,6 @@
         </main>
 
     </div>
-
-    <script>
-        function updateDateTime() {
-            const now = new Date();
-
-            const date = now.toLocaleDateString('en-US', {
-                month: 'short',
-                day: '2-digit',
-                year: 'numeric'
-            });
-
-            const time = now.toLocaleTimeString('en-US', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: true
-            });
-
-            const element = document.getElementById('datetime');
-
-            if (element) {
-                element.textContent = date + ' | ' + time;
-            }
-        }
-
-        updateDateTime();
-        setInterval(updateDateTime, 1000);
-    </script>
 
 </body>
 </html>
