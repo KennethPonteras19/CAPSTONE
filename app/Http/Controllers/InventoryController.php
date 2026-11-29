@@ -42,13 +42,19 @@ class InventoryController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $purchaseOrders = PurchaseOrder::with('items.product')
+        $receiveSuppliers = PurchaseOrder::with(['items' => fn ($items) => $items
+            ->whereColumn('received_quantity', '<', 'quantity')
+            ->whereHas('product')
+            ->with('product')])
             ->whereIn('status', [
                 'Ordered',
                 'Partially Received'
             ])
             ->latest('order_date')
-            ->get();
+            ->get()
+            ->filter(fn (PurchaseOrder $order) => $order->items->isNotEmpty())
+            ->groupBy('supplier')
+            ->sortKeys(SORT_NATURAL | SORT_FLAG_CASE);
 
 
         /*
@@ -91,7 +97,7 @@ class InventoryController extends Controller
             'admin.inventory-management',
             compact(
                 'products',
-                'purchaseOrders',
+                'receiveSuppliers',
                 'stockIns',
                 'consumables',
                 'warehouseStocks',
@@ -188,6 +194,7 @@ class InventoryController extends Controller
                 'required',
                 'exists:purchase_orders,id'
             ],
+            'purchase_order_item_id' => ['nullable', 'integer'],
 
         ]);
 
@@ -218,6 +225,7 @@ class InventoryController extends Controller
                     $validated['purchase_order_id']
                 );
 
+            abort_unless(in_array($purchaseOrder->status, ['Ordered', 'Partially Received'], true), 422, 'This purchase order is no longer open for receiving.');
 
             /*
             |--------------------------------------------------------------------------
@@ -231,6 +239,7 @@ class InventoryController extends Controller
                     'product_id',
                     $product->id
                 )
+                ->when(isset($validated['purchase_order_item_id']), fn ($items) => $items->whereKey($validated['purchase_order_item_id']))
                 ->lockForUpdate()
                 ->first();
 

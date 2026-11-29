@@ -20,12 +20,7 @@
 @include('partials.workspace.sidebar')
 
 <main class="main admin-page">
-    <x-admin-page-header title="Sales Management" subtitle="Monitor transactions, payments, and outstanding balances.">
-        <button class="admin-page-action" type="button" onclick="openSaleModal()">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i>
-            Add Sale
-        </button>
-    </x-admin-page-header>
+    <x-admin-page-header title="Sales Management" subtitle="Monitor transactions, payments, and outstanding balances." />
 
     @if(session('success'))
         <div class="success-box">{{ session('success') }}</div>
@@ -74,17 +69,24 @@
                 <p>Click a receipt to see its transaction details.</p>
             </div>
 
-            <form method="GET" action="{{ route('sales') }}" class="sales-search">
-                <input
-                    type="text"
-                    name="search"
-                    value="{{ request('search') }}"
-                    placeholder="Search receipt, product, or staff">
+            <div class="admin-section-actions">
+                <form method="GET" action="{{ route('sales') }}" class="sales-search">
+                    <input
+                        type="text"
+                        name="search"
+                        value="{{ request('search') }}"
+                        placeholder="Search receipt, product, or staff">
 
-                <button type="submit" aria-label="Search">
-                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <button type="submit" aria-label="Search">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                    </button>
+                </form>
+
+                <button class="admin-page-action" type="button" onclick="openSaleModal()">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    Add Sale
                 </button>
-            </form>
+            </div>
         </div>
 
         <div class="sales-table-scroll">

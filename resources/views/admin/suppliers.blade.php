@@ -323,11 +323,7 @@
     @include('partials.workspace.sidebar')
 
     <div class="main admin-page">
-        <x-admin-page-header title="Supplier Management" subtitle="Manage your suppliers and supplier information.">
-            <button type="button" class="admin-page-action" onclick="openAddModal()">
-                <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Supplier
-            </button>
-        </x-admin-page-header>
+        <x-admin-page-header title="Supplier Management" subtitle="Manage your suppliers and supplier information." />
 
         <!-- SUCCESS MESSAGE -->
         @if(session('success'))
@@ -349,7 +345,7 @@
         @endif
 
         <!-- SEARCH -->
-        <div class="search-container">
+        <div class="search-container admin-page-toolbar">
             <form method="GET" action="{{ route('suppliers') }}">
                 <input
                     type="text"
@@ -364,6 +360,9 @@
                     Search
                 </button>
             </form>
+            <button type="button" class="admin-page-action" onclick="openAddModal()">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Supplier
+            </button>
         </div>
 
         <!-- SUPPLIER TABLE -->

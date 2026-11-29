@@ -266,20 +266,109 @@ tr:hover {
   margin-right: 5px;
 }
 
-/* Disabled receive fields need their own dark surface and readable text. */
-html[data-theme="dark"] body.admin-workspace #receiveModal :is(#receiveProductId:disabled, #receiveQuantity:disabled) {
-  background: #22364e;
-  border-color: #536d8a;
-  color: #c1cfe2;
-  -webkit-text-fill-color: #c1cfe2;
-  opacity: 1;
+.modal-box.receive-modal {
+  box-sizing: border-box;
+  width: min(760px, calc(100% - 24px));
+  color: var(--ink);
+}
+
+.receive-modal::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.receive-selectors {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.receive-modal fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.receive-modal legend {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.receive-product-list {
+  display: grid;
+  gap: 6px;
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.receive-product {
+  padding: 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.receive-product:has(input[type="radio"]:checked) {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 12px;
+  border-color: #1683f5;
+  background: rgb(22 131 245 / 10%);
+}
+
+.receive-product-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.receive-product-option input {
+  margin-top: 4px;
+  accent-color: #1683f5;
+}
+
+.receive-product-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  margin-top: 6px;
+}
+
+.receive-product-list:has(.receive-inputs:not([hidden])) {
+  max-height: none;
+}
+
+.receive-product small {
+  display: block;
+  color: var(--muted);
+}
+
+.receive-modal .receive-inputs .form-group {
+  margin-bottom: 12px;
+}
+
+.receive-modal .submit-btn:disabled {
+  opacity: .55;
   cursor: not-allowed;
 }
 
-html[data-theme="dark"] body.admin-workspace #receiveModal #receiveQuantity:disabled::placeholder {
-  color: #a9bad2;
-  -webkit-text-fill-color: #a9bad2;
-  opacity: 1;
+@media (max-width: 560px) {
+  .modal-box.receive-modal {
+    padding: 16px;
+  }
+
+  .receive-selectors,
+  .receive-product:has(input[type="radio"]:checked) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .receive-product-list {
+    max-height: 160px;
+  }
 }
 
 html[data-theme="dark"] body.admin-workspace #receiveModal .receive-help-text {

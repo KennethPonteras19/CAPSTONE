@@ -102,11 +102,7 @@
 @include('partials.workspace.sidebar')
 
 <div class="main admin-page">
-    <x-admin-page-header title="Purchase Orders" subtitle="Create and manage purchase orders.">
-        <button type="button" class="admin-page-action" onclick="openPurchaseOrderModal()">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i> New Purchase Order
-        </button>
-    </x-admin-page-header>
+    <x-admin-page-header title="Purchase Orders" subtitle="Create and manage purchase orders." />
 
     @if(session('success'))
         <div class="alert-success">{{ session('success') }}</div>
@@ -131,7 +127,7 @@
         <x-metric label="Total" :value="$totalCount" tone="info" icon="fa-boxes-stacked" />
     </div>
 
-    <div class="search-container">
+    <div class="search-container admin-page-toolbar">
         <form method="GET" action="{{ route('purchase.order') }}">
             <input type="text" name="search" class="search-po"
                    value="{{ request('search') }}" placeholder="Search PO No.">
@@ -141,6 +137,9 @@
                 <i class="fa-solid fa-search"></i> Search
             </button>
         </form>
+        <button type="button" class="admin-page-action" onclick="openPurchaseOrderModal()">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i> New Purchase Order
+        </button>
     </div>
 
     <div class="table-container">
