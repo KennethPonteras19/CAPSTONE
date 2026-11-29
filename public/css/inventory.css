@@ -246,9 +246,12 @@ tr:hover {
 }
 
 /* ==================================================
-   RECEIVE BUTTON
+   REORDER BUTTON
 ================================================== */
-.receive-btn {
+.inventory-reorder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: #3498db;
   color: white;
   border: none;
@@ -256,18 +259,16 @@ tr:hover {
   border-radius: 6px;
   cursor: pointer;
   font-size: 13px;
+  text-decoration: none;
 }
 
-.receive-btn:hover {
+.inventory-reorder-btn:hover {
   background: #2980b9;
-}
-
-.receive-btn i {
-  margin-right: 5px;
 }
 
 .modal-box.receive-modal {
   box-sizing: border-box;
+  margin: auto;
   width: min(760px, calc(100% - 24px));
   color: var(--ink);
 }

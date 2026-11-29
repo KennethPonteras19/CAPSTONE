@@ -1,13 +1,8 @@
 <div class="inventory-product-actions">
     @moduleRoute('admin', 'purchase.order')
-        @if($product->stock <= ($product->reorder_threshold ?? 5))
-            <a class="receive-btn" href="{{ route('purchase.order', ['product_id' => $product->id]) }}" title="Create a purchase order for {{ $product->name }}">Repurchase</a>
-        @endif
-    @endmoduleRoute
-    @moduleRoute('admin', 'inventory.updateStock')
-        <button type="button" class="receive-btn" data-open-receive="{{ $product->id }}">
-            <i class="fa-solid fa-box" aria-hidden="true"></i> Receive
-        </button>
+        <a class="inventory-reorder-btn" href="{{ route('purchase.order', ['product_id' => $product->id]) }}" aria-label="Reorder {{ $product->name }}">
+            <i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Reorder
+        </a>
     @endmoduleRoute
     @moduleRoute('admin', 'inventory.products.archive')
         <form method="POST" action="{{ route('inventory.products.archive', $product->id) }}">

@@ -28,13 +28,13 @@
         .cancel-btn-small,.remove-product-btn { background:#dc3545; }
         .add-product-btn { background:#6c757d; }
         .cancel-modal-btn { background:#777; }
-        .search-container { margin-bottom:20px; }
-        .search-container form { display:flex;gap:10px;flex-wrap:wrap; }
-        .search-container input,.form-group input,.form-group select,
-        .product-row input,.product-row select {
+        .search-container.admin-page-toolbar { margin-bottom:20px;align-items:flex-end; }
+        .search-container form { display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;min-width:0; }
+        .po-filter-field { display:grid;gap:6px;min-width:0;font-weight:600; }
+        .search-container input,.form-group input,.form-group select {
             box-sizing:border-box;padding:11px;border:1px solid #ccc;border-radius:7px;
         }
-        .search-po { width:280px; }
+        .search-po { width:280px;max-width:100%; }
         .stats-container { display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:25px; }
         .stat-card { background:white;border-radius:10px;padding:20px;box-shadow:0 2px 8px #00000014; }
         .stat-number { font-size:30px;font-weight:bold;margin-bottom:5px; }
@@ -63,12 +63,19 @@
         .form-group { margin-bottom:17px; }
         .form-group label { display:block;font-weight:bold;margin-bottom:7px; }
         .form-group input,.form-group select { width:100%;font-size:15px; }
-        .product-section { background:#f8f9fa;border:1px solid #ddd;border-radius:10px;padding:15px; }
+        #purchaseOrderModal h2 { margin:0 0 18px; }
+        .po-order-fields { display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px; }
+        .product-section { background:#f8f9fa;border:1px solid var(--line,#ddd);border-radius:10px;padding:15px; }
+        html[data-theme="dark"] .product-section { background:#132236; }
         .product-header { margin-bottom:12px; }
-        .product-row { display:grid;grid-template-columns:2fr 1fr 1fr 40px;gap:10px;margin-bottom:10px;align-items:center; }
-        .product-row select,.product-row input { width:100%;min-width:0; }
-        .product-picker { display:grid;gap:6px;min-width:0; }
-        .remove-product-btn { width:35px;height:35px;padding:0; }
+        .product-row { display:grid;grid-template-columns:minmax(0,2.5fr) minmax(80px,.65fr) minmax(120px,1fr) auto;gap:12px;align-items:end; }
+        .product-row + .product-row { margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#ddd); }
+        .product-row .form-group { min-width:0;margin-bottom:0; }
+        .po-order-fields input,.po-order-fields select,.product-row input { min-width:0;height:44px; }
+        .product-search-field { position:relative; }
+        .product-search-field i { position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--muted,#52667c);pointer-events:none; }
+        .product-search-field input { padding-inline-start:35px; }
+        .remove-product-btn { width:44px;height:44px;padding:0; }
         .modal-actions { display:flex;justify-content:flex-end;gap:10px;margin-top:25px; }
         .alert-success,.alert-error { padding:12px 15px;border-radius:7px;margin-bottom:20px; }
         .alert-success { background:#d4edda;color:#155724; }
@@ -89,11 +96,16 @@
         #poViewLoading { padding:20px 0; }
         @media(max-width:900px) {
             .stats-container { grid-template-columns:repeat(2,1fr); }
-            .product-row { grid-template-columns:1fr; }
         }
         @media(max-width:600px) {
+            .search-container form,.search-po { width:100%; }
+            .po-filter-number { flex-basis:100%; }
             .po-view-details { grid-template-columns:1fr; }
             .modal-content { padding:16px; }
+            .po-order-fields { grid-template-columns:minmax(0,1fr);gap:0; }
+            .product-row { grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) auto; }
+            .product-picker { grid-column:1/-1; }
+            #purchaseOrderModal .modal-actions { flex-wrap:wrap; }
         }
     </style>
 </head>
@@ -129,10 +141,18 @@
 
     <div class="search-container admin-page-toolbar">
         <form method="GET" action="{{ route('purchase.order') }}">
-            <input type="text" name="search" class="search-po"
-                   value="{{ request('search') }}" placeholder="Search PO No.">
-            <input type="date" name="date_from" value="{{ request('date_from') }}">
-            <input type="date" name="date_to" value="{{ request('date_to') }}">
+            <div class="po-filter-field po-filter-number">
+                <label for="poSearch">PO Number</label>
+                <input type="text" id="poSearch" name="search" class="search-po" value="{{ request('search') }}">
+            </div>
+            <div class="po-filter-field">
+                <label for="poDateFrom">Order Date From</label>
+                <input type="date" id="poDateFrom" name="date_from" value="{{ request('date_from') }}">
+            </div>
+            <div class="po-filter-field">
+                <label for="poDateTo">Order Date To</label>
+                <input type="date" id="poDateTo" name="date_to" value="{{ request('date_to') }}">
+            </div>
             <button type="submit" class="search-btn">
                 <i class="fa-solid fa-search"></i> Search
             </button>
@@ -225,47 +245,54 @@
         <form action="{{ route('purchase.order.store') }}" method="POST">
             @csrf
 
-            <div class="form-group">
-                <label for="supplier">Supplier</label>
-                <select name="supplier" id="supplier" required>
-                    <option value="">Select supplier</option>
-                    @forelse($suppliers as $supplier)
-                        <option value="{{ $supplier->name }}">{{ $supplier->name }}</option>
-                    @empty
-                        <option value="" disabled>No active suppliers available</option>
-                    @endforelse
-                </select>
-            </div>
+            <div class="po-order-fields">
+                <div class="form-group">
+                    <label for="supplier">Supplier</label>
+                    <select name="supplier" id="supplier" required>
+                        <option value="">Select supplier</option>
+                        @forelse($suppliers as $supplier)
+                            <option value="{{ $supplier->name }}">{{ $supplier->name }}</option>
+                        @empty
+                            <option value="" disabled>No active suppliers available</option>
+                        @endforelse
+                    </select>
+                </div>
 
-            <div class="form-group">
-                <label for="order_date">Order Date</label>
-                <input type="date" name="order_date" id="order_date"
-                       value="{{ date('Y-m-d') }}" required>
+                <div class="form-group">
+                    <label for="order_date">Order Date</label>
+                    <input type="date" name="order_date" id="order_date"
+                           value="{{ date('Y-m-d') }}" required>
+                </div>
             </div>
 
             <div class="product-section">
                 <div class="product-header">
                     <h3>Products</h3>
-                    <button type="button" class="add-product-btn" onclick="addProductRow()">
+                    <button type="button" class="add-product-btn" onclick="addProductRow().focus()">
                         <i class="fa-solid fa-plus"></i> Add Product
                     </button>
                 </div>
                 <div id="productRows"></div>
                 <template id="purchaseOrderProductRow">
                     <div class="product-row">
-                        <div class="product-picker">
-                            <input type="search" placeholder="Search products" aria-label="Search products" autocomplete="off">
-                            <select data-product-field="product_id" aria-label="Select product" required>
-                                <option value="">Select a product</option>
-                                @foreach($products as $product)
-                                    <option value="{{ $product->id }}">{{ implode(' · ', array_filter([$product->name, $product->brand, $product->category])) }}</option>
-                                @endforeach
-                            </select>
+                        <div class="form-group product-picker">
+                            <label class="sr-only" data-product-label="search">Product</label>
+                            <div class="product-search-field">
+                                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                <input type="search" placeholder="Search products" autocomplete="off" required>
+                                <input type="hidden" data-product-field="product_id">
+                            </div>
                         </div>
-                        <input type="number" data-product-field="quantity" placeholder="Qty" min="1" required>
-                        <input type="number" data-product-field="unit_price" placeholder="Supplier Price" min="0" step="0.01" required>
-                        <button type="button" class="remove-product-btn" onclick="removeProductRow(this)" title="Remove product">
-                            <i class="fa-solid fa-xmark"></i>
+                        <div class="form-group">
+                            <label data-product-label="quantity">Quantity</label>
+                            <input type="number" data-product-field="quantity" min="1" required>
+                        </div>
+                        <div class="form-group">
+                            <label data-product-label="unit_price">Supplier price</label>
+                            <input type="number" data-product-field="unit_price" min="0" step="0.01" required>
+                        </div>
+                        <button type="button" class="remove-product-btn" aria-label="Remove product" title="Remove product">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                         </button>
                     </div>
                 </template>
@@ -336,40 +363,66 @@ function closePurchaseOrderModal() {
 }
 
 let productIndex = 0;
+const purchaseOrderProducts = @js($products->map(fn ($product) => [
+    'id' => (string) $product->id,
+    'name' => $product->name,
+    'category' => implode(' · ', array_filter([$product->brand, $product->category])),
+])->values());
 
 function addProductRow(selectedId = '') {
+    const rows = document.getElementById('productRows');
     const row = document.getElementById('purchaseOrderProductRow').content.firstElementChild.cloneNode(true);
-    row.querySelectorAll('[data-product-field]').forEach(field => {
-        field.name = `products[${productIndex}][${field.dataset.productField}]`;
-    });
     const search = row.querySelector('input[type="search"]');
-    const select = row.querySelector('select');
-    const [placeholder, ...options] = select.options;
-    select.value = selectedId;
-
-    search.addEventListener('input', () => {
-        const selected = select.value;
-        const terms = ProductSearch.terms(search.value);
-        const matches = options.filter(option => ProductSearch.matches(terms, option.textContent));
-        placeholder.textContent = matches.length ? 'Select a product' : 'No matching products';
-        select.replaceChildren(placeholder, ...matches);
-        select.value = matches.some(option => option.value === selected) ? selected : '';
+    const productId = row.querySelector('[data-product-field="product_id"]');
+    const fieldId = field => `po-product-${productIndex}-${field}`;
+    search.id = fieldId('search');
+    row.querySelectorAll('[data-product-field]').forEach(field => {
+        const key = field.dataset.productField;
+        field.name = `products[${productIndex}][${key}]`;
+        field.id = fieldId(key);
     });
-
-    document.getElementById('productRows').appendChild(row);
+    row.querySelectorAll('[data-product-label]').forEach(label => {
+        label.htmlFor = fieldId(label.dataset.productLabel);
+    });
     productIndex++;
-}
+    rows.appendChild(row);
 
-addProductRow(@js($products->firstWhere('id', request()->integer('product_id'))?->id) ?? '');
-
-function removeProductRow(button) {
-    const rows = document.querySelectorAll('#productRows .product-row');
-    if (rows.length <= 1) {
-        alert('At least one product is required.');
-        return;
+    function selectProduct(id) {
+        const product = purchaseOrderProducts.find(item => item.id === String(id));
+        productId.value = product?.id ?? '';
+        search.value = product ? [product.name, product.category].filter(Boolean).join(' · ') : '';
+        search.setCustomValidity('');
     }
-    button.closest('.product-row').remove();
+
+    selectProduct(selectedId);
+    search.addEventListener('input', () => {
+        productId.value = '';
+        search.setCustomValidity(search.value ? 'Choose a product from the search results.' : '');
+    });
+    const detachSuggestions = attachProductSuggestions(search, {
+        container: row.closest('.modal'),
+        find(query) {
+            const terms = ProductSearch.terms(query);
+            return purchaseOrderProducts.filter(product => ProductSearch.matches(terms, product.name, product.category));
+        },
+        onChoose: selectProduct,
+    });
+    row.querySelector('.remove-product-btn').addEventListener('click', () => {
+        if (rows.childElementCount <= 1) {
+            alert('At least one product is required.');
+            return;
+        }
+        detachSuggestions();
+        row.remove();
+    });
+    return search;
 }
+
+const reorderProductId = @js($products->firstWhere('id', request()->integer('product_id'))?->id);
+document.addEventListener('DOMContentLoaded', () => {
+    addProductRow(reorderProductId ?? '');
+    if (reorderProductId !== null) openPurchaseOrderModal();
+});
 
 async function openPurchaseOrderView(id) {
     const modal = document.getElementById('purchaseOrderViewModal');

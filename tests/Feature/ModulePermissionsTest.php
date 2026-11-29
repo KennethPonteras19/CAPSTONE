@@ -182,6 +182,26 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->patch($restore)->assertForbidden();
     }
 
+    public function test_inventory_reorder_prefills_purchase_orders_and_keeps_receiving_in_the_toolbar(): void
+    {
+        $low = Product::create(['name' => 'Low stock cement', 'category' => 'Materials', 'stock' => 2, 'price' => 30]);
+        $available = Product::create(['name' => 'Available cement', 'category' => 'Materials', 'stock' => 20, 'price' => 30]);
+        $inventoryUrl = route('inventory.management');
+
+        $this->actingAs($this->account('admin', ['inventory', 'purchase_orders']), 'admin');
+        $inventory = $this->get($inventoryUrl)->assertOk()->assertSee('Receive Stock')
+            ->assertDontSee('data-open-receive=', false)->assertDontSee('Repurchase');
+        foreach ([$low, $available] as $product) {
+            $destination = route('purchase.order', ['product_id' => $product->id]);
+            $this->assertSame(1, substr_count($inventory->getContent(), 'href="'.$destination.'"'));
+            $this->get($destination)->assertOk()->assertSee('const reorderProductId = '.$product->id.';', false);
+        }
+
+        $this->actingAs($this->account('admin', ['inventory']), 'admin');
+        $this->get($inventoryUrl)->assertOk()->assertSee('Receive Stock')->assertDontSee('inventory-reorder-btn');
+        $this->get(route('purchase.order', ['product_id' => $low->id]))->assertForbidden();
+    }
+
     public function test_admin_creation_preserves_full_access_when_the_creator_has_full_access(): void
     {
         $this->actingAs($this->account('admin'), 'admin')->post('/users', [

@@ -1,11 +1,15 @@
-document.querySelectorAll('[data-product-suggestions]').forEach((input, index) => {
+let productSuggestionCount = 0;
+
+function attachProductSuggestions(input, {container = document.body, find, onChoose} = {}) {
+    const listeners = new AbortController();
+    const options = {signal: listeners.signal};
     const list = document.createElement('ul');
-    list.id = `product-suggestions-${index}`;
+    list.id = `product-suggestions-${productSuggestionCount++}`;
     list.className = 'product-suggestions';
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', 'Matching products');
     list.hidden = true;
-    document.body.append(list);
+    container.append(list);
 
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
@@ -15,6 +19,7 @@ document.querySelectorAll('[data-product-suggestions]').forEach((input, index) =
     let timer;
     let pending;
     let active = -1;
+    let results = [];
 
     function close() {
         clearTimeout(timer);
@@ -28,16 +33,18 @@ document.querySelectorAll('[data-product-suggestions]').forEach((input, index) =
 
     function choose(option) {
         input.value = option.dataset.name;
-        input.dispatchEvent(new Event('input', {bubbles: true}));
+        if (onChoose) onChoose(option.dataset.id);
+        else input.dispatchEvent(new Event('input', {bubbles: true}));
         close();
         if (input.hasAttribute('data-submit-suggestion')) input.form.requestSubmit();
     }
 
     function display(items) {
-        list.replaceChildren(...items.map((item, optionIndex) => {
+        results = items.map((item, optionIndex) => {
             const option = document.createElement('li');
             option.id = `${list.id}-${optionIndex}`;
             option.dataset.name = item.name;
+            if (item.id != null) option.dataset.id = item.id;
             option.setAttribute('role', 'option');
             option.setAttribute('aria-selected', 'false');
             option.textContent = item.name;
@@ -47,9 +54,16 @@ document.querySelectorAll('[data-product-suggestions]').forEach((input, index) =
                 option.append(category);
             }
             return option;
-        }));
+        });
+        list.replaceChildren(...results);
 
-        if (!items.length) return;
+        if (!results.length) {
+            if (!find) return;
+            const message = document.createElement('li');
+            message.setAttribute('role', 'status');
+            message.textContent = 'No matching products';
+            list.append(message);
+        }
         const rect = input.getBoundingClientRect();
         const below = window.innerHeight - rect.bottom;
         const above = below < 170 && rect.top > below;
@@ -81,38 +95,57 @@ document.querySelectorAll('[data-product-suggestions]').forEach((input, index) =
 
     input.addEventListener('input', event => {
         close();
+        if (event.isComposing) return;
         const search = input.value.trim();
-        if (!event.isComposing && search.length >= 2) timer = setTimeout(() => lookup(search), 220);
-    });
-    input.addEventListener('blur', close);
+        if (find) display(find(search));
+        else if (search.length >= 2) timer = setTimeout(() => lookup(search), 220);
+    }, options);
+    input.addEventListener('blur', close, options);
+    if (find) {
+        const show = () => {
+            if (list.hidden) display(find(''));
+        };
+        input.addEventListener('focus', show, options);
+        input.addEventListener('click', show, options);
+    }
     input.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             if (!list.hidden || pending) event.preventDefault();
             close();
         }
-        if (list.hidden) return;
+        const isArrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+        if (isArrow && find && list.hidden) display(find(''));
+        if (list.hidden || !results.length) return;
         if (event.key === 'Enter' && active >= 0) {
             event.preventDefault();
-            choose(list.children[active]);
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            choose(results[active]);
+        } else if (isArrow) {
             event.preventDefault();
-            list.children[active]?.setAttribute('aria-selected', 'false');
+            results[active]?.setAttribute('aria-selected', 'false');
             active = event.key === 'ArrowDown'
-                ? (active + 1) % list.children.length
-                : active <= 0 ? list.children.length - 1 : active - 1;
-            const option = list.children[active];
+                ? (active + 1) % results.length
+                : active <= 0 ? results.length - 1 : active - 1;
+            const option = results[active];
             option.setAttribute('aria-selected', 'true');
             input.setAttribute('aria-activedescendant', option.id);
             option.scrollIntoView({block: 'nearest'});
         }
-    });
+    }, options);
     list.addEventListener('pointerdown', event => event.preventDefault());
     list.addEventListener('click', event => {
         const option = event.target.closest('[role="option"]');
         if (option) choose(option);
     });
-    window.addEventListener('resize', close);
+    window.addEventListener('resize', close, options);
     window.addEventListener('scroll', event => {
         if (!(event.target instanceof Node) || !list.contains(event.target)) close();
-    }, true);
-});
+    }, {...options, capture: true});
+
+    return () => {
+        close();
+        listeners.abort();
+        list.remove();
+    };
+}
+
+document.querySelectorAll('[data-product-suggestions]').forEach(input => attachProductSuggestions(input));
