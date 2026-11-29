@@ -13,6 +13,11 @@ class Order extends Model
 
     protected $guarded = ['id'];
 
+    public function getDisplayNumberAttribute(?string $value): string
+    {
+        return $value ?? $this->number;
+    }
+
     protected function casts(): array
     {
         return ['placed_at' => 'datetime', 'completed_at' => 'datetime', 'scheduled_at' => 'datetime',

@@ -13,7 +13,6 @@ class ReceiptTemplates
             'charge-sale' => ['label' => 'Charge Sale', 'title' => 'CHARGE SALES TRANSACTION SLIP', 'file' => '02_Charge_Sale.pdf', 'note' => 'Credit record only; tax invoice issued separately.'],
             'delivery' => ['label' => 'Delivery', 'title' => 'DELIVERY SLIP', 'file' => '03_Delivery.pdf', 'note' => 'Acknowledges goods delivered; not proof of payment.'],
             'payment' => ['label' => 'Payment', 'title' => 'PAYMENT ACKNOWLEDGMENT', 'file' => '04_Payment.pdf', 'note' => 'Acknowledgment of collection; not a tax invoice.'],
-            'return' => ['label' => 'Return', 'title' => 'SALES RETURN SLIP', 'file' => '05_Return.pdf', 'note' => 'Return adjustments require approval and records.'],
             'quotation' => ['label' => 'Quotation', 'title' => 'SALES QUOTATION', 'file' => '06_Quotation.pdf', 'note' => 'Quotation only. Not a sale, invoice or payment receipt.'],
             'invoice-preview' => ['label' => 'Invoice Preview', 'title' => 'INVOICE DATA PREVIEW', 'file' => '07_Invoice_Preview.pdf', 'note' => 'NON-ISSUABLE MOCKUP. Required invoice numbering, taxpayer data, tax detail and approvals are not configured.'],
         ];
@@ -39,7 +38,6 @@ class ReceiptTemplates
             if ($order->payments->isNotEmpty()) {
                 $keys[] = 'payment';
             }
-            $keys[] = 'return';
         }
 
         return array_intersect_key(self::all(), array_flip($keys));

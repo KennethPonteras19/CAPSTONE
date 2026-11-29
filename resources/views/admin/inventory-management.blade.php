@@ -18,13 +18,11 @@
             margin:35px 0 15px; gap:15px;
         }
         .consumable-section-header h2 { margin:0; }
-        .consumable-section-header p { margin:5px 0 0; color:#777; }
-        .consumable-manage-btn, .add-consumable-btn, .consumable-save-btn {
+        .add-consumable-btn, .consumable-save-btn {
             background:#218838; color:white; border:0; padding:11px 16px;
             border-radius:7px; cursor:pointer;
         }
-        .consumable-manage-btn:hover, .add-consumable-btn:hover,
-        .consumable-save-btn:hover { background:#1b7030; }
+        .add-consumable-btn:hover, .consumable-save-btn:hover { background:#1b7030; }
         .consumable-table-container {
             background:white; border-radius:10px; overflow-x:auto; margin-bottom:30px;
         }
@@ -40,33 +38,18 @@
         .consumable-stock-low { color:#e67e22; font-weight:bold; }
         .consumable-stock-out { color:#dc3545; font-weight:bold; }
 
-        .consumable-modal, .consumable-form-modal {
+        .consumable-form-modal {
             display:none; position:fixed; inset:0; background:rgba(0,0,0,.55);
-            justify-content:center; align-items:center; z-index:10000;
+            justify-content:center; align-items:center; z-index:11000;
             padding:15px; box-sizing:border-box;
         }
-        .consumable-form-modal { z-index:11000; }
-        .consumable-modal-content, .consumable-form-content {
-            background:white; max-width:95%; max-height:90vh; overflow-y:auto;
+        .consumable-form-content {
+            background:white; width:600px; max-width:95%; max-height:90vh; overflow-y:auto;
             padding:25px; border-radius:12px; box-sizing:border-box;
         }
-        .consumable-modal-content { width:1000px; }
-        .consumable-form-content { width:600px; }
-        .consumable-modal-header {
-            display:flex; justify-content:space-between; align-items:center;
-            margin-bottom:20px;
-        }
-        .consumable-modal-header h2 { margin:0; }
-        .consumable-close-btn {
-            background:transparent; border:0; font-size:24px; cursor:pointer; color:#555;
-        }
-        .consumable-modal-top {
-            display:flex; justify-content:space-between; align-items:center;
-            margin-bottom:15px; gap:10px;
-        }
-        .consumable-search { flex:1; }
-        .consumable-search input {
-            width:100%; box-sizing:border-box; padding:10px 12px;
+        .consumable-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        .consumable-search {
+            min-height:42px; padding:10px 12px;
             border:1px solid #ccc; border-radius:7px;
         }
         .add-consumable-btn { white-space:nowrap; }
@@ -99,6 +82,19 @@
             border-radius:7px; cursor:pointer;
         }
         .receive-help-text:not([hidden]) { display:block; margin-top:7px; color:#666; font-size:12px; }
+        .inventory-product-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+        .inventory-archive-btn {
+            min-height:34px; padding:8px 10px; border:1px solid var(--ui-border);
+            border-radius:6px; background:transparent; color:var(--ink); cursor:pointer; white-space:nowrap;
+        }
+        .inventory-archive-btn:hover { border-color:currentColor; }
+        .inventory-archive-btn i { margin-inline-end:4px; }
+        .inventory-group summary { cursor:pointer; font-weight:600; }
+        .inventory-group-record { padding:8px 0; border-bottom:1px solid var(--ui-border); }
+        .inventory-group-record p { margin:0 0 6px; }
+        .inventory-product-link { color:#075ea8; text-decoration:underline; text-underline-offset:3px; }
+        html[data-theme="dark"] .inventory-product-link { color:#8bc6ff; }
+        .inventory-archive { margin-top:30px; }
 
         /* Warehouse Stock follows the same responsive content area as the other sections. */
         .warehouse-stock-section {
@@ -134,7 +130,7 @@
         .alert-error { background:#f8d7da; color:#721c24; }
         @media(max-width:700px) {
             .consumable-form-row { grid-template-columns:1fr; }
-            .consumable-modal-top, .consumable-section-header {
+            .consumable-section-header {
                 flex-direction:column; align-items:stretch;
             }
         }
@@ -178,7 +174,7 @@
     @endmoduleRoute
 
     <!-- REGULAR PRODUCTS -->
-    <div class="table-container">
+    <div class="table-container" id="inventory-products">
         <table>
             <thead>
                 <tr>
@@ -193,37 +189,53 @@
             <tbody>
                 @forelse($products as $product)
                     @php
-                        if ($product->isPricePending()) {
-                            $status = 'Price pending';
-                            $class = 'status-low';
-                        } elseif ($product->stock <= 0) {
-                            $status = 'Out of Stock';
-                            $class = 'status-low';
-                        } elseif ($product->stock <= ($product->reorder_threshold ?? 5)) {
-                            $status = 'Low Stock';
-                            $class = 'status-low';
-                        } else {
-                            $status = 'In Stock';
-                            $class = 'status-ok';
-                        }
+                        $group = $productGroups[$product->id];
+                        $grouped = $group->count() > 1;
+                        $stock = $group->sum('stock');
+                        $statuses = $group->map(fn ($item) => match (true) {
+                            $item->isPricePending() => 'Price pending',
+                            $item->stock <= 0 => 'Out of Stock',
+                            $item->stock <= ($item->reorder_threshold ?? 5) => 'Low Stock',
+                            default => 'In Stock',
+                        });
+                        $status = $statuses->unique()->count() > 1 ? 'Mixed' : $statuses->first();
+                        $class = $status === 'In Stock' ? 'status-ok' : 'status-low';
                     @endphp
                     <tr>
-                        <td>{{ $product->name }}</td>
-                        <td>{{ $product->category ?? 'N/A' }}</td>
-                        <td><strong>{{ $product->boxStockLabel() ?? trim($product->stock.' '.$product->stock_unit) }}</strong></td>
-                        <td class="{{ $class }}">{{ $status }}</td>
-                        <td>{{ $product->updated_at ? $product->updated_at->format('M d, Y h:i A') : 'N/A' }}</td>
                         <td>
-                            @if($product->stock <= ($product->reorder_threshold ?? 5))
-                                <a class="receive-btn" href="{{ route('purchase.order', ['product_id' => $product->id]) }}" title="Create a purchase order for {{ $product->name }}">Repurchase</a>
+                            @moduleRoute('admin', 'product.management')
+                                <a class="inventory-product-link" href="{{ route('product.management', ['product_id' => $product->id]).'#productTable' }}">{{ $product->name }}</a>
+                            @else
+                                {{ $product->name }}
+                            @endmoduleRoute
+                            @if($product->brand)<small>{{ $product->brand }}</small>@endif
+                        </td>
+                        <td>{{ $product->category ?? 'N/A' }}</td>
+                        <td><strong>{{ (!$grouped ? $product->boxStockLabel() : null) ?? trim($stock.' '.$product->stock_unit) }}</strong></td>
+                        <td class="{{ $class }}">{{ $status }}</td>
+                        <td>{{ $group->max('updated_at')?->format('M d, Y h:i A') ?? 'N/A' }}</td>
+                        <td>
+                            @if($grouped)
+                                <details class="inventory-group">
+                                    <summary>View {{ $group->count() }} records</summary>
+                                    @foreach($group as $record)
+                                        <div class="inventory-group-record">
+                                            <p>
+                                                @moduleRoute('admin', 'product.management')
+                                                    <a class="inventory-product-link" href="{{ route('product.management', ['product_id' => $record->id]).'#productTable' }}"
+                                                       aria-label="View {{ $record->name }} record {{ $record->id }} in Product Management">#{{ $record->id }}</a>
+                                                @else
+                                                    #{{ $record->id }}
+                                                @endmoduleRoute
+                                                · {{ $record->boxStockLabel() ?? trim($record->stock.' '.$record->stock_unit) }} · {{ $statuses[$loop->index] }}
+                                            </p>
+                                            @include('admin.partials.inventory-product-actions', ['product' => $record])
+                                        </div>
+                                    @endforeach
+                                </details>
+                            @else
+                                @include('admin.partials.inventory-product-actions')
                             @endif
-                            <button
-                                type="button"
-                                class="receive-btn"
-                                data-open-receive="{{ $product->id }}"
-                            >
-                                <i class="fa-solid fa-box"></i> Receive
-                            </button>
                         </td>
                     </tr>
                 @empty
@@ -233,21 +245,35 @@
         </table>
     </div>
     @include('partials.table-pagination', ['paginator' => $products])
+    @if(request()->filled('product_id'))
+        <a class="ui-back" href="{{ route('inventory.management').'#inventory-products' }}">Show all products</a>
+    @endif
 
     <!-- CONSUMABLES SUMMARY -->
     <div class="consumable-section-header">
-        <div><h2><i class="fa-solid fa-cubes"></i> Consumables</h2></div>
-        <button type="button" class="consumable-manage-btn" onclick="openConsumableModal()">
-            <i class="fa-solid fa-boxes-stacked"></i> Manage Consumables
-        </button>
+        <h2><i class="fa-solid fa-cubes" aria-hidden="true"></i> Consumables</h2>
+        @if($consumables->isNotEmpty())
+            <div class="consumable-toolbar">
+                @if($consumables->count() > 1)
+                    <input type="search" class="consumable-search" placeholder="Search consumables" aria-label="Search consumables"
+                           aria-controls="consumableTable" oninput="filterConsumables(this.value)">
+                @endif
+                @moduleRoute('admin', 'consumables.store')
+                    <button type="button" class="add-consumable-btn" onclick="openAddConsumableForm()">
+                        <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Consumable
+                    </button>
+                @endmoduleRoute
+            </div>
+        @endif
     </div>
 
     <div class="consumable-table-container">
-        <table class="consumable-table">
+        <table class="consumable-table" id="consumableTable">
             <thead>
                 <tr>
                     <th>Consumable</th><th>Category</th><th>Stock</th>
                     <th>Unit</th><th>Status</th><th>Last Updated</th>
+                    @if($consumables->isNotEmpty())<th>Actions</th>@endif
                 </tr>
             </thead>
             <tbody>
@@ -277,16 +303,48 @@
                             @endif
                         </td>
                         <td>{{ $consumable->updated_at ? $consumable->updated_at->format('M d, Y h:i A') : 'N/A' }}</td>
+                        <td>
+                            <div class="consumable-actions">
+                                @moduleRoute('admin', 'consumables.update')
+                                    <button type="button" class="consumable-edit-btn" title="Edit" aria-label="Edit {{ $consumable->name }}"
+                                            onclick='openEditConsumableForm(@json($consumable))'>
+                                        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                                    </button>
+                                @endmoduleRoute
+                                @moduleRoute('admin', 'consumables.toggle-status')
+                                    <form action="{{ route('consumables.toggle-status', $consumable->id) }}" method="POST">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit" class="consumable-toggle-btn" title="{{ $consumable->is_active ? 'Deactivate' : 'Activate' }}"
+                                                aria-label="{{ $consumable->is_active ? 'Deactivate' : 'Activate' }} {{ $consumable->name }}"
+                                                onclick="return confirm('{{ $consumable->is_active ? 'Deactivate this consumable?' : 'Activate this consumable?' }}')">
+                                            <i class="fa-solid {{ $consumable->is_active ? 'fa-ban' : 'fa-check' }}" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                @endmoduleRoute
+                                @moduleRoute('admin', 'consumables.delete')
+                                    <form action="{{ route('consumables.delete', $consumable->id) }}" method="POST">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="consumable-delete-btn" title="Delete" aria-label="Delete {{ $consumable->name }}"
+                                                onclick="return confirm('Permanently delete this consumable?')">
+                                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                @endmoduleRoute
+                            </div>
+                        </td>
                     </tr>
                 @empty
                     <tr>
                         <td colspan="6" style="text-align:center;padding:30px;">
                             No consumables added yet.
-                            <br>
-                            <button type="button" class="add-consumable-btn" style="margin-top:10px;"
-                                onclick="openConsumableModal(); openAddConsumableForm();">
-                                <i class="fa-solid fa-plus"></i> Add Consumable
-                            </button>
+                            @moduleRoute('admin', 'consumables.store')
+                                <br>
+                                <button type="button" class="add-consumable-btn" style="margin-top:10px;" onclick="openAddConsumableForm()">
+                                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Consumable
+                                </button>
+                            @endmoduleRoute
                         </td>
                     </tr>
                 @endforelse
@@ -339,96 +397,52 @@
             </tbody>
         </table></div>
     </section>
-</div>
 
-<!-- RECEIVE STOCK MODAL -->
-@include('admin.partials.receive-stock')
-
-<!-- CONSUMABLE MANAGEMENT MODAL -->
-<div id="consumableModal" class="consumable-modal">
-    <div class="consumable-modal-content">
-        <div class="consumable-modal-header">
-            <h2><i class="fa-solid fa-cubes"></i> Consumables Management</h2>
-            <button type="button" class="consumable-close-btn" onclick="closeConsumableModal()">&times;</button>
-        </div>
-
-        <div class="consumable-modal-top">
-            <div class="consumable-search">
-                <input type="text" id="consumableSearch" placeholder="Search consumable..." oninput="filterConsumables()">
-            </div>
-            <button type="button" class="add-consumable-btn" onclick="openAddConsumableForm()">
-                <i class="fa-solid fa-plus"></i> Add Consumable
-            </button>
-        </div>
-
-        <div style="overflow-x:auto;">
-            <table class="consumable-table" id="consumableManagementTable">
+    <section class="inventory-history-section inventory-archive" id="inventory-archive" aria-labelledby="inventory-archive-title">
+        <h2 id="inventory-archive-title">Archived Products</h2>
+        <div class="table-container">
+            <table>
                 <thead>
-                    <tr>
-                        <th>Name</th><th>Category</th><th>Stock</th><th>Unit</th>
-                        <th>Minimum</th><th>Price</th><th>Units per Truck Load</th><th>Truck Load Price</th><th>Status</th><th>Actions</th>
-                    </tr>
+                    <tr><th>Product</th><th>Category</th><th>Brand</th><th>Store stock</th><th>Archived</th><th>Action</th></tr>
                 </thead>
                 <tbody>
-                    @forelse($consumables as $consumable)
+                    @forelse($archivedProducts as $product)
                         <tr>
-                            <td>{{ $consumable->name }}</td>
-                            <td>{{ $consumable->category ?: '-' }}</td>
-                            <td>{{ number_format((float)$consumable->stock, 3) }}</td>
-                            <td>{{ $consumable->unit }}</td>
-                            <td>{{ number_format((float)$consumable->minimum_stock, 3) }}</td>
-                            <td>₱{{ number_format((float)$consumable->price, 2) }}</td>
-                            <td>{{ $consumable->truck_load_quantity !== null ? number_format((float)$consumable->truck_load_quantity, 3).' '.$consumable->unit : '-' }}</td>
-                            <td>{{ $consumable->truck_load_price !== null ? '₱'.number_format((float)$consumable->truck_load_price, 2) : '-' }}</td>
                             <td>
-                                @if($consumable->is_active)
-                                    <span class="consumable-status-active">Active</span>
+                                @moduleRoute('admin', 'product.management')
+                                    <a class="inventory-product-link" href="{{ route('product.management', ['product_id' => $product->id]).'#productTable' }}">{{ $product->name }}</a>
                                 @else
-                                    <span class="consumable-status-inactive">Inactive</span>
-                                @endif
+                                    {{ $product->name }}
+                                @endmoduleRoute
                             </td>
+                            <td>{{ $product->category ?: 'N/A' }}</td>
+                            <td>{{ $product->brand ?: 'N/A' }}</td>
+                            <td>{{ $product->boxStockLabel() ?? trim($product->stock.' '.$product->stock_unit) }}</td>
+                            <td>{{ $product->archived_at->format('M d, Y h:i A') }}</td>
                             <td>
-                                <div class="consumable-actions">
-                                    <button type="button" class="consumable-edit-btn" title="Edit"
-                                        onclick='openEditConsumableForm(@json($consumable))'>
-                                        <i class="fa-solid fa-pen"></i>
-                                    </button>
-
-                                    <form action="{{ route('consumables.toggle-status', $consumable->id) }}"
-                                        method="POST" style="display:inline;">
+                                @moduleRoute('admin', 'inventory.products.restore')
+                                    <form method="POST" action="{{ route('inventory.products.restore', $product->id) }}">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="consumable-toggle-btn"
-                                            title="{{ $consumable->is_active ? 'Deactivate' : 'Activate' }}"
-                                            onclick="return confirm('{{ $consumable->is_active ? 'Deactivate this consumable?' : 'Activate this consumable?' }}')">
-                                            @if($consumable->is_active)
-                                                <i class="fa-solid fa-ban"></i>
-                                            @else
-                                                <i class="fa-solid fa-check"></i>
-                                            @endif
+                                        <button type="submit" class="inventory-archive-btn" aria-label="Restore {{ $product->name }}">
+                                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Restore
                                         </button>
                                     </form>
-
-                                    <form action="{{ route('consumables.delete', $consumable->id) }}"
-                                        method="POST" style="display:inline;">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="consumable-delete-btn" title="Delete"
-                                            onclick="return confirm('Permanently delete this consumable?')">
-                                            <i class="fa-solid fa-trash"></i>
-                                        </button>
-                                    </form>
-                                </div>
+                                @endmoduleRoute
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="10" style="text-align:center;padding:30px;">No consumables found.</td></tr>
+                        <tr><td colspan="6" style="text-align:center;">No archived products.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-    </div>
+        @include('partials.table-pagination', ['paginator' => $archivedProducts])
+    </section>
 </div>
+
+<!-- RECEIVE STOCK MODAL -->
+@include('admin.partials.receive-stock')
 
 <!-- ADD / EDIT CONSUMABLE FORM MODAL -->
 <div id="consumableFormModal" class="consumable-form-modal">
@@ -536,10 +550,6 @@
 <script>
 /* CONSUMABLE MANAGEMENT */
 
-function openConsumableModal() {
-    document.getElementById('consumableModal').style.display = 'flex';
-}
-
 function setConsumableCategory(value) {
     const select = document.getElementById('consumable_category_select');
     const customInput = document.getElementById('consumable_custom_category');
@@ -562,10 +572,6 @@ function updateConsumableCategory() {
     customInput.hidden = !isCustom;
     customInput.required = isCustom;
     categoryInput.value = isCustom ? customInput.value.trim() : select.value;
-}
-
-function closeConsumableModal() {
-    document.getElementById('consumableModal').style.display = 'none';
 }
 
 function openAddConsumableForm() {
@@ -641,9 +647,9 @@ function updateConsumableUnitLabels() {
 document.getElementById('consumable_unit').addEventListener('input', updateConsumableUnitLabels);
 document.getElementById('consumable_unit').addEventListener('change', updateConsumableUnitLabels);
 
-function filterConsumables() {
-    const terms = ProductSearch.terms(document.getElementById('consumableSearch').value);
-    const rows = document.querySelectorAll('#consumableManagementTable tbody tr');
+function filterConsumables(value) {
+    const terms = ProductSearch.terms(value);
+    const rows = document.querySelectorAll('#consumableTable tbody tr');
 
     rows.forEach(row => {
         row.style.display = ProductSearch.matches(terms, row.textContent) ? '' : 'none';

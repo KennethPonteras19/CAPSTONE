@@ -7,7 +7,6 @@ use App\Models\OrderItem;
 use App\Models\Sale;
 use App\Support\ReceiptTemplates;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 class ReceiptController extends Controller
 {
@@ -19,9 +18,9 @@ class ReceiptController extends Controller
     public function index(Request $request)
     {
         $data = $request->validate(['order' => ['nullable', 'integer', 'min:1'], 'search' => ['nullable', 'string', 'max:255']]);
-        $order = isset($data['order']) ? Order::with(['items', 'payments'])->findOrFail($data['order']) : null;
+        $order = isset($data['order']) ? Order::with('payments')->findOrFail($data['order']) : null;
         $orders = Order::query()->when($data['search'] ?? null, function ($query, $search) {
-            $query->where(fn ($query) => $query->where('number', 'like', '%'.$search.'%')->orWhere('customer_name', 'like', '%'.$search.'%'));
+            $query->whereAny(['number', 'display_number', 'customer_name'], 'like', '%'.$search.'%');
         })->latest('id')->paginate(15)->withQueryString();
 
         return response()->view('receipts.index', [
@@ -88,34 +87,6 @@ class ReceiptController extends Controller
         $payment = null;
         $previousBalance = null;
         $remainingBalance = null;
-        $returnLines = [];
-        $returnTotal = 0;
-        $returnReason = null;
-        $handledBy = null;
-        if ($template === 'return' && $request->has('quantities')) {
-            $data = $request->validate([
-                'quantities' => ['required', 'array', 'max:100'],
-                'quantities.*' => ['required', 'numeric', 'min:0', 'max:1000000', 'decimal:0,3'],
-                'reason' => ['required', 'string', 'max:500'],
-            ]);
-            foreach ($data['quantities'] as $id => $quantity) {
-                $item = $order->items->firstWhere('id', $id);
-                if (! $item || $quantity > $item->quantity) {
-                    throw ValidationException::withMessages(['quantities' => 'Return quantities must belong to this order and cannot exceed the quantity sold.']);
-                }
-                if ($quantity > 0) {
-                    $cents = (int) round(round($item->total_amount * 100) * (float) $quantity / (float) $item->quantity);
-                    $returnLines[] = ['item' => $item, 'quantity' => (float) $quantity, 'amount' => $cents / 100];
-                    $returnTotal += $cents;
-                }
-            }
-            if (! $returnLines) {
-                throw ValidationException::withMessages(['quantities' => 'Choose at least one item to return.']);
-            }
-            $returnTotal /= 100;
-            $returnReason = $data['reason'];
-            $handledBy = $request->user($request->routeIs('sales.*') ? 'admin' : 'staff')->name;
-        }
         if ($template === 'payment') {
             $data = $request->validate(['payment' => ['required', 'integer', 'min:1']]);
             $payment = $order->payments->firstWhere('id', $data['payment']);
@@ -129,7 +100,6 @@ class ReceiptController extends Controller
         return response()->view('receipts.document', [
             'order' => $order, 'template' => $template, 'definition' => $definition,
             'payment' => $payment, 'previousBalance' => $previousBalance, 'remainingBalance' => $remainingBalance,
-            'returnLines' => $returnLines, 'returnTotal' => $returnTotal, 'returnReason' => $returnReason, 'handledBy' => $handledBy,
             'prefix' => $this->routePrefix($request),
             'autoPrint' => $request->boolean('print'),
         ])->header('Cache-Control', 'private, no-store');

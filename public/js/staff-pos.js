@@ -195,6 +195,23 @@
         });
     }
 
+    function productPicture(product, containerClass, photoClass) {
+        const picture = element('span', undefined, containerClass);
+        const placeholder = element('span', undefined, 'product-photo-placeholder');
+        placeholder.setAttribute('aria-hidden', 'true');
+        if (product?.image_url) {
+            const photo = element('img', undefined, photoClass);
+            photo.src = product.image_url;
+            photo.alt = '';
+            photo.loading = 'lazy';
+            photo.addEventListener('error', () => photo.replaceWith(placeholder), { once: true });
+            picture.append(photo);
+        } else {
+            picture.append(placeholder);
+        }
+        return picture;
+    }
+
     function renderCatalog() {
         const grid = byId('productGrid');
         grid.replaceChildren();
@@ -206,15 +223,7 @@
             const card = element('button', undefined, 'catalog-card');
             card.type = 'button';
             card.disabled = saving || product.stock <= 0;
-            const picture = element('span', '▦', 'product-symbol');
-            if (product.image_url) {
-                const photo = element('img', undefined, 'catalog-product-photo');
-                photo.src = product.image_url;
-                photo.alt = product.name;
-                photo.loading = 'lazy';
-                photo.addEventListener('error', () => photo.replaceWith(element('span', '▦')));
-                picture.replaceChildren(photo);
-            }
+            const picture = productPicture(product, 'product-symbol', 'catalog-product-photo');
             const unit = product.unit || product.stock_unit || 'units';
             const boxes = product.stock_boxes;
             const availability = boxes == null ? `${product.stock} ${unit}` : `${boxes} ${boxes === 1 ? 'box' : 'boxes'}`;
@@ -247,13 +256,7 @@
             const product = productFor(item);
             const row = element('div', undefined, 'cart-row');
             const header = element('div', undefined, 'cart-row-header');
-            const picture = element('span', '▦', 'cart-product-picture');
-            if (product?.image_url) {
-                const photo = document.createElement('img');
-                photo.src = product.image_url; photo.alt = ''; photo.loading = 'lazy';
-                photo.addEventListener('error', () => photo.remove());
-                picture.replaceChildren(photo);
-            }
+            const picture = productPicture(product, 'cart-product-picture');
             const remove = element('button', '×', 'remove-item');
             remove.type = 'button';
             remove.setAttribute('aria-label', `Remove ${product?.name || item.name}`);

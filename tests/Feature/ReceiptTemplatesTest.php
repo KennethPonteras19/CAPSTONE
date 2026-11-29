@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Admin;
 use App\Models\Order;
 use App\Models\Sale;
 use App\Models\Staff;
+use App\Services\StaffOrderService;
+use App\Support\OrderNumber;
 use App\Support\ReceiptTemplates;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\AuthenticationTestCase;
 
@@ -102,15 +106,41 @@ class ReceiptTemplatesTest extends AuthenticationTestCase
         $this->assertDatabaseCount('order_payments', 0);
     }
 
-    public function test_all_seven_original_pdfs_are_available_and_unknown_templates_are_rejected(): void
+    public function test_existing_orders_get_sequential_display_numbers_and_keep_their_original_receipt_keys(): void
     {
-        $this->assertCount(7, ReceiptTemplates::all());
+        $migration = require database_path('migrations/2026_11_29_000001_add_daily_order_numbers.php');
+        $migration->down();
+        $original = 'ORD-20261128-01M8H7D5EQ4XE8EAQ4AY7G8C8F';
+        $first = $this->order(['number' => $original, 'delivery_fee' => 20, 'total_amount' => 920]);
+        $second = $this->order(['number' => 'ORD-20261128-01M8H7D5EQ4XE8EAQ4AY7G8C8G']);
+        app(StaffOrderService::class)->syncSales($first);
+        $migration->up();
+
+        $this->assertSame($original, $first->fresh()->number);
+        $this->assertSame('ORD-20261128-01', $first->fresh()->display_number);
+        $this->assertSame('ORD-20261128-02', $second->fresh()->display_number);
+        $this->assertSame('ORD-20261128-03', DB::transaction(fn () => OrderNumber::next(now()->setDate(2026, 11, 28))));
+        $this->assertDatabaseHas('sales', ['order_id' => $first->id, 'receipt_no' => $original]);
+
+        $admin = Admin::create(['name' => 'Admin', 'username' => 'receipt-admin', 'email' => 'receipt-admin@example.test',
+            'password' => 'password123', 'is_active' => true]);
+        $this->actingAs($admin, 'admin')->get(route('sales', ['search' => 'ORD-20261128-01']))->assertOk()
+            ->assertSee('#ORD-20261128-01</button>', false)->assertSee('>₱900.00</span>', false)
+            ->assertSee('>₱920.00</td>', false)->assertDontSee('>4.000</span>', false);
+        $this->get(route('sales.receipts.index', ['order' => $first->id]))->assertOk()
+            ->assertSee('ORD-20261128-01')->assertDontSee($original);
+    }
+
+    public function test_available_sample_pdfs_exclude_the_return_slip(): void
+    {
+        $this->assertCount(6, ReceiptTemplates::all());
         $library = $this->get(route('staff.receipts.index'))->assertOk();
         foreach (ReceiptTemplates::all() as $key => $definition) {
             $library->assertSee($definition['label']);
             $response = $this->get(route('staff.receipts.sample', $key))->assertOk()->assertHeader('Content-Type', 'application/pdf');
             $this->assertSame(realpath(resource_path('receipts/'.$definition['file'])), $response->baseResponse->getFile()->getRealPath());
         }
+        $this->get(route('staff.receipts.sample', 'return'))->assertNotFound();
         $this->get(route('staff.receipts.sample', 'unknown'))->assertNotFound();
     }
 
@@ -145,14 +175,12 @@ class ReceiptTemplatesTest extends AuthenticationTestCase
         $this->document($order, 'cash-sale')->assertNotFound();
     }
 
-    public function test_delivery_quotation_and_return_form_use_their_own_fields_without_recording_transactions(): void
+    public function test_delivery_and_quotation_use_their_own_fields_without_recording_transactions(): void
     {
         $order = $this->order(['type' => 'Delivery', 'address' => 'Silang, Cavite', 'delivery_fee' => 500,
             'total_amount' => 1400, 'paid_amount' => 0, 'payment_status' => 'Unpaid', 'payment_method' => 'Charge']);
         $this->document($order, 'delivery')->assertOk()->assertSee('DELIVERY SLIP')->assertSee('Silang, Cavite')
             ->assertSee('Received by')->assertSee('Pending')->assertDontSee('₱');
-        $this->document($order, 'return')->assertOk()->assertSee('SALES RETURN SLIP')->assertSee('MANUAL FORM / PENDING APPROVAL')
-            ->assertSee($order->number)->assertSee('Authorized by')->assertDontSee('₱1,400.00');
         $this->document($order, 'quotation')->assertNotFound();
         $quote = $this->order(['status' => 'Quotation', 'paid_amount' => 0, 'payment_status' => 'Unpaid']);
         $this->document($quote, 'quotation')->assertOk()->assertSee('ESTIMATED TOTAL')->assertSee('Not specified');
@@ -176,18 +204,13 @@ class ReceiptTemplatesTest extends AuthenticationTestCase
         }
     }
 
-    public function test_return_slip_uses_selected_order_items_and_discounted_prices_without_posting_a_refund(): void
+    public function test_return_slip_cannot_be_opened_from_an_order_or_direct_url(): void
     {
         $order = $this->order();
-        $item = $order->items->first();
-        $query = ['quantities' => [$item->id => 2], 'reason' => 'Damaged bags'];
-        $this->document($order, 'return', $query)->assertOk()->assertSee('Damaged bags')->assertSee('Receipt Cashier')
-            ->assertSee('Test Cement')->assertSee('₱450.00')->assertSee('Pending approval')->assertViewHas('returnTotal', 450);
-        $this->document($order, 'return', ['quantities' => [$item->id => 5], 'reason' => 'Damaged'])->assertSessionHasErrors('quantities');
-        $this->document($order, 'return', ['quantities' => [$item->id => 0], 'reason' => 'Damaged'])->assertSessionHasErrors('quantities');
-        $this->document($order, 'return', ['quantities' => [$item->id => -1], 'reason' => 'Damaged'])->assertSessionHasErrors('quantities.'.$item->id);
-        $foreignItem = $this->order()->items->first();
-        $this->document($order, 'return', ['quantities' => [$foreignItem->id => 1], 'reason' => 'Damaged'])->assertSessionHasErrors('quantities');
+        $this->get(route('staff.receipts.index', ['order' => $order->id]))->assertOk()
+            ->assertDontSee('Prepare Return Slip')->assertDontSee('Open blank return form');
+        $this->document($order, 'return')->assertNotFound();
+        $this->document($order, 'return', ['quantities' => [$order->items->first()->id => 2], 'reason' => 'Damaged bags'])->assertNotFound();
         $this->assertEquals(900, $order->fresh()->paid_amount);
         $this->assertDatabaseCount('order_payments', 0);
         $this->assertDatabaseCount('sales', 0);

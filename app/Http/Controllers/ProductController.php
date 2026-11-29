@@ -4,6 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Services\ProductImport;
+use App\Support\ModuleAccess;
+use App\Support\ProductClassification;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -19,12 +23,17 @@ class ProductController extends Controller
             'category' => ['nullable', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'in:Available,Low Stock,Out of Stock,Price pending'],
+            'added' => ['nullable', 'in:recent'],
+            'product_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $query = Product::matchingSearch($filters['search'] ?? null);
+        $query = isset($filters['product_id'])
+            ? $this->editableProducts()->whereKey($filters['product_id'])
+            : Product::query();
+        $query->matchingSearch($filters['search'] ?? null);
 
         if (! empty($filters['category'])) {
-            $query->where('category', $filters['category']);
+            $query->whereAny(['category', 'category_group'], $filters['category']);
         }
 
         if (! empty($filters['brand'])) {
@@ -47,16 +56,25 @@ class ProductController extends Controller
             $query->sellable()->whereRaw('stock > reorder_threshold');
         }
 
-        $products = $query->orderBy('name')
-            ->paginate(15)
-            ->withQueryString();
+        if (($filters['added'] ?? null) === 'recent') {
+            $query->where('created_at', '>=', now()->subDays(7))->latest()->orderByDesc('id');
+        } else {
+            $query->orderBy('name');
+        }
 
+        $products = $query->paginate(15)->withQueryString();
+
+        $categoryGroups = config('product_categories');
+        $structuredCategories = collect($categoryGroups)->flatMap(fn ($options) => array_keys($options))
+            ->concat(array_keys($categoryGroups));
         $filterCategories = Product::query()
             ->whereNotNull('category')
             ->where('category', '!=', '')
             ->distinct()
             ->orderBy('category')
-            ->pluck('category');
+            ->pluck('category')
+            ->concat(Product::whereNotNull('category_group')->distinct()->pluck('category_group'))
+            ->unique()->sort()->values();
         $filterBrands = Product::query()
             ->whereNotNull('brand')
             ->where('brand', '!=', '')
@@ -72,12 +90,20 @@ class ProductController extends Controller
 
         return response()->view('admin.product-management', [
             'products' => $products,
-            'editingProduct' => $editingId ? Product::find($editingId) : null,
+            'editingProduct' => $editingId ? $this->editableProducts()->find($editingId) : null,
             'filterCategories' => $filterCategories,
+            'categoryGroups' => $categoryGroups,
+            'standaloneCategories' => $filterCategories->concat(['Wire'])->unique()->sort()
+                ->diff($structuredCategories)->reject(fn ($category) => $category === 'Consumables'),
             'filterBrands' => $filterBrands->sort()->values(),
             'totalProducts' => Product::count(),
         ])
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    private function editableProducts(): Builder
+    {
+        return Product::query()->withTrashed(ModuleAccess::allowsRoute('admin', 'inventory.management'));
     }
 
     public function store(Request $request)
@@ -85,7 +111,7 @@ class ProductController extends Controller
         $data = $request->validate([
             'id' => 'nullable|integer|exists:products,id',
             'name' => 'required|string|max:255',
-            'category' => 'required|string|max:255',
+            ...ProductClassification::rules($request->input('category_group'), $request->input('category')),
             'brand' => 'nullable|string|max:255',
             'stock' => 'required_without:stock_boxes|nullable|numeric|min:0',
             'stock_boxes' => 'sometimes|required|integer|min:0',
@@ -96,6 +122,13 @@ class ProductController extends Controller
             'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:'.Product::MAX_IMAGE_SIZE_KB,
         ]);
 
+        $data['category_group'] ??= null;
+        $data['size'] ??= null;
+        $data['name'] = ProductClassification::displayName($data['name'], $data['size']);
+        if (mb_strlen($data['name']) > 255) {
+            throw ValidationException::withMessages(['name' => 'The product name and size together must be 255 characters or fewer.']);
+        }
+
         if ($request->hasFile('image')) {
             $data['image_path'] = $request->file('image')->store('products', 'public');
             if (! $data['image_path']) {
@@ -104,8 +137,8 @@ class ProductController extends Controller
         }
 
         try {
-            $oldImage = DB::transaction(function () use ($data, $request) {
-                $product = isset($data['id']) ? Product::lockForUpdate()->findOrFail($data['id']) : new Product;
+            [$oldImage, $archivedId] = DB::transaction(function () use ($data, $request) {
+                $product = isset($data['id']) ? $this->editableProducts()->lockForUpdate()->findOrFail($data['id']) : new Product;
                 $oldImage = $product->hasBundledImage() ? null : $product->image_path;
 
                 $data['stock'] = $this->stockForSave($product, $request, $data);
@@ -114,7 +147,7 @@ class ProductController extends Controller
                 $data['status'] = $data['stock'] <= 0 ? 'Out of Stock' : ($data['stock'] <= $data['reorder_threshold'] ? 'Low Stock' : 'Available');
                 $product->fill($data)->save();
 
-                return $oldImage;
+                return [$oldImage, $product->trashed() ? $product->id : null];
             });
         } catch (\Throwable $exception) {
             if (isset($data['image_path'])) {
@@ -127,7 +160,11 @@ class ProductController extends Controller
             Storage::disk('public')->delete($oldImage);
         }
 
-        return redirect()->route('product.management')->with(
+        $destination = $archivedId === null
+            ? route('product.management')
+            : route('product.management', ['product_id' => $archivedId]).'#productTable';
+
+        return redirect()->to($destination)->with(
             'success',
             'Product saved successfully.'
         );
@@ -175,75 +212,25 @@ class ProductController extends Controller
         return max(0, $boxes * $unitsPerBox - $soldFromOpenBox);
     }
 
-    public function importCsv(Request $request)
+    public function import(Request $request, ProductImport $import)
     {
-        $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+        $data = $request->validateWithBag('productImport', [
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'extensions:csv,txt,xlsx,xls', 'max:10240'],
+        ], [
+            'file.mimes' => 'Choose a CSV or Excel (.xlsx or .xls) file.',
+            'file.extensions' => 'Choose a CSV or Excel (.xlsx or .xls) file.',
         ]);
 
-        $handle = fopen($request->file('file')->getRealPath(), 'r');
-        if ($handle === false) {
-            throw ValidationException::withMessages(['file' => 'The CSV file could not be read.']);
-        }
+        $products = $import->read($data['file']);
 
-        $headers = array_map(
-            fn ($header) => strtolower(trim(ltrim((string) $header, "\xEF\xBB\xBF"))),
-            fgetcsv($handle) ?: []
-        );
-        $required = ['name', 'category', 'stock', 'stock_unit', 'price'];
-        if (array_diff($required, $headers) || count($headers) !== count(array_unique($headers))) {
-            fclose($handle);
-            throw ValidationException::withMessages([
-                'file' => 'CSV needs columns: name, category, stock, stock_unit, price. Optional columns: brand, reorder_threshold.',
-            ]);
-        }
-
-        $rows = [];
-        $errors = [];
-        $line = 1;
-        while (($row = fgetcsv($handle)) !== false) {
-            $line++;
-            if (count($row) !== count($headers)) {
-                $errors[] = "Row {$line} has a different number of columns than the header.";
-                continue;
-            }
-            $item = array_combine($headers, $row);
-            if (!filled($item['name'] ?? null)) {
-                $errors[] = "Row {$line} is missing a product name.";
-                continue;
-            }
-
-            $stock = str_replace([',', '₱', '$', ' '], '', trim((string) $item['stock']));
-            $price = str_replace([',', '₱', '$', ' '], '', trim((string) $item['price']));
-            $threshold = filled($item['reorder_threshold'] ?? null) ? trim((string) $item['reorder_threshold']) : '5';
-            if (!is_numeric($stock) || (float) $stock < 0 || !is_numeric($price) || (float) $price < 0
-                || !ctype_digit($threshold) || !filled($item['category'] ?? null) || !filled($item['stock_unit'] ?? null)) {
-                $errors[] = "Row {$line} has an invalid category, stock unit, stock, price, or reorder threshold.";
-                continue;
-            }
-            $rows[] = [$item, (float) $stock, (float) $price, (int) $threshold];
-        }
-        fclose($handle);
-        if ($errors !== []) {
-            throw ValidationException::withMessages(['file' => implode(' ', $errors)]);
-        }
-
-        DB::transaction(function () use ($rows) {
-            foreach ($rows as [$item, $stock, $price, $threshold]) {
-            Product::create([
-                'name' => trim($item['name']),
-                'category' => trim($item['category']),
-                'brand' => filled($item['brand'] ?? null) ? trim($item['brand']) : null,
-                'stock' => $stock,
-                'stock_unit' => trim($item['stock_unit']),
-                'price' => $price,
-                'reorder_threshold' => $threshold,
-                'status' => $stock <= 0 ? 'Out of Stock' : ($stock <= $threshold ? 'Low Stock' : 'Available'),
-            ]);
+        DB::transaction(function () use ($products) {
+            foreach ($products as $product) {
+                Product::create($product);
             }
         });
 
-        return redirect()->route('product.management')->with('success', 'Imported '.count($rows).' products from CSV.');
+        return redirect()->route('product.management', ['added' => 'recent'])
+            ->with('success', 'Imported '.count($products).' '.str('product')->plural(count($products)).'.');
     }
 
     public function destroy($id)
@@ -253,7 +240,7 @@ class ProductController extends Controller
             if (OrderItem::onOpenOrders()->where('product_id', $product->id)->exists()) {
                 throw ValidationException::withMessages(['delete' => 'This product is on an open order and cannot be deleted.']);
             }
-            $product->delete();
+            $product->forceDelete();
 
             return $product;
         });

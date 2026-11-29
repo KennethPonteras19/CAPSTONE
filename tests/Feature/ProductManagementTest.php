@@ -11,6 +11,9 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\AuthenticationTestCase;
 
 class ProductManagementTest extends AuthenticationTestCase
@@ -324,12 +327,25 @@ class ProductManagementTest extends AuthenticationTestCase
         $this->get(route('customer.cart'))->assertOk()->assertViewHas('customerCart', fn ($cart) => $cart['items'][0]['image_url'] === $url);
     }
 
-    public function test_products_without_images_remain_available_to_catalogs(): void
+    public function test_imported_products_show_a_placeholder_until_an_image_is_uploaded(): void
     {
-        $product = Product::create($this->productData());
+        $file = UploadedFile::fake()->createWithContent('products.csv', "name,category,stock,stock_unit,price\nImported hammer,Tools,8,pc,125\n");
+        $this->post(route('products.import'), ['file' => $file])->assertSessionHasNoErrors();
+        $product = Product::sole();
+
         $this->assertNull($product->image_url);
-        $this->get(route('product.management'))->assertOk();
+        $this->get(route('product.management'))->assertOk()->assertSee('product-thumbnail product-photo-placeholder');
+        $this->get(route('home'))->assertOk()->assertSee('class="product-photo-placeholder"', false);
         $this->assertNull(app(CustomerOrderService::class)->product($product)['image_url']);
+
+        $this->post(route('products.store'), $this->productData([
+            'id' => $product->id, 'name' => $product->name, 'image' => $this->image('hammer.png'),
+        ]))->assertSessionHasNoErrors();
+        $url = $product->fresh()->image_url;
+        $this->get(route('product.management'))->assertOk()->assertSee('src="'.$url.'"', false)
+            ->assertDontSee('product-thumbnail product-photo-placeholder');
+        $this->get(route('home'))->assertOk()->assertSee('src="'.$url.'"', false)
+            ->assertDontSee('class="product-photo-placeholder"', false);
     }
 
     public function test_product_management_paginates_filtered_results_and_keeps_filters_in_page_links(): void
@@ -346,6 +362,62 @@ class ProductManagementTest extends AuthenticationTestCase
                 && $products->total() === 17
                 && str_contains($products->url(2), 'search=Hammer')
                 && str_contains($products->url(2), 'category=Tools'));
+    }
+
+    public static function importFormats(): array
+    {
+        return [['csv'], ['xlsx'], ['xls']];
+    }
+
+    #[DataProvider('importFormats')]
+    public function test_product_import_opens_recently_added_results_for_csv_and_excel(string $format): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'product-import-');
+        try {
+            if ($format === 'csv') {
+                file_put_contents($path, "\xEF\xBB\xBFname,category,stock,stock_unit,price,brand,reorder_threshold\nImported hammer,Tools,8,pc,125.50,,\n");
+            } else {
+                $workbook = new Spreadsheet;
+                $workbook->getActiveSheet()->fromArray([
+                    ['Name', 'Category', 'Stock', 'Stock Unit', 'Price', 'Brand', 'Reorder Threshold'],
+                    ['Imported hammer', 'Tools', 8, 'pc', '=125+0.5'],
+                ]);
+                $workbook->createSheet()->setCellValue('A1', 'Notes');
+                $workbook->setActiveSheetIndex(1);
+                IOFactory::createWriter($workbook, ucfirst($format))->save($path);
+                $workbook->disconnectWorksheets();
+            }
+
+            $response = $this->post(route('products.import'), ['file' => new UploadedFile($path, 'products.'.$format, null, null, true)]);
+            $response->assertSessionHasNoErrors()->assertRedirect(route('product.management', ['added' => 'recent']));
+            $this->assertDatabaseHas('products', ['name' => 'Imported hammer', 'category' => 'Tools', 'stock' => 8,
+                'stock_unit' => 'pc', 'price' => 125.50, 'brand' => null, 'reorder_threshold' => 5, 'status' => 'Available']);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function test_recently_added_uses_creation_date_and_orders_newest_first(): void
+    {
+        $old = Product::create($this->productData(['name' => 'Older hammer']));
+        $old->forceFill(['created_at' => now()->subDays(8)])->save();
+        $first = Product::create($this->productData(['name' => 'Alpha hammer']));
+        $second = Product::create($this->productData(['name' => 'Zulu hammer']));
+        Product::create($this->productData(['name' => 'Other category', 'category' => 'Paint']));
+
+        $this->get(route('product.management', ['added' => 'recent', 'category' => 'Tools']))->assertOk()
+            ->assertSee('Added in the last 7 days')
+            ->assertViewHas('products', fn ($products) => $products->pluck('id')->all() === [$second->id, $first->id]);
+    }
+
+    public function test_invalid_import_shows_a_row_error_without_creating_products(): void
+    {
+        $file = UploadedFile::fake()->createWithContent('products.csv', "name,category,stock,stock_unit,price\nImported hammer,Tools,8,pc,125\nInvalid stock,Tools,-1,pc,80\n");
+        $page = route('product.management');
+        $this->from($page)->post(route('products.import'), ['file' => $file])->assertRedirect($page)
+            ->assertSessionHasErrorsIn('productImport', 'file');
+        $this->get($page)->assertOk()->assertSee('Row 3 has an invalid category');
+        $this->assertDatabaseCount('products', 0);
     }
 
     public function test_product_search_matches_partial_terms_in_any_order_across_product_fields(): void
@@ -385,6 +457,58 @@ class ProductManagementTest extends AuthenticationTestCase
         }
         $this->assertSame(0, $xpath->query('//select[@id="categoryFilter"]/option[@value="Paint"]')->length);
         $this->assertSame(1, $xpath->query('//select[@id="category"]/option[@data-new-category]')->length);
+    }
+
+    public function test_product_categories_enforce_valid_subcategories_and_required_sizes(): void
+    {
+        $productData = $this->productData([
+            'name' => 'Deformed Steel Bar', 'category_group' => 'Construction Materials', 'category' => 'Steel',
+        ]);
+
+        $this->postJson(route('products.store'), $productData)->assertUnprocessable()->assertJsonValidationErrors('size');
+        $this->postJson(route('products.store'), array_replace($productData, ['category' => null]))
+            ->assertUnprocessable()->assertJsonValidationErrors('category');
+        $this->postJson(route('products.store'), array_replace($productData, ['category' => 'Pipes', 'size' => '10 mm']))
+            ->assertUnprocessable()->assertJsonValidationErrors('category');
+        $this->assertDatabaseCount('products', 0);
+
+        $this->post(route('products.store'), array_replace($productData, ['name' => 'Deformed Steel Bar 10mm', 'size' => '10 mm']))
+            ->assertSessionHasNoErrors()->assertRedirect(route('product.management'));
+        $first = Product::sole();
+        $this->assertSame('Deformed Steel Bar 10 mm', $first->name);
+
+        $this->post(route('products.store'), $productData + ['id' => $first->id, 'size' => '12 mm'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('products.store'), $productData + ['size' => '10 mm'])->assertSessionHasNoErrors();
+        $this->post(route('products.store'), array_replace($productData, ['name' => 'Washed Sand', 'category' => 'Aggregates']))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('products', ['id' => $first->id, 'name' => 'Deformed Steel Bar 12 mm', 'size' => '12 mm',
+            'category_group' => 'Construction Materials', 'category' => 'Steel']);
+        $this->assertDatabaseHas('products', ['name' => 'Washed Sand', 'size' => null, 'category' => 'Aggregates']);
+
+        $this->get(route('product.management', ['category' => 'Construction Materials']))->assertOk()
+            ->assertViewHas('products', fn ($products) => $products->total() === 3);
+        $this->get(route('product.management', ['category' => 'Steel']))->assertOk()
+            ->assertViewHas('products', fn ($products) => $products->total() === 2);
+
+        $catalog = $this->get(route('storefront.order'))->assertOk()->viewData('products')->firstWhere('name', 'Deformed Steel Bar');
+        $this->assertSame('Construction Materials', $catalog['category']);
+        $this->assertSame(['Steel', 'Steel'], array_column($catalog['variants'], 'subcategory'));
+        $this->assertSame(['10 mm', '12 mm'], array_column($catalog['variants'], 'variant_label'));
+    }
+
+    public function test_product_import_uses_the_same_category_and_size_rules(): void
+    {
+        $header = "name,category,stock,stock_unit,price,category_group,size\n";
+        $row = 'Deformed Steel Bar,Steel,14,pc,125,Construction Materials,';
+        $invalid = UploadedFile::fake()->createWithContent('products.csv', $header.$row."\n");
+        $this->post(route('products.import'), ['file' => $invalid])->assertSessionHasErrorsIn('productImport', 'file');
+        $this->assertDatabaseCount('products', 0);
+
+        $valid = UploadedFile::fake()->createWithContent('products.csv', $header.$row."10 mm\n");
+        $this->post(route('products.import'), ['file' => $valid])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('products', ['name' => 'Deformed Steel Bar 10 mm', 'size' => '10 mm', 'category' => 'Steel',
+            'category_group' => 'Construction Materials']);
     }
 
     public function test_deleting_a_product_removes_its_image(): void

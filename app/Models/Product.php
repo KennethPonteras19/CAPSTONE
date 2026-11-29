@@ -5,9 +5,14 @@ namespace App\Models;
 use App\Support\SearchTerms;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
+    use SoftDeletes;
+
+    public const DELETED_AT = 'archived_at';
+
     public const MAX_IMAGE_SIZE_KB = 10240;
 
     protected $appends = ['image_url'];
@@ -15,6 +20,8 @@ class Product extends Model
     protected $fillable = [
         'name',
         'category',
+        'category_group',
+        'size',
         'stock',
         'reorder_threshold',
         'brand',
@@ -28,7 +35,7 @@ class Product extends Model
 
     public function scopeMatchingSearch(Builder $query, ?string $search): Builder
     {
-        return SearchTerms::apply($query, $search, ['name', 'category', 'brand']);
+        return SearchTerms::apply($query, $search, ['name', 'category', 'category_group', 'brand']);
     }
 
     public function scopeSellable(Builder $query): Builder

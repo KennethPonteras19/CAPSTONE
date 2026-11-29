@@ -7,6 +7,8 @@ use App\Models\CustomerCart;
 use App\Models\Consumable;
 use App\Models\Order;
 use App\Models\Product;
+use App\Support\OrderNumber;
+use App\Support\ProductClassification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -38,7 +40,9 @@ class CustomerOrderService
         }
         $imageUrl = $photo && is_file(public_path($photo)) ? asset($photo) : $product->image_url;
 
-        return ['id' => $product->id, 'item_type' => 'product', 'name' => $product->name, 'category' => $product->category,
+        return ['id' => $product->id, 'item_type' => 'product', 'name' => $product->name,
+            'category' => $product->category_group ?? $product->category,
+            'subcategory' => $product->category_group ? $product->category : null,
             'price' => (float) $product->price, 'stock' => $product->availableStock(),
             'price_pending' => $product->isPricePending(),
             'unit' => $product->stock_unit ?: 'piece', 'truck_load_price' => null,
@@ -60,28 +64,51 @@ class CustomerOrderService
 
     public function catalog(Collection $products, ?Collection $consumables = null): array
     {
-        $families = [];
+        $items = [];
+        $namedOptions = [];
+        $sharedFamilies = [];
         foreach ($products->concat($consumables ?? []) as $stockItem) {
             $item = $stockItem instanceof Product ? $this->product($stockItem) : $this->consumable($stockItem);
             $item['category'] = $this->catalogCategory($item['category']);
             $item['brand'] = $stockItem->brand ?? null;
-            $variant = $this->variantDetails($item['name']);
+            $variant = $stockItem instanceof Product && filled($stockItem->size)
+                ? ['family' => ProductClassification::baseName($item['name'], $stockItem->size), 'label' => $stockItem->size]
+                : $this->variantDetails($item['name']);
 
-            $key = json_encode([
-                $item['item_type'],
-                $this->catalogKey($item['category']),
-                $this->catalogKey($item['brand'] ?? ''),
-                $this->catalogKey($variant['family'] ?? $item['name']),
-            ]);
+            $family = $variant['family'] ?? $item['name'];
+            $label = $variant['label'] ?? null;
+            $namedOption = null;
+            if ($stockItem instanceof Product && $label !== null
+                && preg_match('/^(?<family>.+?)\s+\((?<option>[^()]+)\)$/u', $family, $matches)) {
+                $base = trim($matches['family']);
+                $option = trim($matches['option']);
+                $key = $this->catalogFamilyKey($item, $base);
+                // Flat categories need a shared size to establish that differently named options belong together.
+                $sizeKey = $item['subcategory'] ? '' : preg_replace('/\s+/u', '', str_replace('×', 'x', $this->catalogKey($label)));
+                $optionKey = $this->catalogKey($option);
+                $firstOption = $namedOptions[$key][$sizeKey] ??= $optionKey;
+                if ($firstOption !== $optionKey) {
+                    $sharedFamilies[$key] = true;
+                }
+                $namedOption = ['key' => $key, 'family' => $base, 'label' => $option.' · '.$label];
+            }
+            $items[] = [$item, $family, $label, $namedOption];
+        }
 
+        $families = [];
+        foreach ($items as [$item, $family, $label, $namedOption]) {
+            if ($namedOption && isset($sharedFamilies[$namedOption['key']])) {
+                $family = $namedOption['family'];
+                $label = $namedOption['label'];
+            }
+
+            $key = $this->catalogFamilyKey($item, $family);
             $families[$key] ??= [
-                'name' => $variant['family'] ?? $item['name'],
+                'name' => $family,
                 'category' => $item['category'],
                 'variants' => [],
             ];
-            $families[$key]['variants'][] = array_merge($item, [
-                'variant_label' => $variant['label'] ?? null,
-            ]);
+            $families[$key]['variants'][] = $item + ['variant_label' => $label];
         }
 
         $entries = [];
@@ -127,7 +154,8 @@ class CustomerOrderService
 
     public function categories(): Collection
     {
-        return Product::distinct()->pluck('category')
+        return Product::distinct()->get(['category', 'category_group'])
+            ->map(fn (Product $product) => $product->category_group ?? $product->category)
             ->concat(Consumable::where('is_active', true)->distinct()->pluck('category'))
             ->map(fn ($category) => $this->catalogCategory($category))
             ->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
@@ -148,6 +176,17 @@ class CustomerOrderService
     private function catalogKey(string $value): string
     {
         return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $value)));
+    }
+
+    private function catalogFamilyKey(array $item, string $family): string
+    {
+        return json_encode([
+            $item['item_type'],
+            $this->catalogKey($item['category']),
+            $this->catalogKey($item['subcategory'] ?? ''),
+            $this->catalogKey($item['brand'] ?? ''),
+            $this->catalogKey($family),
+        ]);
     }
 
     private function variantDetails(string $name): ?array
@@ -492,7 +531,7 @@ class CustomerOrderService
                 ? $placedAt->copy()->addMinutes(config('customer.payment_reference_minutes'))
                 : null;
             $order = Order::create([
-                'number' => 'ORD-'.now()->format('Ymd').'-'.strtoupper((string) Str::ulid()),
+                'number' => OrderNumber::next($placedAt),
                 'request_key' => $data['request_key'], 'staff_name' => 'Customer order',
                 'customer_id' => $customer->id, 'customer_name' => $data['name'], 'phone' => $data['phone'],
                 'address' => $delivery ? $data['address'] : null,

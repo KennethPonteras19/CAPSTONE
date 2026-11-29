@@ -602,10 +602,69 @@ tr.sale-row:hover {
     background: #f0fdf4;
 }
 
-tr.sale-row td:first-child {
+.sales-table-scroll :is(th, td) {
+    padding-inline: 12px;
+    vertical-align: top;
+}
+
+.sale-receipt-button {
+    border: 0;
+    background: transparent;
     color: #15803d;
+    font: inherit;
     font-weight: 700;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.sale-receipt-button:hover {
+    text-decoration: underline;
+}
+
+html[data-theme="dark"] .sale-receipt-button {
+    color: #94e6b3;
+}
+
+.sale-date,
+.sale-money {
     white-space: nowrap;
+}
+
+.sale-date time span {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+}
+
+.sale-money {
+    font-variant-numeric: tabular-nums;
+}
+
+.sale-item-list {
+    list-style: none;
+}
+
+.sale-item-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.75rem 6rem;
+    gap: 10px;
+    min-width: 16.5rem;
+}
+
+.sale-item-grid > :first-child {
+    overflow-wrap: anywhere;
+}
+
+.sale-item-grid > :nth-child(n+2) {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.sale-item-list li + li {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ui-border);
 }
 
 .empty-state {
@@ -821,51 +880,82 @@ tr.sale-row td:first-child {
    RECEIPT DETAILS
 ========================= */
 
-.receipt-details {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    margin-bottom: 20px;
+#receiptModal .modal-content {
+    width: 620px;
+    color: var(--ink);
 }
 
-.receipt-details p {
+.receipt-details {
     display: grid;
-    grid-template-columns: 135px minmax(0, 1fr);
-    gap: 12px;
-    padding: 12px 0;
-    border-bottom: 1px solid #f0f1f3;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 20px;
+    margin: 0 0 20px;
+    padding: 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 9px;
+}
+
+.receipt-details dt,
+.receipt-totals dt {
+    color: var(--muted);
     font-size: 13px;
+}
+
+.receipt-details dd,
+.receipt-totals dd {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
     overflow-wrap: anywhere;
 }
 
-.receipt-details p:last-child {
-    border-bottom: none;
+.receipt-details dd {
+    margin-top: 4px;
 }
 
-.receipt-details strong {
-    color: #6b7280;
-    font-weight: 600;
-}
-
-.receipt-details span {
-    color: #111827;
-    font-weight: 600;
-}
-
-/* Receipt modal close button */
-
-#receiptModal .modal-content > button {
+.receipt-item-table {
     width: 100%;
-    padding: 11px 16px;
-    border: none;
-    border-radius: 8px;
-    background: #e5e7eb;
-    color: #374151;
-    font-weight: bold;
+    border-collapse: collapse;
+    border: 1px solid var(--ui-border);
 }
 
-#receiptModal .modal-content > button:hover {
-    background: #d1d5db;
+.receipt-item-table :is(th, td) {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ui-border);
+    font-size: 14px;
+}
+
+.receipt-item-table td {
+    color: inherit;
+    overflow-wrap: anywhere;
+}
+
+.receipt-item-table :is(th, td):nth-child(n+2) {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.receipt-totals {
+    width: min(100%, 260px);
+    margin: 14px 0 0 auto;
+}
+
+.receipt-totals > div:not([hidden]) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 6px 0;
+}
+
+.receipt-totals dd {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.receipt-balance {
+    border-top: 1px solid var(--ui-border);
 }
 
 /* =========================
@@ -1312,12 +1402,6 @@ tr.sale-row td:first-child {
         font-size: 18px;
     }
 
-    .receipt-details p {
-        grid-template-columns: 105px minmax(0, 1fr);
-        font-size: 12px;
-        gap: 8px;
-    }
-
     .sale-total-preview strong {
         font-size: 18px;
     }
@@ -1367,9 +1451,8 @@ tr.sale-row td:first-child {
         width: 100%;
     }
 
-    .receipt-details p {
-        grid-template-columns: 1fr;
-        gap: 3px;
+    .receipt-item-table :is(th, td) {
+        padding-inline: 8px;
     }
 }
 
@@ -1652,6 +1735,24 @@ body.modal-open {
 
 #receiptModal .modal-actions .cancel-btn:hover {
     background-color: #d1d5db;
+}
+
+.receipt-print-link:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 10px 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.receipt-print-link:hover {
+    border-color: currentColor;
 }
 
 @media (max-width: 480px) {

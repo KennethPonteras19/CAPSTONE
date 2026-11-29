@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\PurchaseOrder;
@@ -138,7 +140,7 @@ class PurchaseOrderController extends Controller
                 'required|array|min:1',
 
             'products.*.product_id' =>
-                'required|exists:products,id',
+                ['required', Rule::exists(Product::class, 'id')->withoutTrashed(Product::DELETED_AT)],
 
             'products.*.quantity' =>
                 'required|integer|min:1',
@@ -150,6 +152,11 @@ class PurchaseOrderController extends Controller
 
 
         DB::transaction(function () use ($request) {
+            $productIds = collect($request->products)->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->values();
+            $lockedProductIds = Product::whereKey($productIds)->orderBy('id')->lockForUpdate()->pluck('id');
+            if ($lockedProductIds->count() !== $productIds->count()) {
+                throw ValidationException::withMessages(['products' => 'A selected product is no longer available for purchase orders.']);
+            }
 
             /*
              * GENERATE PO NUMBER

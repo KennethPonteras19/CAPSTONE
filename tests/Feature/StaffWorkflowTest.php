@@ -171,16 +171,18 @@ class StaffWorkflowTest extends TestCase
 
     public function test_checkout_retry_is_idempotent_and_receipts_are_unique(): void
     {
+        $this->travelTo(now()->setDate(2026, 11, 28)->setTime(10, 0));
         $product = $this->product();
         $data = $this->payload($product);
-        $first = $this->postJson('/pos/checkout', $data)->assertOk()->json('number');
-        $this->postJson('/pos/checkout', $data)->assertOk()->assertJsonPath('number', $first);
+        $this->postJson('/pos/checkout', $data)->assertOk()->assertJsonPath('number', 'ORD-20261128-01');
+        $this->postJson('/pos/checkout', $data)->assertOk()->assertJsonPath('number', 'ORD-20261128-01');
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_payments', 1);
         $this->assertSame(10, $product->fresh()->stock);
         $this->assertSame(2, $product->fresh()->reserved_stock);
-        $second = $this->postJson('/pos/checkout', $this->payload($product))->assertOk()->json('number');
-        $this->assertNotSame($first, $second);
+        $this->postJson('/pos/checkout', $this->payload($product))->assertOk()->assertJsonPath('number', 'ORD-20261128-02');
+        $this->travel(1)->day();
+        $this->postJson('/pos/checkout', $this->payload($product))->assertOk()->assertJsonPath('number', 'ORD-20261129-01');
     }
 
     public function test_pos_can_create_a_named_customer_and_keep_anonymous_walk_ins(): void

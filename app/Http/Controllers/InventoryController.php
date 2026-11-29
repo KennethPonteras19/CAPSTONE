@@ -4,13 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\StockIn;
 use App\Models\Consumable;
 use App\Models\InventoryLoss;
+use App\Models\OrderItem;
 use App\Models\ProductWarehouseStock;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class InventoryController extends Controller
@@ -29,11 +33,13 @@ class InventoryController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $filters = $request->validate(['search' => 'nullable|string|max:255']);
-        $products = Product::matchingSearch($filters['search'] ?? null)
-            ->latest()
-            ->paginate(15, ['*'], 'inventory_products_page')
-            ->withQueryString();
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:255',
+            'product_id' => 'nullable|integer|min:1',
+        ]);
+        [$products, $productGroups] = $this->groupedProducts($filters);
+        $archivedProducts = Product::onlyTrashed()->latest('archived_at')->orderByDesc('id')
+            ->paginate(15, ['*'], 'archived_products_page')->withQueryString()->fragment('inventory-archive');
 
 
         /*
@@ -44,7 +50,7 @@ class InventoryController extends Controller
 
         $receiveSuppliers = PurchaseOrder::with(['items' => fn ($items) => $items
             ->whereColumn('received_quantity', '<', 'quantity')
-            ->whereHas('product')
+            ->whereHas('product', fn ($products) => $products->withoutTrashed())
             ->with('product')])
             ->whereIn('status', [
                 'Ordered',
@@ -90,13 +96,16 @@ class InventoryController extends Controller
 
         $warehouseAvailable = Schema::hasTable('product_warehouse_stocks');
         $warehouseStocks = $warehouseAvailable
-            ? ProductWarehouseStock::with('product')->where('quantity', '>', 0)->get()
+            ? ProductWarehouseStock::with('product')->whereHas('product')->where('quantity', '>', 0)->get()
+                ->filter(fn (ProductWarehouseStock $stock) => $stock->product !== null)
             : collect();
 
         return view(
             'admin.inventory-management',
             compact(
                 'products',
+                'productGroups',
+                'archivedProducts',
                 'receiveSuppliers',
                 'stockIns',
                 'consumables',
@@ -106,6 +115,70 @@ class InventoryController extends Controller
                 'lossConsumables'
             )
         );
+    }
+
+    private function groupedProducts(array $filters): array
+    {
+        $groups = Product::matchingSearch($filters['search'] ?? null)
+            ->when(isset($filters['product_id']), fn ($query) => $query->whereKey($filters['product_id']))
+            ->latest()->orderByDesc('id')
+            ->get(['id', 'name', 'category', 'brand', 'stock_unit', 'units_per_box'])
+            ->groupBy(fn (Product $product) => json_encode([
+                Str::lower(Str::squish($product->name)),
+                Str::lower(Str::squish($product->category ?? '')),
+                Str::lower(Str::squish($product->brand ?? '')),
+                Str::lower(Str::squish($product->stock_unit ?? '')),
+                (int) $product->units_per_box,
+            ], JSON_THROW_ON_ERROR))->values();
+
+        $pageName = 'inventory_products_page';
+        $page = LengthAwarePaginator::resolveCurrentPage($pageName);
+        $pageGroups = $groups->forPage($page, 15);
+        $records = Product::findMany($pageGroups->collapse()->pluck('id'))->keyBy('id');
+        $productGroups = $pageGroups->map(fn ($group) => $group
+            ->map(fn (Product $product) => $records->get($product->id))->filter()->values())
+            ->filter(fn ($group) => $group->isNotEmpty())->keyBy(fn ($group) => $group->first()->id);
+
+        $products = new LengthAwarePaginator($productGroups->map->first()->values(), $groups->count(), 15, $page, [
+            'path' => LengthAwarePaginator::resolveCurrentPath(),
+            'pageName' => $pageName,
+        ]);
+
+        return [$products->withQueryString(), $productGroups];
+    }
+
+    public function archiveProduct(int $id)
+    {
+        DB::transaction(function () use ($id) {
+            $product = Product::withTrashed()->lockForUpdate()->findOrFail($id);
+            if ($product->trashed()) {
+                return;
+            }
+
+            $hasOpenOrder = OrderItem::onOpenOrders()->where('product_id', $id)->exists();
+            $hasOpenPurchaseOrder = PurchaseOrderItem::where('product_id', $id)
+                ->whereHas('purchaseOrder', fn ($query) => $query->whereIn('status', ['Pending', 'Ordered', 'Partially Received']))
+                ->exists();
+            if ($product->reserved_stock > 0 || $hasOpenOrder || $hasOpenPurchaseOrder) {
+                throw ValidationException::withMessages(['archive' => 'Finish or cancel the open orders for this product before archiving it.']);
+            }
+
+            $product->delete();
+        }, 3);
+
+        return redirect()->route('inventory.management')->with('success', 'Product archived.');
+    }
+
+    public function restoreProduct(int $id)
+    {
+        DB::transaction(function () use ($id) {
+            $product = Product::withTrashed()->lockForUpdate()->findOrFail($id);
+            if ($product->trashed()) {
+                $product->restore();
+            }
+        }, 3);
+
+        return redirect()->route('inventory.management')->with('success', 'Product restored to inventory.');
     }
 
     public function recordLoss(Request $request)
