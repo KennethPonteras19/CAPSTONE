@@ -422,6 +422,30 @@ td {
     white-space: nowrap;
 }
 
+.stock-alert-card .alerts li,
+.recent-orders-card tbody tr {
+    position: relative;
+}
+
+.dashboard-record-link {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+
+.dashboard-record-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.dashboard-record-link:hover::after,
+.dashboard-record-link:focus-visible::after {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+    border-radius: 4px;
+}
+
 .status-ok {
     color: #16803c;
     font-weight: 600;
@@ -688,6 +712,14 @@ html[data-theme="dark"] body .stock-alert-card .fa-circle-check { color: #94e6b3
     color: #142D4E;
 }
 
+.forecasting h3 {
+    font-size: 20px;
+}
+
+.forecasting h4 {
+    font-size: 17px;
+}
+
 .forecasting-header {
     align-items: center;
     gap: 16px;
@@ -703,8 +735,8 @@ html[data-theme="dark"] body .stock-alert-card .fa-circle-check { color: #94e6b3
 }
 
 .forecast-note {
-    color: #64748b;
-    font-size: 13px;
+    color: #475569;
+    font-size: 14px;
     line-height: 1.6;
     margin: 6px 0;
 }
@@ -719,7 +751,7 @@ html[data-theme="dark"] body .stock-alert-card .fa-circle-check { color: #94e6b3
 
 .forecast-filters label {
     display: block;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     margin-bottom: 7px;
     color: #142D4E;
@@ -733,26 +765,10 @@ html[data-theme="dark"] body .stock-alert-card .fa-circle-check { color: #94e6b3
     background: #fff;
     color: #182230;
     font: inherit;
-    font-size: 14px;
+    font-size: 15px;
 }
 
-.forecast-filters button {
-    background: #142D4E;
-    color: #fff;
-    padding: 11px 18px;
-    border: 0;
-    border-radius: 8px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s ease;
-}
-
-.forecast-filters button:hover {
-    background: #29496B;
-}
-
-.forecast-filters select:focus-visible,
-.forecast-filters button:focus-visible {
+.forecast-filters select:focus-visible {
     outline: 3px solid #a9c4e2;
     outline-offset: 2px;
 }
@@ -774,6 +790,14 @@ html[data-theme="dark"] body .stock-alert-card .fa-circle-check { color: #94e6b3
 .forecast-panel-future {
     border-color: #a9c4e2;
     background: #f8fafd;
+}
+
+.forecast-panel .ui-metric-label {
+    font-size: 14px;
+}
+
+.forecast-panel .ui-metric-value {
+    font-size: clamp(23px, 10cqi, 29px);
 }
 
 .forecast-metrics {
@@ -817,7 +841,7 @@ canvas {
     background: #f4f7fb;
     padding: 12px;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 14px;
     color: #475467;
 }
 
@@ -827,7 +851,7 @@ canvas {
     flex-direction: column;
     justify-content: center;
     text-align: center;
-    color: #64748b;
+    color: #475569;
 }
 
 .forecast-unavailable i {
@@ -837,7 +861,7 @@ canvas {
 }
 
 .forecast-unavailable p {
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.6;
     margin: 0;
 }
@@ -846,9 +870,13 @@ canvas {
     margin: 18px 0 0;
     padding-top: 16px;
     border-top: 1px solid #e5eaf0;
-    color: #64748b;
-    font-size: 12px;
-    line-height: 1.7;
+    color: #475569;
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.forecast-method p {
+    margin: 8px 0 0;
 }
 
 /* ==================================================

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $definition['label'] }} · {{ $order->number }}</title>
+    <title>{{ $definition['label'] }} · {{ $order->display_number }}</title>
     <link rel="stylesheet" href="{{ asset('css/receipts.css') }}?v={{ filemtime(public_path('css/receipts.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 </head>
@@ -12,20 +12,19 @@
         <x-back-link :fallback="$backUrl ?? route($prefix.'.index', ['order' => $order->id])" :label="isset($backUrl) ? 'Back' : 'Back to Receipt Templates'" />
         <button type="button" onclick="window.print()">Print / Save PDF</button>
     </nav>
-    @if($template === 'return')<p class="preview-note no-print">Return form pending approval. Verify previous returns and obtain authorization before processing. No return, refund, or stock adjustment is saved by this form.</p>@endif
     <article class="receipt-paper">
         <header class="receipt-header">
             <h1 class="receipt-store-name">TMTA Hardware and Construction Supplies</h1>
             <h2>{{ $definition['title'] }}</h2>
-            <p>{{ $template === 'return' ? 'MANUAL FORM / PENDING APPROVAL' : 'INTERNAL RECORD' }}</p>
+            <p>INTERNAL RECORD</p>
             <p>NOT A BIR TAX INVOICE</p>
 
         </header>
         <dl class="receipt-meta">
             @if($legacy ?? false)<div><dt>Payment method</dt><dd>Not recorded</dd></div>@endif
-            <div class="strong"><dt>Reference No.</dt><dd>{{ $template === 'payment' ? 'PAY-'.$payment->id : ($template === 'return' ? '________________' : ($template === 'invoice-preview' ? 'PREVIEW-'.$order->number : $order->number)) }}</dd></div>
+            <div class="strong"><dt>Reference No.</dt><dd>{{ $template === 'payment' ? 'PAY-'.$payment->id : ($template === 'invoice-preview' ? 'PREVIEW-'.$order->display_number : $order->display_number) }}</dd></div>
             @if($template === 'delivery')
-                <div><dt>Sales reference</dt><dd>{{ $order->number }}</dd></div>
+                <div><dt>Sales reference</dt><dd>{{ $order->display_number }}</dd></div>
                 <div><dt>Delivery date</dt><dd>{{ $order->completed_at?->format('d M Y') ?? 'Not recorded' }}</dd></div>
                 <div><dt>Customer</dt><dd>{{ $order->customer_name }}</dd></div>
                 <div><dt>Address</dt><dd>{{ $order->address ?? 'Not recorded' }}</dd></div>
@@ -37,16 +36,10 @@
                 <div><dt>Valid until</dt><dd>Not specified</dd></div>
                 <div><dt>Customer</dt><dd>{{ $order->customer_name }}</dd></div>
                 <div><dt>Prepared by</dt><dd>{{ $order->staff_name }}</dd></div>
-            @elseif($template === 'return')
-                <div><dt>Date / Time</dt><dd>{{ $returnLines ? now('Asia/Manila')->format('d M Y h:i A') : '________________' }}</dd></div>
-                <div><dt>Original sale</dt><dd>{{ $order->number }}</dd></div>
-                <div><dt>Customer</dt><dd>{{ $order->customer_name }}</dd></div>
-                <div><dt>Handled by</dt><dd>{{ $handledBy ?? '________________' }}</dd></div>
-                <div><dt>Reason</dt><dd>{{ $returnReason ?? '________________' }}</dd></div>
             @else
                 @if($template === 'invoice-preview')
                     <div><dt>Prototype</dt><dd>NOT VALID FOR ISSUANCE</dd></div>
-                    <div><dt>Sales reference</dt><dd>{{ $order->number }}</dd></div>
+                    <div><dt>Sales reference</dt><dd>{{ $order->display_number }}</dd></div>
                     <div><dt>Order status</dt><dd>{{ $order->status }}</dd></div>
                 @endif
                 <div><dt>Date / Time</dt><dd>{{ ($payment?->created_at ?? $order->placed_at ?? $order->created_at)->format('d M Y h:i A') }}</dd></div>
@@ -60,7 +53,7 @@
                     <div><dt>Due date</dt><dd>Not specified</dd></div>
                     <div><dt>Status</dt><dd>{{ strtoupper($order->payment_status) }}</dd></div>
                 @elseif($template === 'payment')
-                    <div><dt>Sales reference</dt><dd>{{ $order->number }}</dd></div>
+                    <div><dt>Sales reference</dt><dd>{{ $order->display_number }}</dd></div>
                     <div><dt>Payment method</dt><dd>{{ $payment->method }}</dd></div>
                     <div><dt>Received by</dt><dd>{{ $payment->staff_name }}</dd></div>
                     @if($payment->reference)<div><dt>Payment reference</dt><dd>{{ $payment->reference }}</dd></div>@endif
@@ -70,16 +63,7 @@
         <section class="receipt-items">
             <h3>{{ $template === 'delivery' ? 'ITEM / QUANTITY' : 'ITEM / QTY / UNIT PRICE' }}</h3>
             @if($template === 'payment')
-                <div class="receipt-item"><strong>Payment toward {{ $order->number }}</strong><div class="receipt-line"><span>1 × —</span><span>₱{{ number_format($payment->amount, 2) }}</span></div></div>
-            @elseif($template === 'return')
-                @if($returnLines)
-                    @foreach($returnLines as $line)
-                        <div class="receipt-item"><strong>{{ $line['item']->name }}</strong><div class="receipt-line"><span>{{ $line['quantity'] }} {{ $line['item']->unit }} × ₱{{ number_format($line['item']->unit_price, 2) }}</span><span>₱{{ number_format($line['amount'], 2) }}</span></div>
-                        @if($line['item']->discount_amount > 0)<div>Original sale discount included in return value.</div>@endif</div>
-                    @endforeach
-                @else
-                @for($row = 0; $row < 3; $row++)<div class="return-line"><div>Item: __________________________</div><div>Qty: _____ Unit price: __________</div><div>Return amount: _________________</div></div>@endfor
-                @endif
+                <div class="receipt-item"><strong>Payment toward {{ $order->display_number }}</strong><div class="receipt-line"><span>1 × —</span><span>₱{{ number_format($payment->amount, 2) }}</span></div></div>
             @else
                 @foreach($order->items as $item)
                     <div class="receipt-item"><strong>{{ $item->name }}</strong>
@@ -94,10 +78,6 @@
         <dl class="receipt-totals">
             @if($template === 'delivery')
                 @foreach(['Driver', 'Received by', 'Signature', 'Date / Time'] as $label)<div><dt>{{ $label }}</dt><dd>________________</dd></div>@endforeach
-            @elseif($template === 'return')
-                <div><dt>Return value</dt><dd>{{ $returnLines ? '₱'.number_format($returnTotal, 2) : '________________' }}</dd></div>
-                <div><dt>Resolution</dt><dd>Pending approval</dd></div>
-                <div><dt>Authorized by</dt><dd>________________</dd></div>
             @elseif($template === 'payment')
                 <div><dt>Previous balance</dt><dd>₱{{ number_format($previousBalance, 2) }}</dd></div>
                 <div><dt>Amount received</dt><dd>₱{{ number_format($payment->amount, 2) }}</dd></div>

@@ -111,6 +111,51 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertNotNull($catalog->firstWhere('name', 'Boysen 8L'));
     }
 
+    public function test_named_material_options_share_one_card_and_keep_independent_prices_and_stock(): void
+    {
+        $classification = ['category_group' => 'Construction Materials', 'category' => 'Lumber & Boards', 'stock_unit' => 'item'];
+        $goodLumber = $this->product($classification + [
+            'name' => 'Wood (Good Lumber) 2 x 2 x 10', 'size' => '2 x 2 x 10', 'price' => 110,
+        ]);
+        $niyog = $this->product($classification + [
+            'name' => 'Wood (Niyog) 2 x 2 x 10', 'size' => '2 x 2 x 10', 'price' => 30, 'stock' => 6,
+        ]);
+        $futureOption = $this->product($classification + [
+            'name' => 'Wood (Tanguile) 2 x 4 x 12', 'size' => '2 x 4 x 12', 'price' => 90,
+        ]);
+        $otherBrand = $this->product($classification + [
+            'name' => 'Wood (Treated) 2 x 2 x 10', 'size' => '2 x 2 x 10', 'brand' => 'Other brand',
+        ]);
+
+        $catalog = $this->get(route('customer.order'))->assertOk()->viewData('products');
+        $wood = $catalog->firstWhere('name', 'Wood');
+        $this->assertCount(2, $catalog);
+        $this->assertSame([$goodLumber->id, $niyog->id, $futureOption->id], array_column($wood['variants'], 'id'));
+        $this->assertSame(['Good Lumber · 2 x 2 x 10', 'Niyog · 2 x 2 x 10', 'Tanguile · 2 x 4 x 12'], array_column($wood['variants'], 'variant_label'));
+        $this->assertSame([110.0, 30.0, 90.0], array_column($wood['variants'], 'price'));
+        $this->assertSame([10, 6, 10], array_column($wood['variants'], 'stock'));
+        $this->assertSame($otherBrand->id, $catalog->firstWhere('name', $otherBrand->name)['variants'][0]['id']);
+
+        $cart = $this->saveCart($niyog, 2);
+        $this->postJson(route('customer.checkout.store'), $this->checkoutData($cart))->assertOk();
+        $item = Order::sole()->items()->sole();
+        $this->assertSame($niyog->id, $item->product_id);
+        $this->assertSame('60.00', number_format($item->total_amount, 2));
+        $this->assertEquals(2, $niyog->fresh()->reserved_stock);
+        $this->assertEquals(0, $goodLumber->fresh()->reserved_stock);
+    }
+
+    public function test_named_options_with_a_shared_size_group_in_flat_categories(): void
+    {
+        $this->product(['name' => 'Wood (Good Lumber) 2 x 2 x 10']);
+        $this->product(['name' => 'Wood (Niyog) 2×2×10']);
+
+        $catalog = $this->get(route('customer.order'))->assertOk()->viewData('products');
+        $wood = $catalog->sole();
+        $this->assertSame('Wood', $wood['name']);
+        $this->assertSame(['Good Lumber · 2 x 2 x 10', 'Niyog · 2×2×10'], array_column($wood['variants'], 'variant_label'));
+    }
+
     public function test_customer_catalog_uses_a_distinct_thhn_photo_per_brand_and_preserves_uploads(): void
     {
         $sharedImage = 'images/products/catalog-reference/thhn-wire.jpg';
@@ -426,10 +471,12 @@ class CustomerWorkflowTest extends AuthenticationTestCase
 
     public function test_pickup_checkout_creates_real_unpaid_order_and_clears_cart_once(): void
     {
+        $this->travelTo(now()->setDate(2026, 11, 28)->setTime(10, 0));
         $product = $this->product();
         $data = $this->checkoutData($this->saveCart($product), ['total_amount' => 0.01,
             'delivery_fee' => 900, 'customer_id' => 999, 'payment_status' => 'Paid']);
         $first = $this->postJson('/customer/checkout', $data)->assertOk()->json();
+        $this->assertSame('ORD-20261128-01', $first['number']);
         $this->postJson('/customer/checkout', $data)->assertOk()->assertJsonPath('number', $first['number']);
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('order_payments', 0);

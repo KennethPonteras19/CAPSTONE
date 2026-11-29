@@ -19,11 +19,11 @@
         @endif
     </nav>
     <h1>Receipt Templates</h1>
-    <p>TMTA Construction &amp; Hardware Supply · Seven document formats for printing or saving as PDF.</p>
+    <p>Select an order to open its printable receipts.</p>
     @if($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif
     @if($order)
     <section class="library-panel">
-        <h2>{{ $order->number }}</h2>
+        <h2>{{ $order->display_number }}</h2>
         <p>{{ $order->customer_name }} · {{ $order->status }} · {{ $order->payment_status }} · ₱{{ number_format($order->total_amount, 2) }}</p>
         <div class="template-grid">
         @foreach($available as $key => $definition)
@@ -34,23 +34,11 @@
                         <label for="payment">Recorded payment</label>
                         <select id="payment" name="payment" required>
                             @foreach($order->payments->sortByDesc('id') as $payment)
-                            <option value="{{ $payment->id }}">#{{ $payment->id }} · {{ $payment->created_at->format('M d, Y H:i') }} · {{ $payment->method }} · ₱{{ number_format($payment->amount, 2) }}</option>
+                            <option value="{{ $payment->id }}">₱{{ number_format($payment->amount, 2) }} · {{ $payment->method }} · {{ $payment->created_at->format('M j H:i') }} · #{{ $payment->id }}</option>
                             @endforeach
                         </select>
                         <button>Open Payment Receipt</button>
                     </form>
-                @elseif($key === 'return')
-                    <p>Select returned quantities from this sale. The slip remains pending approval; printing does not save a return, refund, or stock adjustment.</p>
-                    <form action="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" method="GET" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="Return" @else target="_blank" @endif>
-                        @foreach($order->items as $item)
-                            <label for="returnQty{{ $item->id }}">{{ $item->name }} (sold: {{ $item->quantity }})</label>
-                            <input class="return-quantity" id="returnQty{{ $item->id }}" name="quantities[{{ $item->id }}]" type="number" min="0" max="{{ $item->quantity }}" step="0.001" value="0" required>
-                        @endforeach
-                        <label for="returnReason">Reason for return</label>
-                        <input id="returnReason" name="reason" maxlength="500" required>
-                        <p><button>Prepare Return Slip</button></p>
-                    </form>
-                    <a href="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="Blank return form" @else target="_blank" rel="noopener" @endif>Open blank return form</a>
                 @else
                     @if($key === 'invoice-preview')<p>Internal preview; not valid for invoice issuance.</p>@endif
                     <a class="button" href="{{ route($prefix.'.show', ['order' => $order, 'template' => $key]) }}" @if($prefix === 'staff.receipts') data-receipt-modal data-receipt-label="{{ $definition['label'] }}" @else target="_blank" rel="noopener" @endif>Open Receipt</a>
@@ -71,7 +59,7 @@
         <div class="table-scroll"><table>
             <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Total</th><th>Action</th></tr></thead>
             <tbody>@forelse($orders as $entry)
-                <tr><td>{{ $entry->number }}</td><td>{{ $entry->customer_name }}</td><td>{{ $entry->status }}</td><td>₱{{ number_format($entry->total_amount, 2) }}</td><td><a href="{{ route($prefix.'.index', ['order' => $entry->id]) }}">Choose receipts</a></td></tr>
+                <tr><td>{{ $entry->display_number }}</td><td>{{ $entry->customer_name }}</td><td>{{ $entry->status }}</td><td>₱{{ number_format($entry->total_amount, 2) }}</td><td><a href="{{ route($prefix.'.index', ['order' => $entry->id]) }}">Choose receipts</a></td></tr>
             @empty<tr><td colspan="5">No orders found. Create an order or quotation in Point of Sale to fill a receipt.</td></tr>@endforelse</tbody>
         </table></div>
         <nav class="toolbar" aria-label="Order pages">

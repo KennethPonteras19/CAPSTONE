@@ -22,11 +22,20 @@ class SalesController extends Controller
 
         $query = Sale::query();
 
-        $filters = $request->validate(['search' => 'nullable|string|max:255']);
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:255',
+            'sale_id' => 'nullable|integer|min:1',
+        ]);
+        $selectedSaleId = $filters['sale_id'] ?? null;
+        if ($selectedSaleId !== null) {
+            $query->where('receipt_no', Sale::query()->select('receipt_no')->whereKey($selectedSaleId));
+        }
+
         $search = $filters['search'] ?? '';
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->whereAny(['receipt_no', 'staff_name'], 'like', "%{$search}%")
+                    ->orWhereHas('order', fn ($orders) => $orders->where('display_number', 'like', "%{$search}%"))
                     ->orWhere(fn ($items) => SearchTerms::apply($items, $search, ['item_name']));
             });
         }
@@ -40,7 +49,9 @@ class SalesController extends Controller
             ->withQueryString();
 
         $groupedSales = Sale::whereIn('receipt_no', $sales->getCollection()->pluck('receipt_no'))
+            ->with(['order:id,number,display_number,delivery_fee', 'orderItem:id,total_amount'])
             ->orderByDesc('created_at')
+            ->orderBy('id')
             ->get()
             ->groupBy('receipt_no');
 
@@ -81,6 +92,7 @@ class SalesController extends Controller
         return view('admin.sales', compact(
             'sales',
             'groupedSales',
+            'selectedSaleId',
             'products',
             'todaySales',
             'todayOrders',

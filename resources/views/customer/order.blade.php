@@ -104,15 +104,7 @@
             <div class="modal-product">
 
                 <div class="modal-product-image">
-
-                    <div class="product-triangle"></div>
-
-                    <div class="product-gear">
-                        ✹
-                    </div>
-
-                    <div class="product-square"></div>
-
+                    <span class="product-photo-placeholder" aria-hidden="true"></span>
                 </div>
 
                 <div class="modal-product-info">
@@ -399,7 +391,7 @@ function displayProducts() {
 
 
             return categoryMatch && product.variants.some(variant => ProductSearch.matches(
-                searchTerms, product.name, product.category, variant.name, variant.variant_label, variant.brand
+                searchTerms, product.name, product.category, variant.name, variant.variant_label, variant.subcategory, variant.brand
             ));
 
         }).map(product => ({...product, lowestPrice: lowestCatalogPrice(product.variants)}));
@@ -486,15 +478,7 @@ function displayProducts() {
         card.innerHTML = `
 
             <div class="product-image">
-
-                <div class="product-triangle"></div>
-
-                <div class="product-gear">
-                    ✹
-                </div>
-
-                <div class="product-square"></div>
-
+                <span class="product-photo-placeholder" aria-hidden="true"></span>
             </div>
 
 
@@ -502,6 +486,7 @@ function displayProducts() {
 
                 <span class="product-category">
                     ${CustomerWorkspace.escape(product.category)}
+                    ${firstAvailable.subcategory ? ' · ' + CustomerWorkspace.escape(firstAvailable.subcategory) : ''}
                     ${firstAvailable.brand ? ' · ' + CustomerWorkspace.escape(firstAvailable.brand) : ''}
                 </span>
 
@@ -879,6 +864,9 @@ function addVariantGroupToOrder(group) {
 
         const details = document.createElement('div');
         details.className = 'variant-option-details';
+        const placeholder = document.createElement('span');
+        placeholder.className = 'product-photo-placeholder';
+        placeholder.setAttribute('aria-hidden', 'true');
         if (product.image_url) {
             const photo = document.createElement('img');
             photo.src = product.image_url;
@@ -886,8 +874,10 @@ function addVariantGroupToOrder(group) {
             photo.height = 48;
             photo.alt = '';
             photo.loading = 'lazy';
-            photo.addEventListener('error', () => photo.remove(), { once: true });
+            photo.addEventListener('error', () => photo.replaceWith(placeholder), { once: true });
             details.appendChild(photo);
+        } else {
+            details.appendChild(placeholder);
         }
 
         const info = document.createElement('div');

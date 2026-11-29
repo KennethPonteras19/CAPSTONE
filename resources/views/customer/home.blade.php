@@ -57,10 +57,7 @@
                                 @if($product['image_url'])
                                     <img src="{{ $product['image_url'] }}" alt="{{ $product['name'] }}" loading="{{ $loop->first ? 'eager' : 'lazy' }}" @if($loop->first) fetchpriority="high" @endif>
                                 @else
-                                    <div class="product-slide-placeholder" aria-hidden="true">
-                                        <span>TMTA</span>
-                                        <strong>{{ sprintf('%02d', $loop->iteration) }}</strong>
-                                    </div>
+                                    <span class="product-photo-placeholder" aria-hidden="true"></span>
                                 @endif
                             </div>
                         </article>

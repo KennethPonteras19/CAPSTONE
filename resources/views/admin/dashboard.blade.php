@@ -493,7 +493,7 @@
                         </h3>
 
                         <p class="forecast-note">
-                            Review past sales and estimate future sales in Philippine pesos.
+                            Compare recorded sales and estimates in Philippine pesos. The view updates when you change either period.
                         </p>
 
                     </div>
@@ -535,7 +535,7 @@
                     <div>
 
                         <label for="forecast-period">
-                            Predict future sales
+                            Forecast period
                         </label>
 
                         <select id="forecast-period" name="forecast">
@@ -554,11 +554,6 @@
                         </select>
 
                     </div>
-
-
-                    <button type="submit">
-                        Update view
-                    </button>
 
                 </form>
 
@@ -626,9 +621,13 @@
 
 
                         <p class="forecast-note">
-                            {{ $forecasting['history']['grouping'] }}.
-                            Historical periods end yesterday. Select Today for sales recorded so far.
-                            Month, quarter, and year look back 1, 3, and 12 months.
+                            @if($forecasting['history']['period'] === 'today')
+                                Shows sales recorded so far today.
+                            @else
+                                {{ $forecasting['history']['grouping'] }} through yesterday.
+                                Select Today to see sales recorded so far today.
+                                Month, quarter, and year cover the last 1, 3, and 12 months.
+                            @endif
                         </p>
 
                     </div>
@@ -685,8 +684,8 @@
                                 <h4>Not enough sales history yet</h4>
 
                                 <p>
-                                    Predictions need at least 14 completed days since the first recorded sale.
-                                    Currently available: {{ $forecasting['forecast']['training_days'] }} days.
+                                    A forecast needs 14 completed days of history, starting with the first recorded sale.
+                                    Sales history currently covers <strong>{{ $forecasting['forecast']['training_days'] }} of the 14 required days</strong>.
                                 </p>
 
                             </div>
@@ -695,8 +694,11 @@
 
 
                         <p class="forecast-note">
-                            Future periods start tomorrow. Select Today for a full-day estimate,
-                            including sales already made.
+                            @if($forecasting['forecast']['period'] === 'today')
+                                Today's forecast estimates the full day's sales using past sales patterns.
+                            @else
+                                Future forecasts start tomorrow. Select Today for an estimate of today's full-day sales.
+                            @endif
                         </p>
 
                     </div>
@@ -705,23 +707,23 @@
 
 
                 <!-- FORECAST METHOD -->
-                <p class="forecast-method">
-
-                    Estimates use the average sales for each weekday across up to 8 recent weeks,
-                    including days with no sales. Today's partial sales appear only in the Today view
-                    and are excluded from the training average. Cancelled orders, held orders, and
-                    quotations are excluded; unpaid booked sales are included.
-
+                <div class="forecast-method">
+                    <h4>How the forecast is calculated</h4>
+                    <p>
+                        Each day is estimated from sales on the same day of the week. For example, a Monday forecast uses
+                        the average of recent Mondays. The calculation uses up to 8 weeks of completed days, including days with zero sales.
+                    </p>
                     @if($forecasting['forecast']['training_range'])
-
-                        Based on {{ $forecasting['forecast']['training_days'] }} days:
-                        {{ $forecasting['forecast']['training_range'] }}.
-
+                        <p>
+                            Sales history used covers {{ $forecasting['forecast']['training_days'] }} completed {{ Str::plural('day', $forecasting['forecast']['training_days']) }}
+                            ({{ $forecasting['forecast']['training_range'] }}).
+                        </p>
                     @endif
-
-                    Estimates are not guaranteed and do not account for future promotions or holidays.
-
-                </p>
+                    <p>
+                        Booked sales count whether paid or unpaid. Cancelled orders, held orders, and quotations are excluded.
+                        Promotions and holidays can affect actual sales.
+                    </p>
+                </div>
 
 
                 <p id="chart-unavailable" class="forecast-empty" hidden>
@@ -732,7 +734,7 @@
                 <noscript>
 
                     <p class="forecast-note">
-                        Enable JavaScript to view the charts. Use Update view to change periods.
+                        Enable JavaScript to view the charts and change periods.
                     </p>
 
                 </noscript>
@@ -795,7 +797,13 @@
                                 class="stock-alert-name"
                                 title="{{ $item->name }}"
                             >
-                                {{ $item->name }}
+                                @moduleRoute('admin', 'inventory.management')
+                                    <a class="dashboard-record-link" href="{{ route('inventory.management', ['product_id' => $item->id]).'#inventory-products' }}">
+                                        {{ $item->name }}
+                                    </a>
+                                @else
+                                    {{ $item->name }}
+                                @endmoduleRoute
                             </span>
 
 
@@ -884,7 +892,15 @@
                 @forelse($recentSales as $sale)
 
                     <tr>
-                        <td>#{{ $sale->id }}</td>
+                        <td>
+                            @moduleRoute('admin', 'sales')
+                                <a class="dashboard-record-link" href="{{ route('sales', ['sale_id' => $sale->id]).'#sales-transactions' }}">
+                                    #{{ $sale->id }}
+                                </a>
+                            @else
+                                #{{ $sale->id }}
+                            @endmoduleRoute
+                        </td>
 
                         <td>
                             {{ $sale->created_at->format('M d, Y') }}
@@ -1040,10 +1056,14 @@
                         plugins: {
 
                             legend: {
-                                display: true
+                                display: true,
+                                labels: { font: { size: 13 } },
+                                onClick: predicted ? Chart.defaults.plugins.legend.onClick : () => {}
                             },
 
                             tooltip: {
+                                titleFont: { size: 13 },
+                                bodyFont: { size: 13 },
 
                                 callbacks: {
 
@@ -1063,6 +1083,7 @@
                             x: {
 
                                 ticks: {
+                                    font: { size: 13 },
                                     maxTicksLimit: 6,
                                     maxRotation: 0
                                 },
@@ -1080,6 +1101,7 @@
 
                                 ticks: {
 
+                                    font: { size: 13 },
                                     callback: value => peso.format(value)
 
                                 }

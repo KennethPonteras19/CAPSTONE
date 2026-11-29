@@ -12,6 +12,35 @@ body.admin-workspace { background-color: #f1f4f8; }
 body :is(.workspace-main, .main-content) { background-color: #f1f4f8; }
 body :is(.panel, .table-scroll) { min-width: 0; }
 body :is(.forecast-chart, .report-chart, .chart-container) canvas { max-width: 100%; }
+.product-photo-placeholder {
+    --placeholder-icon-size: 26px;
+    display: inline-grid;
+    place-items: center;
+    color: #8898aa;
+    background: #edf1f5;
+    border-radius: 6px;
+}
+.product-photo-placeholder::before,
+.product-photo-placeholder::after {
+    content: "";
+    grid-area: 1 / 1;
+    aspect-ratio: 1;
+}
+.product-photo-placeholder::before {
+    width: var(--placeholder-icon-size);
+    border: 1.5px solid currentColor;
+    border-radius: 4px;
+    background: radial-gradient(circle at 73% 27%, currentColor 8%, transparent 10%);
+}
+.product-photo-placeholder::after {
+    width: calc(var(--placeholder-icon-size) - 6px);
+    background: currentColor;
+    clip-path: polygon(0 64%, 31% 37%, 62% 65%, 76% 51%, 100% 74%, 100% 100%, 0 100%);
+}
+html[data-theme="dark"] .product-photo-placeholder {
+    color: #a4b4c6;
+    background: #26384d;
+}
 body :is(.panel, .card, .account-create-card, .table-container, .table-wrapper,
     .checkout-card, .checkout-summary, .cart-summary, .library-panel, .template-card,
     .modal-content, .modal-box, .form-section, .report-section) {

@@ -66,12 +66,16 @@
     </section>
 
     {{-- TRANSACTIONS --}}
-    <section class="table-container">
+    <section class="table-container" id="sales-transactions">
         <div class="table-heading">
             <div>
                 <h2>Sales Transactions</h2>
                 @moduleRoute('admin', 'sales.receipts.index')<a href="{{ route('sales.receipts.index') }}">Receipt Templates</a>@endmoduleRoute
-                <p>Click a receipt to see its transaction details.</p>
+                @if($selectedSaleId !== null)
+                    <p><a href="{{ route('sales').'#sales-transactions' }}">Show all transactions</a></p>
+                @else
+                    <p>Click a receipt to see its transaction details.</p>
+                @endif
             </div>
 
             <form method="GET" action="{{ route('sales') }}" class="sales-search">
@@ -94,7 +98,9 @@
                         <th>Receipt</th>
                         <th>Date</th>
                         <th>Staff</th>
-                        <th>Items</th>
+                        <th>
+                            <span class="sale-item-grid"><span>Item</span><span>Qty</span><span>Amount</span></span>
+                        </th>
                         <th>Total</th>
                         <th>Paid</th>
                         <th>Balance</th>
@@ -126,23 +132,28 @@
                             $date = $first->created_at;
                             $staff = $first->staff_name;
                             $status = $first->status;
+                            $displayReceipt = $first->order?->display_number ?? (string) $receipt;
 
                             $payment = $balance <= 0
-                                ? 'Completed'
+                                ? 'Paid'
                                 : ($paid > 0 ? 'Partial' : 'Unpaid');
 
-                            $itemList = $items->map(function ($item) {
-                                return $item->item_name . ' x' . $item->qty;
-                            })->implode(', ');
+                            $itemList = $items->map(fn ($item) => [
+                                'name' => $item->item_name,
+                                'quantity' => (string) (float) $item->qty,
+                                'amount' => (float) ($item->orderItem?->total_amount ?? $item->total_amount),
+                            ])->values();
 
                             $receiptDetails = [
                                 'receipt' => (string) $receipt,
-                                'order_id' => $items->first()->order_id,
+                                'display_receipt' => $displayReceipt,
+                                'order_id' => $first->order_id,
                                 'date' => $date
                                     ? $date->format('M d, Y h:i A')
                                     : 'N/A',
                                 'staff' => $staff,
                                 'items' => $itemList,
+                                'delivery_fee' => (float) ($first->order?->delivery_fee ?? 0),
                                 'total' => $total,
                                 'paid' => $paid,
                                 'balance' => $balance,
@@ -151,19 +162,33 @@
                             ];
                         @endphp
 
-                        <tr class="sale-row"
+                        <tr class="sale-row" @if($selectedSaleId !== null) id="selected-receipt" @endif
                             onclick='openReceiptModal(@json($receiptDetails))'>
-                            <td>#{{ $receipt }}</td>
-
-                            <td>
-                                {{ $date ? $date->format('M d, Y h:i A') : 'N/A' }}
+                            <td class="sale-receipt-cell">
+                                <button class="sale-receipt-button" type="button" aria-haspopup="dialog">#{{ $displayReceipt }}</button>
                             </td>
-
+                            <td class="sale-date">
+                                @if($date)
+                                    <time datetime="{{ $date->toIso8601String() }}">{{ $date->format('M j, Y') }}<span>{{ $date->format('g:i A') }}</span></time>
+                                @else
+                                    N/A
+                                @endif
+                            </td>
                             <td>{{ $staff }}</td>
-                            <td>{{ $itemList }}</td>
-                            <td>₱{{ number_format($total, 2) }}</td>
-                            <td>₱{{ number_format($paid, 2) }}</td>
-                            <td>₱{{ number_format($balance, 2) }}</td>
+                            <td class="sale-items-cell">
+                                <ul class="sale-item-list">
+                                    @foreach($itemList as $item)
+                                        <li class="sale-item-grid">
+                                            <span>{{ $item['name'] }}</span>
+                                            <span>{{ $item['quantity'] }}</span>
+                                            <span>₱{{ number_format($item['amount'], 2) }}</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </td>
+                            <td class="sale-money">₱{{ number_format($total, 2) }}</td>
+                            <td class="sale-money">₱{{ number_format($paid, 2) }}</td>
+                            <td class="sale-money">₱{{ number_format($balance, 2) }}</td>
 
                             <td>
                                 <span class="status-pill">
@@ -193,39 +218,45 @@
 </main>
 
 {{-- RECEIPT DETAILS MODAL --}}
-<div id="receiptModal" class="modal" style="display:none;">
+<div id="receiptModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title" style="display:none;">
     <div class="modal-content">
         <div class="modal-header">
-            <h2>Receipt Details</h2>
-            <button type="button" class="close-btn"
+            <h2 id="receipt-modal-title">Receipt Details</h2>
+            <button type="button" class="close-btn" aria-label="Close receipt details"
                     onclick="closeReceiptModal()">&times;</button>
         </div>
 
-        <div class="receipt-details">
-            <p><strong>Receipt:</strong> <span id="m-receipt"></span></p>
-            <p><strong>Date:</strong> <span id="m-date"></span></p>
-            <p><strong>Staff:</strong> <span id="m-staff"></span></p>
-            <p><strong>Items:</strong> <span id="m-items"></span></p>
-            <p><strong>Total:</strong> ₱<span id="m-total"></span></p>
-            <p><strong>Paid:</strong> ₱<span id="m-paid"></span></p>
-            <p><strong>Balance:</strong> ₱<span id="m-balance"></span></p>
-            <p><strong>Order Status:</strong> <span id="m-status"></span></p>
-            <p><strong>Payment Status:</strong> <span id="m-payment"></span></p>
-        </div>
+        <dl class="receipt-details">
+            <div><dt>Receipt</dt><dd id="m-receipt"></dd></div>
+            <div><dt>Date</dt><dd id="m-date"></dd></div>
+            <div><dt>Staff</dt><dd id="m-staff"></dd></div>
+            <div><dt>Order status</dt><dd id="m-status"></dd></div>
+            <div><dt>Payment status</dt><dd id="m-payment"></dd></div>
+        </dl>
+
+        <table class="receipt-item-table" aria-label="Receipt items">
+            <thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Amount</th></tr></thead>
+            <tbody id="m-items"></tbody>
+        </table>
+
+        <dl class="receipt-totals">
+            <div id="m-delivery" hidden><dt>Delivery fee</dt><dd></dd></div>
+            <div><dt>Total</dt><dd id="m-total"></dd></div>
+            <div><dt>Paid</dt><dd id="m-paid"></dd></div>
+            <div class="receipt-balance"><dt>Balance</dt><dd id="m-balance"></dd></div>
+        </dl>
 
         <div class="modal-actions">
-            <button
-    type="button"
-    id="receivePaymentButton"
-    class="add-btn"
-    onclick="openPaymentModal()"
-    style="display: none;">
-
-    <i class="fa-solid fa-money-bill-wave"></i>
-    <span id="receivePaymentButtonText">Receive Payment</span>
-</button>
+            <button type="button" id="receivePaymentButton" class="add-btn" onclick="openPaymentModal()" style="display:none;">
+                <i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i>
+                <span id="receivePaymentButtonText">Receive Payment</span>
+            </button>
             <button type="button" class="cancel-btn" onclick="closeReceiptModal()">Close</button>
-            @moduleRoute('admin', 'sales.receipts.print')<a id="receiptTemplateLink" target="_blank" rel="noopener" hidden>Print Receipt</a>@endmoduleRoute
+            @moduleRoute('admin', 'sales.receipts.print')
+                <a id="receiptTemplateLink" class="receipt-print-link" target="_blank" rel="noopener" hidden>
+                    <i class="fa-solid fa-print" aria-hidden="true"></i> Print Receipt
+                </a>
+            @endmoduleRoute
         </div>
     </div>
 </div>
@@ -349,7 +380,8 @@
     }
 
     function closeReceiptModal() {
-        document.getElementById('receiptModal').style.display = 'none';
+        receiptModal.style.display = 'none';
+        receiptTrigger?.focus({ preventScroll: true });
     }
 
     function formatMoney(value) {
@@ -359,10 +391,13 @@
         });
     }
 
+    const receiptModal = document.getElementById('receiptModal');
     let currentReceiptData = null;
+    let receiptTrigger = null;
 
     function openReceiptModal(data) {
         currentReceiptData = data;
+        receiptTrigger = document.activeElement?.closest('.sale-receipt-button');
         const templateLink = document.getElementById('receiptTemplateLink');
         if (templateLink) {
             templateLink.hidden = false;
@@ -371,13 +406,24 @@
                 : @json(route('sales.receipts.legacy')) + '?receipt=' + encodeURIComponent(data.receipt);
         }
 
-        document.getElementById('m-receipt').textContent = '#' + data.receipt;
+        document.getElementById('m-receipt').textContent = '#' + data.display_receipt;
         document.getElementById('m-date').textContent = data.date;
         document.getElementById('m-staff').textContent = data.staff || 'N/A';
-        document.getElementById('m-items').textContent = data.items;
-        document.getElementById('m-total').textContent = formatMoney(data.total);
-        document.getElementById('m-paid').textContent = formatMoney(data.paid);
-        document.getElementById('m-balance').textContent = formatMoney(data.balance);
+        const receiptItems = document.getElementById('m-items');
+        receiptItems.replaceChildren();
+        for (const item of data.items) {
+            const row = receiptItems.insertRow();
+            row.insertCell().textContent = item.name;
+            row.insertCell().textContent = item.quantity;
+            row.insertCell().textContent = '₱' + formatMoney(item.amount);
+        }
+
+        const delivery = document.getElementById('m-delivery');
+        delivery.hidden = data.delivery_fee <= 0;
+        delivery.querySelector('dd').textContent = '₱' + formatMoney(data.delivery_fee);
+        document.getElementById('m-total').textContent = '₱' + formatMoney(data.total);
+        document.getElementById('m-paid').textContent = '₱' + formatMoney(data.paid);
+        document.getElementById('m-balance').textContent = '₱' + formatMoney(data.balance);
         document.getElementById('m-status').textContent = data.status || 'Completed';
         document.getElementById('m-payment').textContent = data.payment;
 
@@ -389,13 +435,14 @@
         if (balance > 0) {
             paymentButton.style.display = 'inline-flex';
             paymentButtonText.textContent = paid > 0
-                ? 'Edit Payment '
+                ? 'Edit Payment'
                 : 'Receive Payment';
         } else {
             paymentButton.style.display = 'none';
         }
 
-        document.getElementById('receiptModal').style.display = 'flex';
+        receiptModal.style.display = 'flex';
+        receiptModal.querySelector('.close-btn').focus({ preventScroll: true });
     }
 
     function openPaymentModal() {
@@ -406,7 +453,7 @@
         document.getElementById('receivePaymentForm').action =
             urlTemplate.replace('__RECEIPT__', encodeURIComponent(receipt));
 
-        document.getElementById('paymentReceiptLabel').textContent = '#' + receipt;
+        document.getElementById('paymentReceiptLabel').textContent = '#' + currentReceiptData.display_receipt;
         document.getElementById('paymentTotalLabel').textContent = formatMoney(currentReceiptData.total);
         document.getElementById('paymentPaidLabel').textContent = formatMoney(currentReceiptData.paid);
         document.getElementById('paymentBalanceLabel').textContent = formatMoney(currentReceiptData.balance);
@@ -610,8 +657,16 @@
         }
     });
 
+    receiptModal.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            closeReceiptModal();
+        }
+    });
+
     window.addEventListener('click', function (event) {
-        if (event.target.classList.contains('modal')) {
+        if (event.target === receiptModal) {
+            closeReceiptModal();
+        } else if (event.target.classList.contains('modal')) {
             event.target.style.display = 'none';
         }
     });
@@ -619,6 +674,8 @@
     // Reopen the Add Sale form when validation fails.
     @if($errors->any())
         document.getElementById('saleModal').style.display = 'flex';
+    @else
+        document.getElementById('selected-receipt')?.click();
     @endif
 </script>
 

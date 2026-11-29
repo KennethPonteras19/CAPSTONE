@@ -9,10 +9,10 @@ use App\Models\OrderPayment;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Staff;
+use App\Support\OrderNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class StaffOrderService
@@ -297,9 +297,7 @@ class StaffOrderService
             }
 
             $order->fill([
-                'number' => $order->number ??
-                    'ORD-' . now()->format('Ymd') . '-' .
-                    strtoupper((string) Str::ulid()),
+                'number' => $order->number ?? OrderNumber::next(now()),
 
                 'request_key' => $data['request_key'],
                 'staff_id' => $staff->id,

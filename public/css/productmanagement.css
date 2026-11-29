@@ -209,7 +209,7 @@ h2 {
 .product-total span { color: #555; font-size: 14px; }
 .product-total strong { font-size: 26px; color: #1f1f1f; }
 .inventory-tools { margin: 0 0 14px; padding: 18px; background: #fff; border: 1px solid #dce4ee; border-radius: 14px; box-shadow: 0 5px 18px rgba(24, 53, 91, .05); }
-.product-filters { display: grid; grid-template-columns: minmax(200px, 1.4fr) repeat(3, minmax(145px, 1fr)) auto; align-items: end; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #edf1f6; }
+.product-filters { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
 .product-filters label { display: flex; flex-direction: column; gap: 7px; min-width: 0; color: #334155; font-size: 13px; font-weight: 700; }
 .product-filters :is(input, select) { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #14233b; font: 14px Arial, sans-serif; }
 .product-filters :is(input, select):focus-visible, .product-import-form input:focus-visible { outline: 3px solid rgba(22, 119, 242, .2); border-color: #1677f2; }
@@ -218,20 +218,21 @@ h2 {
 .product-filter-actions button { border-color: #1677f2; background: #1677f2; color: #fff; }
 .product-filter-actions button:hover { background: #0868dc; }
 .product-filter-actions a:hover { background: #f4f8fd; }
-.product-import-form { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(250px, 1.15fr) auto; align-items: center; gap: 10px 16px; padding-top: 16px; }
-.product-import-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.product-import-form { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(250px, 1.15fr) auto; align-items: end; gap: 10px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #edf1f6; }
+.product-import-heading { display: flex; align-items: center; gap: 12px; min-width: 0; align-self: end; }
 .product-import-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 auto; border-radius: 12px; background: #eaf3ff; color: #1677f2; }
 .product-import-heading strong, .product-import-heading small { display: block; }
 .product-import-heading strong { margin-bottom: 4px; color: #14233b; font-size: 14px; }
 .product-import-heading small { color: #64748b; font-size: 12px; line-height: 1.4; }
 .product-import-file { display: grid; gap: 5px; min-width: 0; }
 .product-import-file label { color: #334155; font-size: 12px; font-weight: 700; }
-.product-import-file input { display: block; width: 100%; min-width: 0; min-height: 42px; padding: 5px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; color: #475569; font: 13px Arial, sans-serif; }
+.product-import-file input { display: block; width: 100%; min-width: 0; height: 44px; padding: 5px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; color: #475569; font: 13px Arial, sans-serif; }
 .product-import-file input::file-selector-button { margin-right: 10px; padding: 8px 11px; border: 0; border-radius: 6px; background: #e7eef8; color: #214061; font: 600 12px Arial, sans-serif; cursor: pointer; }
 .product-import-file input::file-selector-button:hover { background: #d8e5f5; }
-.product-import-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 9px; background: #1677f2; color: #fff; font: 600 14px Arial, sans-serif; cursor: pointer; white-space: nowrap; }
+.product-import-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border: 0; border-radius: 9px; background: #1677f2; color: #fff; font: 600 14px Arial, sans-serif; cursor: pointer; white-space: nowrap; }
 .product-import-submit:hover { background: #0868dc; }
 .product-import-help { grid-column: 1 / -1; margin: 0; color: #64748b; font-size: 12px; line-height: 1.45; }
+.product-import-error { grid-column: 1 / -1; margin: 0; }
 .product-results-count { margin: 0 0 12px; font-size: 13px; color: #555; }
 .product-empty-state { padding: 36px 16px; text-align: center; color: #666; }
 
@@ -540,8 +541,7 @@ tr:hover {
    RESPONSIVE TABLET
 ================================================== */
 @media (max-width: 1200px) {
-  .product-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .product-filter-actions { grid-column: 1 / -1; }
+  .product-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 992px) {

@@ -76,27 +76,41 @@
                     @endforeach
                 </select>
             </label>
+            <label for="addedFilter">Date added
+                <select name="added" id="addedFilter" aria-controls="productTable">
+                    <option value="">Any time</option>
+                    <option value="recent" @selected(request('added') === 'recent')>Recently added</option>
+                </select>
+            </label>
             <div class="product-filter-actions">
                 <button type="submit"><i class="fa-solid fa-filter" aria-hidden="true"></i> Filter</button>
                 <a href="{{ route('product.management') }}">Clear</a>
             </div>
         </form>
+        @moduleRoute('admin', 'products.import')
         <form method="POST" action="{{ route('products.import') }}" enctype="multipart/form-data" class="product-import-form">
             @csrf
             <div class="product-import-heading">
-                <span class="product-import-icon" aria-hidden="true"><i class="fa-solid fa-file-csv"></i></span>
-                <span><strong>Import products</strong><small>Upload a CSV file to add or update inventory.</small></span>
+                <span class="product-import-icon" aria-hidden="true"><i class="fa-solid fa-file-excel"></i></span>
+                <span><strong>Import products</strong><small>Add products from a CSV or Excel file.</small></span>
             </div>
             <div class="product-import-file">
-                <label for="productCsv">Choose a CSV file</label>
-                <input type="file" name="file" id="productCsv" accept=".csv,text/csv" required>
+                <label for="productImport">Choose a CSV or Excel file</label>
+                <input type="file" name="file" id="productImport" accept=".csv,.xlsx,.xls" required
+                       aria-describedby="productImportHelp @error('file', 'productImport') productImportError @enderror"
+                       @error('file', 'productImport') aria-invalid="true" @enderror>
             </div>
-            <button class="product-import-submit" type="submit"><i class="fa-solid fa-upload" aria-hidden="true"></i> Import CSV</button>
-            <p class="product-import-help">Columns: name, category, stock, stock_unit, price. Optional: brand, reorder_threshold.</p>
+            <button class="product-import-submit" type="submit"><i class="fa-solid fa-upload" aria-hidden="true"></i> Import file</button>
+            <p class="product-import-help" id="productImportHelp">Use the first sheet for Excel files. Required columns are name, category, stock, stock_unit, and price. Optional columns are brand, reorder_threshold, category_group, and size.</p>
+            @error('file', 'productImport')
+                <p class="notice danger product-import-error" id="productImportError" role="alert">{{ $message }}</p>
+            @enderror
         </form>
+        @endmoduleRoute
     </section>
     <p id="productResultsCount" class="product-results-count" role="status" aria-live="polite">
         Showing {{ $products->count() }} of {{ $products->total() }} matching products
+        @if(request('added') === 'recent') · Added in the last 7 days @endif
     </p>
 
 
@@ -140,9 +154,7 @@
 
                         <!-- NAME -->
                         <td>
-                            @if($product->image_url)
-                                <img class="product-thumbnail" src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">
-                            @endif
+                            <x-product-thumbnail :src="$product->image_url" />
                             {{ $product->name }}
                         </td>
 
@@ -150,7 +162,7 @@
 
                         <!-- CATEGORY -->
                         <td>
-                            {{ $product->category }}
+                            @if($product->category_group){{ $product->category_group }} › @endif{{ $product->category }}
                         </td>
 
 
@@ -182,7 +194,9 @@
                         <!-- STATUS -->
                         <td>
 
-                            @if($product->isPricePending())
+                            @if($product->trashed())
+                                <span class="warning">Archived</span>
+                            @elseif($product->isPricePending())
                                 <span class="warning">Price pending</span>
                             @elseif($product->stock == 0)
 
@@ -214,17 +228,26 @@
                                 <button
                                     type="button"
                                     class="edit-btn"
-                                    data-product="{{ json_encode($product->only(['id', 'name', 'category', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'units_per_box', 'price', 'image_url']) + ['stock_boxes' => $product->boxesInStock()]) }}">
+                                    data-product="{{ json_encode($product->only(['id', 'name', 'category', 'category_group', 'size', 'brand', 'stock', 'reorder_threshold', 'stock_unit', 'units_per_box', 'price', 'image_url']) + ['stock_boxes' => $product->boxesInStock(), 'base_name' => \App\Support\ProductClassification::baseName($product->name, $product->size)]) }}">
                                     Edit
                                 </button>
-
-                                <form action="{{ route('products.delete', $product->id) }}" method="POST">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="delete-btn" onclick="return confirm('Delete this product?')">
-                                        Delete
-                                    </button>
-                                </form>
+                                @if($product->trashed())
+                                    @moduleRoute('admin', 'inventory.products.restore')
+                                        <form action="{{ route('inventory.products.restore', $product->id) }}" method="POST">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="edit-btn" aria-label="Restore {{ $product->name }}">Restore</button>
+                                        </form>
+                                    @endmoduleRoute
+                                @else
+                                    <form action="{{ route('products.delete', $product->id) }}" method="POST">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="delete-btn" onclick="return confirm('Delete this product?')">
+                                            Delete
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
                         </td>
 
@@ -240,6 +263,9 @@
 
     </div>
     @include('partials.table-pagination', ['paginator' => $products])
+    @if(request()->filled('product_id'))
+        <a class="ui-back" href="{{ route('product.management').'#productTable' }}">Show all products</a>
+    @endif
 
 </div>
 
@@ -335,7 +361,10 @@
                             <option value="Consumables">Consumables</option>
                         @endmodule
 
-                        @foreach($filterCategories->concat(['Wire'])->unique()->sort()->reject(fn ($productCategory) => $productCategory === 'Consumables') as $productCategory)
+                        @foreach(array_keys($categoryGroups) as $group)
+                            <option value="{{ $group }}" data-category-group>{{ $group }}</option>
+                        @endforeach
+                        @foreach($standaloneCategories as $productCategory)
                             <option value="{{ $productCategory }}">{{ $productCategory }}</option>
                         @endforeach
                         <option value="__new_product_category__" data-new-category>New category…</option>
@@ -345,6 +374,16 @@
 
             </div>
 
+            <div class="row" id="productClassification" hidden>
+                <div class="group" id="subcategoryGroup" hidden>
+                    <label for="product_subcategory">Subcategory</label>
+                    <select name="category" id="product_subcategory" disabled></select>
+                </div>
+                <div class="group" id="productSizeGroup" hidden>
+                    <label for="product_size" id="productSizeLabel">Size</label>
+                    <input type="text" name="size" id="product_size" maxlength="80" disabled>
+                </div>
+            </div>
 
 
             <!-- ==================================================
@@ -689,13 +728,14 @@ function openModal()
 
 
     form.reset();
-    setCustomProductCategory(false);
+    document.querySelector('#category option[data-edit-category]')?.remove();
     setProductImagePreview(null);
 
     document.getElementById("product_id").value = "";
     document.getElementById("brand").value = "";
     productForm.dataset.mode = 'add';
     setInventoryEntryType(false);
+    setProductClassification();
     document.getElementById("stock_unit").value = "item";
     document.getElementById("reorder_threshold").value = "5";
     setBoxedStockFields();
@@ -716,25 +756,34 @@ function closeModal()
 
 function editProduct(product)
 {
-    const {id = '', name = '', category = '', brand, stock = '', reorder_threshold: reorderThreshold = 5, stock_unit: stockUnit, price = '', image_url: imageUrl} = product;
+    const {id = '', name = '', base_name: baseName = name, category = '', category_group: categoryGroup, size = '', brand, stock = '', reorder_threshold: reorderThreshold = 5, stock_unit: stockUnit, price = '', image_url: imageUrl} = product;
     document.getElementById('productForm').reset();
-    setCustomProductCategory(false);
+    document.querySelector('#category option[data-edit-category]')?.remove();
     setProductImagePreview(imageUrl);
-    productForm.dataset.mode = 'edit';
+    productForm.dataset.mode = id ? 'edit' : 'add';
     setInventoryEntryType(false);
-    [['category', category], ['stock_unit', stockUnit ?? 'item']].forEach(([field, value]) => {
-        const select = document.getElementById(field);
-        if (![...select.options].some(option => option.value === value)) {
-            select.add(new Option(value, value));
-        }
-    });
+    const categorySelect = document.getElementById('category');
+    const groupOption = [...categorySelect.options].find(option => option.hasAttribute('data-category-group') && option.value === categoryGroup);
+    let categoryOption = groupOption ?? [...categorySelect.options].find(option => !option.hasAttribute('data-category-group') && option.value === category);
+    if (!categoryOption && category) {
+        const label = Object.hasOwn(productCategoryGroups, category) ? `${category} (existing category)` : category;
+        categoryOption = new Option(label, category);
+        categoryOption.setAttribute('data-edit-category', '');
+        categorySelect.add(categoryOption);
+    }
+    categorySelect.selectedIndex = categoryOption?.index ?? 0;
+    setProductClassification(groupOption ? category : '', size);
+    const unitSelect = document.getElementById('stock_unit');
+    if (stockUnit && ![...unitSelect.options].some(option => option.value === stockUnit)) {
+        unitSelect.add(new Option(stockUnit, stockUnit));
+    }
     const modal =
         document.getElementById("productModal");
 
 
 
     document.getElementById("modalTitle").innerText =
-        "Edit Product";
+        id ? 'Edit Product' : 'Add Product';
 
 
 
@@ -744,12 +793,7 @@ function editProduct(product)
 
 
     document.getElementById("name").value =
-        name;
-
-
-
-    document.getElementById("category").value =
-        category;
+        baseName;
 
 
 
@@ -874,12 +918,52 @@ function setCustomProductCategory(enabled) {
     customCategory.required = enabled;
 }
 
+const productCategoryGroups = {{ \Illuminate\Support\Js::from($categoryGroups) }};
+
+function setProductClassification(savedSubcategory = '', savedSize = '') {
+    const category = document.getElementById('category');
+    const option = category.selectedOptions[0];
+    const inGroup = option?.hasAttribute('data-category-group') ?? false;
+    const isCustom = option?.hasAttribute('data-new-category') ?? false;
+    const subcategory = document.getElementById('product_subcategory');
+    setCustomProductCategory(isCustom);
+
+    if (inGroup) category.name = 'category_group';
+    const options = inGroup ? Object.keys(productCategoryGroups[category.value]) : [];
+    subcategory.replaceChildren(new Option('Select subcategory', ''), ...options.map(name => new Option(name, name)));
+    subcategory.value = options.includes(savedSubcategory) ? savedSubcategory : '';
+    subcategory.required = inGroup;
+    subcategory.disabled = !inGroup;
+    document.getElementById('subcategoryGroup').hidden = !inGroup;
+    document.getElementById('product_size').value = savedSize ?? '';
+    updateProductSize();
+}
+
+function updateProductSize() {
+    const category = document.getElementById('category');
+    const subcategory = document.getElementById('product_subcategory');
+    const size = document.getElementById('product_size');
+    const hasSubcategory = !subcategory.disabled && Boolean(subcategory.value);
+    const example = hasSubcategory ? productCategoryGroups[category.value][subcategory.value] : null;
+    const showSize = hasSubcategory || (subcategory.disabled && Boolean(size.value));
+    document.getElementById('productClassification').hidden = subcategory.disabled && !showSize;
+    document.getElementById('productSizeGroup').hidden = !showSize;
+    document.getElementById('productSizeLabel').textContent = example ? 'Size (required)' : 'Size (optional)';
+    size.placeholder = example ? `e.g. ${example}` : 'Enter size if applicable';
+    size.required = Boolean(example);
+    size.disabled = !showSize;
+}
+
 document.getElementById('category').addEventListener('change', event => {
     const isCustom = event.target.selectedOptions[0]?.hasAttribute('data-new-category') ?? false;
-    setCustomProductCategory(isCustom);
+    setProductClassification();
     if (isCustom) document.getElementById('newProductCategory').focus();
     if (productForm.dataset.mode !== 'add') return;
     setInventoryEntryType(event.target.value === 'Consumables');
+});
+document.getElementById('product_subcategory').addEventListener('change', () => {
+    document.getElementById('product_size').value = '';
+    updateProductSize();
 });
 document.getElementById('stock_unit').addEventListener('input', updateUnitLabels);
 document.getElementById('stock_unit').addEventListener('change', updateUnitLabels);
@@ -950,7 +1034,6 @@ window.onclick = function(event)
 @endphp
 const previousProduct = {{ \Illuminate\Support\Js::from($previousProduct) }};
 editProduct(previousProduct);
-document.getElementById('modalTitle').innerText = 'Edit Product';
 @endif
 </script>
 

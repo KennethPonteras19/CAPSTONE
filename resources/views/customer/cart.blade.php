@@ -250,15 +250,7 @@ function displayCart() {
         cartItem.innerHTML = `
 
             <div class="cart-item-image">
-
-                <div class="cart-triangle"></div>
-
-                <div class="cart-gear">
-                    ✹
-                </div>
-
-                <div class="cart-square"></div>
-
+                <span class="product-photo-placeholder" aria-hidden="true"></span>
             </div>
 
 

@@ -7,8 +7,11 @@ use App\Models\Consumable;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductWarehouseStock;
+use App\Models\PurchaseOrder;
 use App\Models\Sale;
 use App\Models\Staff;
+use App\Models\StockIn;
 use App\Models\SuperAdmin;
 use App\Support\ModuleAccess;
 use Illuminate\Support\Facades\Auth;
@@ -83,6 +86,100 @@ class ModulePermissionsTest extends AuthenticationTestCase
             $this->actingAs($this->account($role, []), $role)->getJson(route($route, $search))->assertForbidden();
         }
         $this->getJson(route('storefront.product-suggestions', $search))->assertForbidden();
+    }
+
+    public function test_dashboard_record_links_open_the_selected_product_and_receipt_with_module_access(): void
+    {
+        $product = Product::create(['name' => 'Stock Alert Block', 'category' => 'Masonry', 'stock' => 0, 'price' => 30]);
+        Product::create(['name' => 'Stock Alert Block XL', 'category' => 'Masonry', 'stock' => 2, 'price' => 40]);
+
+        $saleFields = ['staff_name' => 'Cashier', 'qty' => 1, 'total_amount' => 30, 'status' => 'Pending'];
+        $sale = Sale::create($saleFields + ['receipt_no' => 'DASH-10', 'item_name' => 'Block']);
+        $otherLine = Sale::create($saleFields + ['receipt_no' => 'DASH-10', 'item_name' => 'Cement']);
+        Sale::create($saleFields + ['receipt_no' => 'DASH-100', 'item_name' => 'Sand']);
+
+        $inventoryUrl = route('inventory.management', ['product_id' => $product->id]);
+        $salesUrl = route('sales', ['sale_id' => $otherLine->id]);
+        $inventoryLink = 'href="'.$inventoryUrl.'#inventory-products"';
+        $salesLink = 'href="'.$salesUrl.'#sales-transactions"';
+
+        $this->actingAs($this->account('admin', ['dashboard', 'inventory', 'sales']), 'admin');
+        $this->get(route('dashboard'))->assertOk()->assertSee($inventoryLink, false)->assertSee($salesLink, false);
+
+        $inventory = $this->get($inventoryUrl)->assertOk()->assertSee('Show all products');
+        $this->assertSame([$product->id], $inventory['products']->pluck('id')->all());
+
+        $sales = $this->get($salesUrl)->assertOk()->assertSee('id="selected-receipt"', false)->assertSee('Show all transactions');
+        $this->assertSame(['DASH-10'], $sales['groupedSales']->keys()->all());
+        $this->assertEqualsCanonicalizing([$sale->id, $otherLine->id], $sales['groupedSales']['DASH-10']->modelKeys());
+
+        $this->actingAs($this->account('admin', ['dashboard']), 'admin');
+        $this->get(route('dashboard'))->assertOk()->assertDontSee($inventoryLink, false)->assertDontSee($salesLink, false);
+        $this->get($inventoryUrl)->assertForbidden();
+        $this->get($salesUrl)->assertForbidden();
+    }
+
+    public function test_inventory_product_links_open_the_exact_product_management_record_with_access(): void
+    {
+        $fields = ['name' => 'Inventory Link Sand', 'category' => 'Aggregates', 'stock' => 10, 'price' => 25];
+        $first = Product::create($fields);
+        $duplicate = Product::create($fields);
+        $other = Product::create(array_replace($fields, ['name' => 'Inventory Link Gravel']));
+
+        $this->actingAs($this->account('admin', ['inventory', 'products']), 'admin');
+        $inventory = $this->get(route('inventory.management'))->assertOk()->assertSee('View 2 records');
+        foreach ([$first, $duplicate, $other] as $product) {
+            $url = route('product.management', ['product_id' => $product->id]);
+            $inventory->assertSee('href="'.$url.'#productTable"', false);
+            $this->get($url)->assertOk()->assertSee('Show all products')
+                ->assertViewHas('products', fn ($products) => $products->pluck('id')->all() === [$product->id]);
+        }
+
+        $this->actingAs($this->account('admin', ['inventory']), 'admin');
+        $this->get(route('inventory.management'))->assertOk()->assertSee($first->name)
+            ->assertDontSee('class="inventory-product-link"', false);
+        $this->get(route('product.management', ['product_id' => $first->id]))->assertForbidden();
+    }
+
+    public function test_inventory_archive_links_open_the_archived_record_with_both_module_permissions(): void
+    {
+        $product = Product::create(['name' => 'Linked Archived Wood', 'category' => 'Lumber & Boards', 'stock' => 10, 'price' => 30]);
+        $product->delete();
+        $inventory = route('inventory.management');
+        $destination = route('product.management', ['product_id' => $product->id]);
+        $link = 'href="'.$destination.'#productTable"';
+        $restore = route('inventory.products.restore', $product->id);
+        $changes = ['id' => $product->id, 'name' => $product->name, 'category' => $product->category,
+            'stock' => 10, 'stock_unit' => 'item', 'price' => 45];
+
+        $this->actingAs($this->account('admin', ['inventory', 'products']), 'admin');
+        $this->get($inventory)->assertOk()->assertSee($link, false);
+        $this->get(route('product.management'))->assertOk()->assertDontSee($product->name);
+        $this->get($destination)->assertOk()->assertSee($product->name)->assertSee('>Archived</span>', false)
+            ->assertSee('action="'.$restore.'"', false)->assertSee('data-product=', false)
+            ->assertDontSee('action="'.route('products.delete', $product->id).'"', false);
+        $this->from($destination)->post(route('products.store'), array_replace($changes, ['price' => 'invalid']))
+            ->assertSessionHasErrors('price')->assertRedirect($destination);
+        $this->get($destination)->assertOk()
+            ->assertViewHas('editingProduct', fn (?Product $editing) => $editing?->id === $product->id && $editing->trashed());
+        $this->post(route('products.store'), $changes)->assertSessionHasNoErrors()->assertRedirect($destination.'#productTable');
+        $this->assertEquals(45, Product::onlyTrashed()->findOrFail($product->id)->price);
+        $this->get($destination)->assertOk()->assertSee('>Archived</span>', false);
+        $this->patch($restore)->assertRedirect($inventory);
+        $this->get($destination)->assertOk()->assertSee($product->name)->assertSee('data-product=', false)
+            ->assertDontSee('>Archived</span>', false);
+        $product->fresh()->delete();
+
+        $this->actingAs($this->account('admin', ['inventory']), 'admin');
+        $this->get($inventory)->assertOk()->assertSee($product->name)->assertDontSee($link, false);
+        $this->get($destination)->assertForbidden();
+        $this->postJson(route('products.store'), $changes)->assertForbidden();
+
+        $this->actingAs($this->account('admin', ['products']), 'admin');
+        $this->get($destination)->assertOk()->assertDontSee($product->name);
+        $this->postJson(route('products.store'), array_replace($changes, ['price' => 50]))->assertNotFound();
+        $this->assertEquals(45, Product::onlyTrashed()->findOrFail($product->id)->price);
+        $this->patch($restore)->assertForbidden();
     }
 
     public function test_admin_creation_preserves_full_access_when_the_creator_has_full_access(): void
@@ -378,7 +475,9 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->actingAs($this->account('admin', ['inventory']), 'admin');
         $this->get(route('inventory.management'))
             ->assertOk()
-            ->assertSee('Consumables Management')
+            ->assertDontSee('Manage Consumables')
+            ->assertSee('No consumables added yet.')
+            ->assertSee('onclick="openAddConsumableForm()"', false)
             ->assertSee('Cubic Feet (ft³)')
             ->assertSee('Feet (ft)')
             ->assertSee('Truck Load Price (optional)')
@@ -394,6 +493,12 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->assertSame('ft3', $consumable->unit);
         $this->assertSame('1250.00', $consumable->truck_load_price);
         $this->assertSame('100.000', $consumable->truck_load_quantity);
+        $this->get(route('inventory.management'))->assertOk()
+            ->assertDontSee('Manage Consumables')
+            ->assertSee('onclick="openAddConsumableForm()"', false)
+            ->assertSee('aria-label="Edit '.$consumable->name.'"', false)
+            ->assertSee('aria-label="Deactivate '.$consumable->name.'"', false)
+            ->assertSee('aria-label="Delete '.$consumable->name.'"', false);
 
         $this->put(route('consumables.update', $consumable), array_merge($data, [
             'stock' => 30, 'truck_load_price' => null, 'truck_load_quantity' => null,
@@ -417,6 +522,79 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->actingAs($this->account('admin', ['inventory']), 'admin');
         $this->delete(route('consumables.delete', $consumable))->assertRedirect(route('inventory.management'));
         $this->assertDatabaseMissing('consumables', ['id' => $consumable->id]);
+    }
+
+    public function test_inventory_archive_is_restorable_and_preserves_stock_and_history(): void
+    {
+        $product = Product::create(['name' => 'Archive Test Sand', 'category' => 'Aggregates', 'stock' => 12, 'stock_unit' => 'bag', 'price' => 25]);
+        ProductWarehouseStock::create(['product_id' => $product->id, 'quantity' => 8]);
+        StockIn::create(['product_id' => $product->id, 'quantity' => 12, 'supplier' => 'Test Supplier', 'po_number' => 'PO-TEST', 'received_at' => now()]);
+        $archive = route('inventory.products.archive', $product->id);
+        $restore = route('inventory.products.restore', $product->id);
+        $inventory = route('inventory.management');
+
+        $this->actingAs($this->account('admin', ['products']), 'admin');
+        $this->patchJson($archive)->assertForbidden();
+        $this->patchJson($restore)->assertForbidden();
+
+        $this->actingAs($this->account('admin', ['inventory', 'purchase_orders']), 'admin');
+        $this->get($inventory)->assertOk()->assertSee('Archive '.$product->name)->assertSee('No archived products.');
+        $this->patch($archive)->assertRedirect($inventory);
+        $this->patch($archive)->assertRedirect($inventory);
+
+        $this->assertNull(Product::find($product->id));
+        $this->assertEquals(12, Product::onlyTrashed()->findOrFail($product->id)->stock);
+        $this->get($inventory)->assertOk()
+            ->assertViewHas('products', fn ($products) => $products->isEmpty())
+            ->assertViewHas('warehouseStocks', fn ($stocks) => $stocks->isEmpty())
+            ->assertViewHas('stockIns', fn ($stockIns) => $stockIns->first()->product->name === $product->name)
+            ->assertSee('Restore '.$product->name);
+        $this->get(route('storefront.order'))->assertOk()->assertDontSee($product->name);
+        $this->postJson(route('purchase.order.store'), ['supplier' => 'Test Supplier', 'products' => [[
+            'product_id' => $product->id, 'quantity' => 1, 'unit_price' => 10,
+        ]]])->assertUnprocessable()->assertJsonValidationErrors('products.0.product_id');
+
+        $this->patch($restore)->assertRedirect($inventory);
+        $this->patch($restore)->assertRedirect($inventory);
+        $this->assertEquals(12, Product::findOrFail($product->id)->stock);
+        $this->get($inventory)->assertOk()->assertSee('No archived products.')
+            ->assertViewHas('warehouseStocks', fn ($stocks) => (int) $stocks->first()->quantity === 8);
+    }
+
+    public function test_inventory_rejects_archiving_a_product_on_an_open_purchase_order(): void
+    {
+        $product = Product::create(['name' => 'Block', 'category' => 'Masonry', 'stock' => 5, 'price' => 25]);
+        $order = PurchaseOrder::create(['po_number' => 'PO-ARCHIVE', 'supplier' => 'Test Supplier', 'status' => 'Pending',
+            'order_date' => today(), 'total_amount' => 25]);
+        $order->items()->create(['product_id' => $product->id, 'quantity' => 1, 'unit_price' => 25, 'subtotal' => 25]);
+        $this->actingAs($this->account('admin', ['inventory']), 'admin');
+
+        $this->patchJson(route('inventory.products.archive', $product->id))->assertUnprocessable()->assertJsonValidationErrors('archive');
+        $this->assertNotNull(Product::find($product->id));
+    }
+
+    public function test_inventory_groups_matching_records_before_pagination(): void
+    {
+        $attributes = ['name' => 'PVC Pipe 2in', 'category' => 'Plumbing', 'brand' => 'TMTA', 'stock_unit' => 'length', 'price' => 100];
+        $first = Product::create($attributes + ['stock' => 12]);
+        foreach (range(1, 15) as $number) {
+            Product::create(array_replace($attributes, ['name' => 'Elbow '.$number, 'stock' => 1]));
+        }
+        $otherBrand = Product::create(array_replace($attributes, ['brand' => 'Other', 'stock' => 8]));
+        $otherUnit = Product::create(array_replace($attributes, ['stock_unit' => 'piece', 'stock' => 9]));
+        $otherSize = Product::create(array_replace($attributes, ['name' => 'PVC Pipe 3in', 'stock' => 7]));
+        $second = Product::create(array_replace($attributes, ['name' => 'pvc  pipe 2in', 'stock' => 5]));
+
+        $this->actingAs($this->account('admin', ['inventory']), 'admin');
+        $response = $this->get(route('inventory.management'))->assertOk()->assertSee('17 length')->assertSee('View 2 records');
+        $groups = $response->viewData('productGroups');
+        $this->assertSame([$second->id, $first->id], $groups[$second->id]->modelKeys());
+        foreach ([$otherBrand, $otherUnit, $otherSize] as $distinct) {
+            $this->assertSame([$distinct->id], $groups[$distinct->id]->modelKeys());
+        }
+        $this->assertSame(19, $response->viewData('products')->total());
+        $this->get(route('inventory.management', ['inventory_products_page' => 2]))->assertOk()
+            ->assertViewHas('products', fn ($products) => ! $products->pluck('id')->contains($first->id));
     }
 
     public function test_staff_sidebar_renders_every_enabled_module(): void

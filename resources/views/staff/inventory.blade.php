@@ -16,7 +16,7 @@
 <thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Unit Price</th><th>Status</th></tr></thead>
 <tbody>@forelse($products as $product)
 <tr>
-    <td>@if($product->image_url)<img class="product-thumbnail" src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">@endif{{ $product->name }}</td>
+    <td><x-product-thumbnail :src="$product->image_url" />{{ $product->name }}</td>
     <td>{{ $product->category }}</td>
     <td>{{ $product->boxStockLabel() ?? $product->stock }}</td>
     <td>₱{{ number_format($product->price, 2) }}@if($product->units_per_box) / {{ $product->stock_unit }}@endif</td>

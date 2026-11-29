@@ -172,7 +172,7 @@ Route::middleware([
     Route::post('/products/store', [ProductController::class, 'store'])
         ->name('products.store');
 
-    Route::post('/products/import', [ProductController::class, 'importCsv'])
+    Route::post('/products/import', [ProductController::class, 'import'])
         ->name('products.import');
 
     Route::delete('/products/{id}', [ProductController::class, 'destroy'])
@@ -300,6 +300,12 @@ Route::post('/sales/receipt/{receipt}/receive-payment', [SalesController::class,
 
         Route::get('/inventory-management', [InventoryController::class, 'index'])
             ->name('inventory.management');
+
+        Route::patch('/inventory-management/products/{id}/archive', [InventoryController::class, 'archiveProduct'])
+            ->whereNumber('id')->name('inventory.products.archive');
+
+        Route::patch('/inventory-management/products/{id}/restore', [InventoryController::class, 'restoreProduct'])
+            ->whereNumber('id')->name('inventory.products.restore');
 
         Route::get('/inventory/suggestions', ProductSuggestionController::class)
             ->middleware('throttle:product-suggestions')->name('inventory.product-suggestions');
