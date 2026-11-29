@@ -81,7 +81,7 @@
             background:#777; color:white; border:0; padding:10px 18px;
             border-radius:7px; cursor:pointer;
         }
-        .receive-help-text { display:block; margin-top:7px; color:#666; font-size:12px; }
+        .receive-help-text:not([hidden]) { display:block; margin-top:7px; color:#666; font-size:12px; }
         .inventory-product-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
         .inventory-archive-btn {
             min-height:34px; padding:8px 10px; border:1px solid var(--ui-border);
@@ -123,9 +123,6 @@
             flex-wrap: wrap;
         }
 
-        #receiveProductId:disabled, #receiveQuantity:disabled {
-            background:#f2f2f2; cursor:not-allowed;
-        }
         .alert-success, .alert-error {
             padding:12px 16px; margin:15px 0; border-radius:7px;
         }
@@ -144,16 +141,17 @@
 @include('partials.workspace.sidebar')
 
 <div class="main admin-page">
-    <x-admin-page-header title="Inventory Management" subtitle="Track stock, consumables, and warehouse transfers.">
-        <button type="button" class="admin-page-action" onclick="openReceiveModal()">
+    <x-admin-page-header title="Inventory Management" subtitle="Track stock, consumables, and warehouse transfers." />
+
+    <div class="admin-page-toolbar">
+        <form class="admin-page-search" method="GET" action="{{ route('inventory.management') }}" role="search">
+            <input type="search" name="search" value="{{ request('search') }}" placeholder="Search products" aria-label="Search products"
+                   autocomplete="off" maxlength="255" data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion>
+        </form>
+        <button type="button" class="admin-page-action" data-open-receive>
             <i class="fa-solid fa-plus" aria-hidden="true"></i> Receive Stock
         </button>
-    </x-admin-page-header>
-
-    <form class="admin-page-search" method="GET" action="{{ route('inventory.management') }}" role="search">
-        <input type="search" name="search" value="{{ request('search') }}" placeholder="Search products" aria-label="Search products"
-               autocomplete="off" maxlength="255" data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion>
-    </form>
+    </div>
 
     @if(session('success'))
         <div class="alert-success">
@@ -444,70 +442,7 @@
 </div>
 
 <!-- RECEIVE STOCK MODAL -->
-<div id="receiveModal" class="modal-overlay" style="display:none;">
-    <div class="modal-box">
-        <div class="modal-header">
-            <h2><i class="fa-solid fa-box"></i> Receive Stock</h2>
-            <button type="button" class="close-btn" onclick="closeReceiveModal()">&times;</button>
-        </div>
-
-        <form action="{{ route('inventory.updateStock') }}" method="POST" id="receiveStockForm">
-            @csrf
-            <div class="form-group">
-                <label for="stockDestination">Receive into</label>
-                <select name="destination" id="stockDestination">
-                    <option value="store">Store</option>
-                    <option value="warehouse">Warehouse</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label for="receivePurchaseOrderId">Purchase Order</label>
-                <select name="purchase_order_id" id="receivePurchaseOrderId" required>
-                    <option value="">Select Purchase Order</option>
-                    @foreach($purchaseOrders as $purchaseOrder)
-                        <option value="{{ $purchaseOrder->id }}">
-                            {{ $purchaseOrder->po_number }} - {{ $purchaseOrder->supplier }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="form-group">
-                <label for="receiveProductId">Product</label>
-                <select name="product_id" id="receiveProductId" required disabled>
-                    <option value="">Select Purchase Order First</option>
-                </select>
-                <small id="receiveProductInfo" class="receive-help-text">
-                    Select a purchase order to view its products.
-                </small>
-            </div>
-
-            <div class="form-group">
-                <label for="receiveQuantity">Quantity Received</label>
-                <input type="number" name="quantity" id="receiveQuantity"
-                    min="1" step="1" required disabled placeholder="Select a product first">
-                <small id="receiveQuantityInfo" class="receive-help-text"></small>
-            </div>
-
-            <div class="form-group" id="receiveStorePriceGroup">
-                <label for="receiveStorePrice">Store Price (optional)</label>
-                <input type="number" name="store_price" id="receiveStorePrice"
-                    min="0.01" max="99999999.99" step="0.01" disabled
-                    placeholder="Select a product first" aria-describedby="receiveStorePriceHelp">
-                <small id="receiveStorePriceHelp" class="receive-help-text">
-                    Enter a new selling price per stock unit to update Product Inventory.
-                </small>
-            </div>
-
-            <div class="modal-actions">
-                <button type="button" class="cancel-btn" onclick="closeReceiveModal()">Cancel</button>
-                <button type="submit" class="submit-btn">
-                    <i class="fa-solid fa-box"></i> Receive Stock
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
+@include('admin.partials.receive-stock')
 
 <!-- ADD / EDIT CONSUMABLE FORM MODAL -->
 <div id="consumableFormModal" class="consumable-form-modal">
@@ -610,210 +545,9 @@
     </div>
 </div>
 
-@php
-    $receiveOrderData = $purchaseOrders->mapWithKeys(function ($purchaseOrder) {
-        return [
-            $purchaseOrder->id => $purchaseOrder->items->map(function ($item) {
-                $ordered = (int) $item->quantity;
-                $received = (int) ($item->received_quantity ?? 0);
-
-                return [
-                    'product_id' => (int) $item->product_id,
-                    'name' => $item->product->name ?? 'Unknown Product',
-                    'ordered' => $ordered,
-                    'received' => $received,
-                    'remaining' => max(0, $ordered - $received),
-                    'stock' => (int) ($item->product->stock ?? 0),
-                    'store_price' => $item->product?->isPricePending() ? null : $item->product?->price,
-                    'unit' => $item->product->stock_unit ?? '',
-                ];
-            })->values()
-        ];
-    });
-@endphp
-
 @include('partials.product-search')
+<script src="{{ asset('js/admin-receive-stock.js') }}?v={{ filemtime(public_path('js/admin-receive-stock.js')) }}"></script>
 <script>
-const purchaseOrderItems = {{ \Illuminate\Support\Js::from($receiveOrderData) }};
-let preferredProductId = '';
-
-function openReceiveModal(productId = '', productName = '') {
-    const poSelect = document.getElementById('receivePurchaseOrderId');
-    preferredProductId = productId ? String(productId) : '';
-    document.getElementById('stockDestination').value = 'store';
-    poSelect.value = '';
-    resetReceiveProductOptions();
-    document.getElementById('receiveModal').style.display = 'flex';
-}
-
-function resetReceiveProductOptions() {
-    const productSelect = document.getElementById('receiveProductId');
-    const quantityInput = document.getElementById('receiveQuantity');
-
-    productSelect.innerHTML = '<option value="">Select Purchase Order First</option>';
-    productSelect.disabled = true;
-    syncReceiveStorePrice();
-
-    quantityInput.value = '';
-    quantityInput.max = '';
-    quantityInput.disabled = true;
-    quantityInput.setCustomValidity('');
-
-    document.getElementById('receiveProductInfo').textContent =
-        'Select a purchase order to view its products.';
-    document.getElementById('receiveQuantityInfo').textContent = '';
-}
-
-function loadProductsForPurchaseOrder() {
-    const poId = document.getElementById('receivePurchaseOrderId').value;
-    const productSelect = document.getElementById('receiveProductId');
-    const quantityInput = document.getElementById('receiveQuantity');
-    const productInfo = document.getElementById('receiveProductInfo');
-    const quantityInfo = document.getElementById('receiveQuantityInfo');
-
-    productSelect.innerHTML = '<option value="">Select Product</option>';
-    syncReceiveStorePrice();
-    quantityInput.value = '';
-    quantityInput.max = '';
-    quantityInput.disabled = true;
-    quantityInput.setCustomValidity('');
-    quantityInfo.textContent = '';
-
-    if (!poId) {
-        resetReceiveProductOptions();
-        return;
-    }
-
-    const items = purchaseOrderItems[poId] || [];
-    const remainingItems = items.filter(item => Number(item.remaining) > 0);
-
-    if (remainingItems.length === 0) {
-        productSelect.innerHTML = '<option value="">No available products</option>';
-        productSelect.disabled = true;
-        productInfo.textContent = 'All products in this purchase order have been received.';
-        return;
-    }
-
-    productSelect.disabled = false;
-
-    remainingItems.forEach(item => {
-        const option = document.createElement('option');
-        option.value = String(item.product_id);
-        option.textContent =
-            String(item.name || '')
-            .replace(/\s*[—|]\s*Remaining\s*:.*/i, '')
-            .trim();
-
-        option.dataset.remaining = String(item.remaining);
-        option.dataset.ordered = String(item.ordered);
-        option.dataset.received = String(item.received);
-        option.dataset.stock = String(item.stock);
-        option.dataset.storePrice = item.store_price ?? '';
-        option.dataset.unit = item.unit || '';
-
-        productSelect.appendChild(option);
-    });
-
-    productInfo.textContent = 'Only products belonging to the selected purchase order are shown.';
-
-    if (preferredProductId) {
-        const match = Array.from(productSelect.options).find(
-            option => option.value === preferredProductId
-        );
-
-        if (match) {
-            productSelect.value = preferredProductId;
-            updateReceiveQuantityLimit();
-        }
-        preferredProductId = '';
-    }
-}
-
-function updateReceiveQuantityLimit() {
-    const productSelect = document.getElementById('receiveProductId');
-    const quantityInput = document.getElementById('receiveQuantity');
-    const productInfo = document.getElementById('receiveProductInfo');
-    const quantityInfo = document.getElementById('receiveQuantityInfo');
-    const option = productSelect.options[productSelect.selectedIndex];
-
-    syncReceiveStorePrice();
-    quantityInput.value = '';
-    quantityInput.setCustomValidity('');
-
-    if (!option || !option.value) {
-        quantityInput.disabled = true;
-        quantityInput.max = '';
-        quantityInfo.textContent = '';
-        return;
-    }
-
-    const remaining = Number(option.dataset.remaining || 0);
-    const ordered = Number(option.dataset.ordered || 0);
-    const received = Number(option.dataset.received || 0);
-    const stock = Number(option.dataset.stock || 0);
-    const unit = option.dataset.unit || '';
-
-    quantityInput.disabled = false;
-    quantityInput.min = '1';
-    quantityInput.max = String(remaining);
-    quantityInput.step = '1';
-    quantityInput.placeholder = 'Enter quantity';
-
-    productInfo.textContent =
-        `Ordered: ${ordered} ${unit} | Already received: ${received} ${unit} | Current stock: ${stock} ${unit}`;
-    quantityInfo.textContent = '';
-}
-
-function syncReceiveStorePrice() {
-    const isStore = document.getElementById('stockDestination').value === 'store';
-    const product = document.getElementById('receiveProductId').selectedOptions[0];
-    const priceInput = document.getElementById('receiveStorePrice');
-    const currentPrice = product?.dataset.storePrice;
-
-    document.getElementById('receiveStorePriceGroup').hidden = !isStore;
-    priceInput.disabled = !isStore || !product?.value;
-    priceInput.value = '';
-    priceInput.placeholder = priceInput.disabled ? 'Select a product first' : (
-        currentPrice ? 'Current price: \u20B1' + Number(currentPrice).toFixed(2) : 'Enter store price'
-    );
-}
-
-function closeReceiveModal() {
-    document.getElementById('receiveModal').style.display = 'none';
-}
-
-document.getElementById('stockDestination')
-    .addEventListener('change', syncReceiveStorePrice);
-
-document.getElementById('receivePurchaseOrderId')
-    .addEventListener('change', loadProductsForPurchaseOrder);
-
-document.getElementById('receiveProductId')
-    .addEventListener('change', updateReceiveQuantityLimit);
-
-document.getElementById('receiveQuantity')
-    .addEventListener('input', function () {
-        const max = Number(this.max);
-        const value = Number(this.value);
-        this.setCustomValidity(max > 0 && value > max
-            ? `Quantity exceeds the allowed amount.`
-            : '');
-    });
-
-document.getElementById('receiveStockForm')
-    .addEventListener('submit', function (event) {
-        const poId = document.getElementById('receivePurchaseOrderId').value;
-        const productId = document.getElementById('receiveProductId').value;
-        const quantityInput = document.getElementById('receiveQuantity');
-        const quantity = Number(quantityInput.value);
-        const max = Number(quantityInput.max);
-
-        if (!poId || !productId || quantity < 1 || quantity > max) {
-            event.preventDefault();
-            alert('Select a purchase order and one of its products. The quantity exceeds the allowed amount.');
-        }
-    });
-
 /* CONSUMABLE MANAGEMENT */
 
 function setConsumableCategory(value) {
@@ -923,10 +657,10 @@ function filterConsumables(value) {
 }
 
 window.addEventListener('click', function (event) {
-    const receiveModal = document.getElementById('receiveModal');
+    const consumableModal = document.getElementById('consumableModal');
     const consumableFormModal = document.getElementById('consumableFormModal');
 
-    if (event.target === receiveModal) closeReceiveModal();
+    if (event.target === consumableModal) closeConsumableModal();
     if (event.target === consumableFormModal) closeConsumableForm();
 });
 

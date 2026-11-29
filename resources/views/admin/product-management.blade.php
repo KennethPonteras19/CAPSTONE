@@ -26,12 +26,7 @@
      MAIN
 ================================================== -->
 <div class="main admin-page">
-    <x-admin-page-header title="Product Management" subtitle="Browse, add, and update products in the catalog.">
-        <button type="button" class="admin-page-action" onclick="openModal()">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i>
-            Add Product
-        </button>
-    </x-admin-page-header>
+    <x-admin-page-header title="Product Management" subtitle="Browse, add, and update products in the catalog." />
 
     @if(session('success'))
         <p class="notice success" role="status">{{ session('success') }}</p>
@@ -41,8 +36,11 @@
     @enderror
 
 
-    <div class="product-toolbar">
+    <div class="admin-page-toolbar">
         <div class="product-total"><span>Total Products</span><strong id="totalProducts">{{ $totalProducts }}</strong></div>
+        <button type="button" class="admin-page-action" onclick="openModal()">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Product
+        </button>
     </div>
 
     <section class="inventory-tools" aria-label="Inventory search and import">

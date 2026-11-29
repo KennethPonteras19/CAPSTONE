@@ -19,9 +19,7 @@
     $comparison = $report['comparison'];
 @endphp
 <main class="main admin-page">
-    <x-admin-page-header title="Reports & Forecasting" subtitle="Review sales performance and future sales estimates.">
-        <button type="button" onclick="window.print()" class="admin-page-action"><i class="fa-solid fa-print" aria-hidden="true"></i> Print report</button>
-    </x-admin-page-header>
+    <x-admin-page-header title="Reports & Forecasting" subtitle="Review sales performance and future sales estimates." />
     <form class="filters report-filters" method="GET" action="{{ route('reports') }}">
         <div>
             <label for="history-period">Sales history</label>
@@ -48,7 +46,12 @@
     <div id="reportContent">
         <div class="report-context">
             <div><strong>{{ $historyPeriods[$history['period']] }}</strong><span>{{ $history['range'] }}</span></div>
-            <p>Generated {{ $report['generated_at'] }} · All amounts in PHP (₱)</p>
+            <div class="admin-section-actions">
+                <p>Generated {{ $report['generated_at'] }} · All amounts in PHP (₱)</p>
+                <button type="button" onclick="window.print()" class="admin-page-action">
+                    <i class="fa-solid fa-print" aria-hidden="true"></i> Print report
+                </button>
+            </div>
         </div>
         <div class="ui-metrics">
             <x-metric label="Total sales" :value="'₱'.number_format($history['total'], 2)" tone="success" icon="fa-peso-sign" hint="Booked sales in this period" />

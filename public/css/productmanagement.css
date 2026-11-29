@@ -203,8 +203,6 @@ h2 {
   background: #219150;
 }
 
-.product-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-.product-toolbar .add-btn { margin-bottom: 0; }
 .product-total { display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: #fff; border: 1px solid #e0e5eb; border-radius: 10px; }
 .product-total span { color: #555; font-size: 14px; }
 .product-total strong { font-size: 26px; color: #1f1f1f; }

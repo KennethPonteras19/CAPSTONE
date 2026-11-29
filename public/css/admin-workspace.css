@@ -54,7 +54,9 @@ body.admin-workspace .admin-page {
     margin-inline-start: auto;
 }
 
-.admin-page-controls :is(.admin-page-clock, .admin-page-role, .admin-page-action) {
+.admin-page-controls :is(.admin-page-clock, .admin-page-role),
+.admin-page .admin-page-action {
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -79,17 +81,20 @@ body.admin-workspace .admin-page {
     white-space: nowrap;
 }
 
-.admin-page-controls :is(.admin-page-role, .admin-page-action) {
+.admin-page-controls .admin-page-role,
+.admin-page .admin-page-action {
     font-weight: 700;
 }
 
-.admin-page-controls .admin-page-action {
+.admin-page .admin-page-action {
+    flex: none;
+    min-height: 42px;
     background: #096ed4;
     border-color: #096ed4;
     color: #fff;
 }
 
-.admin-page-controls .admin-page-action:hover {
+.admin-page .admin-page-action:hover {
     background: #075aaa;
     border-color: #075aaa;
 }
@@ -102,6 +107,33 @@ body.admin-workspace .admin-page {
 .admin-page .admin-page-search {
     max-width: 340px;
     margin: 0 0 20px;
+}
+
+.admin-page-toolbar,
+.admin-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.admin-page-toolbar {
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.admin-page-toolbar .admin-page-search {
+    flex: 1 1 240px;
+    margin: 0;
+}
+
+.admin-section-actions {
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+.admin-section-actions p {
+    margin: 0;
 }
 
 .admin-page-search input {
@@ -154,6 +186,13 @@ html[data-theme="dark"] .admin-page :is(.admin-page-clock, .admin-page-role, .ad
     }
 }
 
+@media (max-width: 992px) {
+    .table-heading .admin-section-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
+
 @media (max-width: 600px) {
     body.admin-workspace .admin-page {
         padding: 20px 16px 32px;
@@ -170,6 +209,10 @@ html[data-theme="dark"] .admin-page :is(.admin-page-clock, .admin-page-role, .ad
 
     .admin-page-meta {
         margin-inline-start: 0;
+    }
+
+    .admin-section-actions {
+        justify-content: flex-start;
     }
 
     .admin-page .ui-metric-value {

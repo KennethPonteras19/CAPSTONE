@@ -5,7 +5,7 @@
         @endif
     @endmoduleRoute
     @moduleRoute('admin', 'inventory.updateStock')
-        <button type="button" class="receive-btn" onclick='openReceiveModal({{ $product->id }}, @json($product->name))'>
+        <button type="button" class="receive-btn" data-open-receive="{{ $product->id }}">
             <i class="fa-solid fa-box" aria-hidden="true"></i> Receive
         </button>
     @endmoduleRoute
