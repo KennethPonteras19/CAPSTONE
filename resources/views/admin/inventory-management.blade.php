@@ -256,10 +256,10 @@
             <div class="consumable-toolbar">
                 @if($consumables->count() > 1)
                     <input type="search" class="consumable-search" placeholder="Search consumables" aria-label="Search consumables"
-                           aria-controls="consumableTable" oninput="filterConsumables(this.value)">
+                           aria-controls="consumableTable">
                 @endif
                 @moduleRoute('admin', 'consumables.store')
-                    <button type="button" class="add-consumable-btn" onclick="openAddConsumableForm()">
+                    <button type="button" class="add-consumable-btn" data-add-consumable>
                         <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Consumable
                     </button>
                 @endmoduleRoute
@@ -307,7 +307,7 @@
                             <div class="consumable-actions">
                                 @moduleRoute('admin', 'consumables.update')
                                     <button type="button" class="consumable-edit-btn" title="Edit" aria-label="Edit {{ $consumable->name }}"
-                                            onclick='openEditConsumableForm(@json($consumable))'>
+                                            data-edit-consumable="{{ $consumable->toJson() }}">
                                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                                     </button>
                                 @endmoduleRoute
@@ -317,7 +317,7 @@
                                         @method('PATCH')
                                         <button type="submit" class="consumable-toggle-btn" title="{{ $consumable->is_active ? 'Deactivate' : 'Activate' }}"
                                                 aria-label="{{ $consumable->is_active ? 'Deactivate' : 'Activate' }} {{ $consumable->name }}"
-                                                onclick="return confirm('{{ $consumable->is_active ? 'Deactivate this consumable?' : 'Activate this consumable?' }}')">
+                                                data-confirm-consumable="{{ $consumable->is_active ? 'Deactivate this consumable?' : 'Activate this consumable?' }}">
                                             <i class="fa-solid {{ $consumable->is_active ? 'fa-ban' : 'fa-check' }}" aria-hidden="true"></i>
                                         </button>
                                     </form>
@@ -327,7 +327,7 @@
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="consumable-delete-btn" title="Delete" aria-label="Delete {{ $consumable->name }}"
-                                                onclick="return confirm('Permanently delete this consumable?')">
+                                                data-confirm-consumable="Permanently delete this consumable?">
                                             <i class="fa-solid fa-trash" aria-hidden="true"></i>
                                         </button>
                                     </form>
@@ -341,7 +341,7 @@
                             No consumables added yet.
                             @moduleRoute('admin', 'consumables.store')
                                 <br>
-                                <button type="button" class="add-consumable-btn" style="margin-top:10px;" onclick="openAddConsumableForm()">
+                                <button type="button" class="add-consumable-btn" style="margin-top:10px;" data-add-consumable>
                                     <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Consumable
                                 </button>
                             @endmoduleRoute
@@ -460,7 +460,7 @@
             <div class="consumable-form-group">
                 <label for="consumable_category_select">Category</label>
                 <input type="hidden" name="category" id="consumable_category">
-                <select id="consumable_category_select" onchange="updateConsumableCategory()">
+                <select id="consumable_category_select">
                     <option value="">Select Category</option>
                     <option value="Construction Materials">
                         Construction Materials
@@ -472,7 +472,7 @@
                     @endforeach
                     <option value="__other__">Other (enter a category)</option>
                 </select>
-                <input type="text" id="consumable_custom_category" placeholder="Enter category" hidden oninput="updateConsumableCategory()">
+                <input type="text" id="consumable_custom_category" placeholder="Enter category" hidden>
             </div>
 
             <div class="consumable-form-row">
@@ -536,7 +536,7 @@
             </p>
 
             <div class="consumable-form-actions">
-                <button type="button" class="consumable-cancel-btn" onclick="closeConsumableForm()">Cancel</button>
+                <button type="button" class="consumable-cancel-btn" data-close-consumable>Cancel</button>
                 <button type="submit" class="consumable-save-btn">
                     <i class="fa-solid fa-save"></i> <span id="consumableSaveText">Add Consumable</span>
                 </button>
@@ -546,8 +546,8 @@
 </div>
 
 @include('partials.product-search')
-<script src="{{ asset('js/admin-receive-stock.js') }}?v={{ filemtime(public_path('js/admin-receive-stock.js')) }}"></script>
-<script>
+<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/admin-receive-stock.js') }}?v={{ filemtime(public_path('js/admin-receive-stock.js')) }}"></script>
+<script nonce="{{ Vite::cspNonce() }}">
 /* CONSUMABLE MANAGEMENT */
 
 function setConsumableCategory(value) {
@@ -664,6 +664,19 @@ window.addEventListener('click', function (event) {
     if (event.target === consumableFormModal) closeConsumableForm();
 });
 
+document.querySelector('[aria-controls="consumableTable"]')?.addEventListener('input', event => filterConsumables(event.currentTarget.value));
+document.getElementById('consumable_category_select').addEventListener('change', updateConsumableCategory);
+document.getElementById('consumable_custom_category').addEventListener('input', updateConsumableCategory);
+document.querySelector('[data-close-consumable]').addEventListener('click', closeConsumableForm);
+document.querySelectorAll('[data-add-consumable]').forEach(button => button.addEventListener('click', openAddConsumableForm));
+document.querySelectorAll('[data-edit-consumable]').forEach(button => {
+    button.addEventListener('click', () => openEditConsumableForm(JSON.parse(button.dataset.editConsumable)));
+});
+document.querySelectorAll('[data-confirm-consumable]').forEach(button => {
+    button.addEventListener('click', event => {
+        if (!confirm(button.dataset.confirmConsumable)) event.preventDefault();
+    });
+});
 </script>
 
 

@@ -204,7 +204,7 @@
      JAVASCRIPT
 ========================================================= --}}
 
-<script
+<script nonce="{{ Vite::cspNonce() }}"
     src="{{ asset('js/system-logs.js') . '?v=' . filemtime(public_path('js/system-logs.js')) }}"
     defer
 ></script>

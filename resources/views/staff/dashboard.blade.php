@@ -23,5 +23,5 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('js/staff-inventory-alerts.js') }}?v={{ filemtime(public_path('js/staff-inventory-alerts.js')) }}" defer></script>
+    <script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/staff-inventory-alerts.js') }}?v={{ filemtime(public_path('js/staff-inventory-alerts.js')) }}" defer></script>
 @endpush

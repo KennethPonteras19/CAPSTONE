@@ -71,6 +71,44 @@
         notice.querySelector('.notice-dismiss')?.addEventListener('click', dismiss);
         window.setTimeout(dismiss, Number(notice.dataset.autoDismiss) || 5000);
     });
+    const deliveryConfirmations = document.querySelector('[data-delivery-confirmations-url]');
+    if (deliveryConfirmations) {
+        const notice = deliveryConfirmations.querySelector('.delivery-confirmations-notice');
+        const countLabel = notice.querySelector('[data-delivery-confirmation-count]');
+        let refreshing = false;
+        const refreshDeliveries = async () => {
+            if (document.hidden || refreshing) return;
+
+            refreshing = true;
+            const controller = new AbortController();
+            const timeout = window.setTimeout(() => controller.abort(), 10000);
+            try {
+                const response = await fetch(deliveryConfirmations.dataset.deliveryConfirmationsUrl, {
+                    headers: {Accept: 'application/json'},
+                    cache: 'no-store',
+                    signal: controller.signal,
+                });
+                if (response.redirected || [401, 403].includes(response.status)) {
+                    window.clearInterval(deliveryTimer);
+                    document.removeEventListener('visibilitychange', refreshDeliveries);
+                    notice.hidden = true;
+                    return;
+                }
+                if (response.ok) {
+                    const {count} = await response.json();
+                    notice.hidden = count === 0;
+                    if (countLabel.textContent !== String(count)) countLabel.textContent = count;
+                }
+            } catch {
+                // Keep the last count while reconnecting.
+            } finally {
+                window.clearTimeout(timeout);
+                refreshing = false;
+            }
+        };
+        const deliveryTimer = window.setInterval(refreshDeliveries, 5000);
+        document.addEventListener('visibilitychange', refreshDeliveries);
+    }
     // Refresh read-only lists without interrupting filters, customer edits, or payments.
     if (document.querySelector('[data-auto-refresh]')) {
         setInterval(() => { if (!dirty && !document.hidden) window.location.reload(); }, 60000);

@@ -29,6 +29,9 @@
         @case('orders')
             <rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h6"/>
             @break
+        @case('bell')
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+            @break
         @default
             <circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>
     @endswitch

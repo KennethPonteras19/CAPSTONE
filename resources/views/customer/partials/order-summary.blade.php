@@ -1,11 +1,15 @@
 @php
     $delivery = $order->type === 'Delivery';
     $paymentMethods = $order->payments->pluck('method')->unique()->implode(' / ');
-    $message = match ($order->status) {
+    $statusLabel = $order->status === 'Out for Delivery' && $order->customer_received_at
+        ? 'Delivered'
+        : $order->status;
+    $message = match ($statusLabel) {
         'Pending' => 'The store received your order.',
         'Processing' => 'The store is preparing your items.',
         'Ready' => $delivery ? 'Your order is ready for dispatch.' : 'Your order is ready for pickup. Show your order number at the store.',
         'Out for Delivery' => 'Your order is on its way.',
+        'Delivered' => 'You confirmed receipt. Staff will complete your order.',
         'Completed' => 'Your order has been completed.',
         'Cancelled' => $order->payment_reference_expired_at
             ? 'Your order was cancelled because the payment reference deadline passed. If you already transferred payment, contact the store with your order and reference numbers.'
@@ -14,7 +18,7 @@
     };
 @endphp
 <section class="checkout-card customer-order-summary">
-    <h2 tabindex="-1" data-order-status>{{ $order->status }}</h2>
+    <h2 tabindex="-1" data-order-status>{{ $statusLabel }}</h2>
     @if($message)<p>{{ $message }}</p>@endif
     @if($delivery && $order->delivery_details_pending && $order->status !== 'Cancelled')
         <p class="customer-delivery-contact">
@@ -47,11 +51,20 @@
     @elseif($order->customer_payment_reference && $order->status !== 'Cancelled')
         <p data-payment-reference-submitted>Payment reference {{ $order->customer_payment_reference }} submitted.</p>
         @if($order->customer_payment_reference_screenshot)
-            <p><a href="{{ route('customer.checkout.payment-screenshot', ['number' => $order->number]) }}">Download payment screenshot</a></p>
+            <p><a href="{{ route('customer.checkout.payment-screenshot', ['number' => $order->display_number]) }}">Download payment screenshot</a></p>
         @elseif($order->canAttachPaymentReferenceScreenshot())
             <span hidden data-payment-screenshot-available></span>
         @endif
     @endif
+    @moduleRoute('customer', 'customer.checkout.received')
+        @if($order->canConfirmDeliveryReceipt())
+            <form class="customer-delivery-receipt" method="POST" action="{{ route('customer.checkout.received', ['number' => $order->display_number]) }}">
+                @csrf
+                <p id="delivery-receipt-instructions">Confirm receipt after all items have been unloaded.</p>
+                <button type="submit" class="dashboard-page" aria-describedby="delivery-receipt-instructions" data-confirm-delivery-receipt>Received</button>
+            </form>
+        @endif
+    @endmoduleRoute
     <div class="customer-order-actions">
         @if($order->hasOnlinePaymentBalance())
             <button type="button" class="dashboard-page" aria-haspopup="dialog" aria-controls="online-payment-dialog" data-show-online-payment>Online payment details</button>

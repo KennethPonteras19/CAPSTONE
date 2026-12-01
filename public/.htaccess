@@ -1,9 +1,20 @@
+<IfModule mod_headers.c>
+    Header unset X-Powered-By
+    Header always unset X-Powered-By
+    Header always set Strict-Transport-Security "max-age=31536000" env=TMTA_STATIC_HTTPS
+</IfModule>
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes
     </IfModule>
 
     RewriteEngine On
+
+    # Laravel adds HSTS to HTTPS responses served by the front controller.
+    RewriteCond %{HTTPS} =on
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule !^index\.php$ - [E=TMTA_STATIC_HTTPS:1]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

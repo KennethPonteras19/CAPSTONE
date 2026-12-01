@@ -34,7 +34,7 @@
 
         <button
             class="continue-shopping"
-            @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) onclick="continueShopping()">
+            @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) data-continue-shopping>
 
             ← Continue Shopping
 
@@ -47,7 +47,7 @@
         <p class="cart-import-notice" role="status">{{ session('guest_cart_notice') }}</p>
     @endif
     @if(session('guest_cart_imported'))
-        <script>
+        <script nonce="{{ Vite::cspNonce() }}">
             try {
                 if (sessionStorage.getItem('tmta:guest-cart-id') === {{ \Illuminate\Support\Js::from(session('guest_cart_imported')) }}) {
                     sessionStorage.removeItem('tmta:guest-cart');
@@ -83,7 +83,7 @@
                 </p>
 
                 <button
-                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) onclick="continueShopping()">
+                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'order')) data-continue-shopping>
 
                     Browse Products
 
@@ -138,7 +138,7 @@
             <button
                 class="cart-checkout-button"
                 id="checkoutButton"
-                @disabled(!\App\Support\ModuleAccess::allows('customer', 'checkout')) onclick="proceedToCheckout()">
+                @disabled(!\App\Support\ModuleAccess::allows('customer', 'checkout')) data-cart-checkout>
 
                 Proceed To Checkout →
 
@@ -154,7 +154,7 @@
 </div>
 
 @include('customer.partials.backend')
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
 
 /* =====================================
    LOAD SAVED CART
@@ -277,11 +277,11 @@ function displayCart() {
 
 
             <div class="cart-item-quantity">
-                <button type="button" aria-label="Decrease quantity" onclick="decreaseCartQuantity(${index})">−</button>
+                <button type="button" aria-label="Decrease quantity" data-decrease-cart-quantity>−</button>
                 <input type="number" aria-describedby="cart-quantity-feedback-${index}" value="${item.quantity}"
                     min="${isWholeCartUnit(item) ? 1 : 0.001}" step="${isWholeCartUnit(item) ? 1 : 0.001}"
                     inputmode="${isWholeCartUnit(item) ? 'numeric' : 'decimal'}" data-cart-quantity="${index}">
-                <button type="button" aria-label="Increase quantity" onclick="increaseCartQuantity(${index})">+</button>
+                <button type="button" aria-label="Increase quantity" data-increase-cart-quantity>+</button>
                 <small class="cart-quantity-feedback" id="cart-quantity-feedback-${index}" role="status">${item.stock > 0 && item.quantity >= item.stock ? cartStockMessage(item) : ''}</small>
             </div>
 
@@ -294,7 +294,7 @@ function displayCart() {
 
                 <button
                     class="remove-cart-item"
-                    onclick="removeFromCart(${index})">
+                    data-remove-cart-item>
 
                     Remove
 
@@ -306,6 +306,9 @@ function displayCart() {
 
 
         CustomerWorkspace.setProductImage(cartItem.querySelector('.cart-item-image'), item);
+        cartItem.querySelector('[data-decrease-cart-quantity]').addEventListener('click', () => decreaseCartQuantity(index));
+        cartItem.querySelector('[data-increase-cart-quantity]').addEventListener('click', () => increaseCartQuantity(index));
+        cartItem.querySelector('[data-remove-cart-item]').addEventListener('click', () => removeFromCart(index));
         const quantityInput = cartItem.querySelector('[data-cart-quantity]');
         quantityInput.setAttribute('aria-label', `Quantity for ${item.name}`);
         quantityInput.addEventListener('change', () => enterCartQuantity(index, quantityInput));
@@ -446,6 +449,8 @@ function proceedToCheckout() {
 
 displayCart();
 
+document.querySelectorAll('[data-continue-shopping]').forEach(button => button.addEventListener('click', continueShopping));
+document.querySelector('[data-cart-checkout]')?.addEventListener('click', proceedToCheckout);
 </script>
 
 </body>

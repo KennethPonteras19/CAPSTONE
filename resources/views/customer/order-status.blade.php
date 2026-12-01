@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Order Status - TMTA Construction Supply</title>
     @include('customer.partials.assets')
-    <script src="{{ asset('js/customer-orders.js') }}?v={{ filemtime(public_path('js/customer-orders.js')) }}" defer></script>
+    <script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/customer-orders.js') }}?v={{ filemtime(public_path('js/customer-orders.js')) }}" defer></script>
 </head>
 <body class="dashboard-theme customer-theme">
     @include('customer.partials.sidebar')
@@ -14,7 +14,7 @@
         <header class="customer-page-heading customer-orders-heading">
             <div>
                 <h1>Order Status</h1>
-                <p>{{ $order->number }}</p>
+                <p>{{ $order->display_number }}</p>
             </div>
         </header>
 
@@ -50,7 +50,7 @@
                 @endif
             </section>
 
-            <div data-order-updates="{{ route('customer.checkout.order-updates', ['number' => $order->number]) }}" data-server-time="{{ now()->getTimestampMs() }}">
+            <div data-order-updates="{{ route('customer.checkout.order-updates', ['number' => $order->display_number]) }}" data-server-time="{{ now()->getTimestampMs() }}">
                 @include('customer.partials.order-summary')
             </div>
         </div>
@@ -58,7 +58,7 @@
     @if($order->canBeCancelledByCustomer())
         <dialog id="cancel-order-dialog" class="service-info-dialog order-cancel-dialog" aria-labelledby="cancel-order-title" aria-describedby="cancel-order-message" data-cancel-order-dialog>
             <header class="service-dialog-header"><h2 id="cancel-order-title">Cancel this order?</h2></header>
-            <form class="service-dialog-content" method="POST" action="{{ route('customer.checkout.cancel', ['number' => $order->number]) }}">
+            <form class="service-dialog-content" method="POST" action="{{ route('customer.checkout.cancel', ['number' => $order->display_number]) }}">
                 @csrf
                 <p id="cancel-order-message">If you have already transferred payment, contact the store instead.</p>
                 <div class="order-cancel-actions">

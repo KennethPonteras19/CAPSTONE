@@ -94,7 +94,7 @@
                 class="modal-close"
                 type="button"
                 aria-label="Close product details"
-                onclick="closeOrderModal()">
+                data-close-order-modal>
 
                 ×
 
@@ -140,7 +140,7 @@
                         class="quantity-button"
                         type="button"
                         aria-label="Decrease quantity"
-                        onclick="decreaseQuantity()">
+                        data-decrease-quantity>
 
                         −
 
@@ -154,7 +154,7 @@
                         class="quantity-button"
                         type="button"
                         aria-label="Increase quantity"
-                        onclick="increaseQuantity()">
+                        data-increase-quantity>
 
                         +
 
@@ -189,7 +189,7 @@
 
                 <button
                     class="cancel-button"
-                    onclick="closeOrderModal()">
+                    data-close-order-modal>
 
                     Cancel
 
@@ -199,7 +199,7 @@
                     class="cart-button"
                     id="addToCartButton"
                     type="button"
-                    onclick="addSelectedToCart()">
+                    data-add-selected-to-cart>
 
                     Add to Cart
 
@@ -236,7 +236,7 @@
             @unless($guestStorefront)
                 <button
                     class="view-cart-button"
-                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'cart')) onclick="viewCart()">
+                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'cart')) data-view-cart>
 
                     View Cart
 
@@ -247,7 +247,7 @@
                 type="button"
                 class="checkout-button"
                 @if($guestStorefront) aria-haspopup="dialog" aria-controls="checkoutLoginDialog" @endif
-                @disabled(!$guestStorefront && !\App\Support\ModuleAccess::allows('customer', 'checkout')) onclick="proceedToCheckout()">
+                @disabled(!$guestStorefront && !\App\Support\ModuleAccess::allows('customer', 'checkout')) data-order-checkout>
 
                 Proceed To Checkout →
 
@@ -277,7 +277,7 @@
 
 @include('customer.partials.backend')
 @include('partials.product-search')
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
 
 /* =====================================
    DATABASE PRODUCTS
@@ -1221,6 +1221,12 @@ updateFilterButtons();
 
 displayProducts();
 updateCart();
+    document.querySelectorAll('[data-close-order-modal]').forEach(button => button.addEventListener('click', closeOrderModal));
+    document.querySelector('[data-decrease-quantity]')?.addEventListener('click', decreaseQuantity);
+    document.querySelector('[data-increase-quantity]')?.addEventListener('click', increaseQuantity);
+    document.querySelector('[data-add-selected-to-cart]')?.addEventListener('click', addSelectedToCart);
+    document.querySelector('[data-view-cart]')?.addEventListener('click', viewCart);
+    document.querySelector('[data-order-checkout]')?.addEventListener('click', proceedToCheckout);
 </script>
 
 </body>

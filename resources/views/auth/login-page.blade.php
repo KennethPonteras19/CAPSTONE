@@ -13,7 +13,7 @@
     <title>{{ $loginTitle }} - TMTA POS</title>
     @include('partials.password-toggle-assets')
     <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v={{ filemtime(public_path('css/login-animation.css')) }}">
-    <script src="{{ asset('js/login-animation.js') }}?v={{ filemtime(public_path('js/login-animation.js')) }}" defer></script>
+    <script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/login-animation.js') }}?v={{ filemtime(public_path('js/login-animation.js')) }}" defer></script>
 </head>
 <body class="tmta-login">
     <div class="login-intro" data-login-intro data-skip="{{ $errors->any() || old('username') || $masterLogin ? 'true' : 'false' }}" hidden>

@@ -45,24 +45,6 @@
 
             </button>
 
-
-            <button
-                class="tab-link"
-                data-tab="business">
-
-                Business Rules
-
-            </button>
-
-
-            <button
-                class="tab-link"
-                data-tab="maintenance">
-
-                Maintenance
-
-            </button>
-
         </div>
 
 
@@ -334,97 +316,6 @@
 
         </section>
 
-
-
-        <!-- ==================================================
-             BUSINESS RULES
-        ================================================== -->
-
-        <section
-            class="tab-pane"
-            id="business">
-
-            <div class="card">
-
-                <h3>
-
-                    <i class="fa-solid fa-file-invoice-dollar"></i>
-
-                    Business Rules
-
-                </h3>
-
-
-                <div class="form-group">
-
-                    <label>
-                        VAT Rate (%)
-                    </label>
-
-                    <input
-                        type="number"
-                        class="input-field"
-                        value="12">
-
-                </div>
-
-
-                <button
-                    class="action-btn blue-btn">
-
-                    Apply Rules
-
-                </button>
-
-            </div>
-
-        </section>
-
-
-
-        <!-- ==================================================
-             MAINTENANCE
-        ================================================== -->
-
-        <section
-            class="tab-pane"
-            id="maintenance">
-
-            <div class="card">
-
-                <h3>
-
-                    <i class="fa-solid fa-tools"></i>
-
-                    Maintenance
-
-                </h3>
-
-
-                <div class="btn-group">
-
-                    <button
-                        class="action-btn sky-btn">
-
-                        Backup Database
-
-                    </button>
-
-
-                    <button
-                        class="action-btn orange-btn">
-
-                        Clear Cache
-
-                    </button>
-
-                </div>
-
-            </div>
-
-        </section>
-
-
     </main>
 
 
@@ -433,7 +324,7 @@
          JAVASCRIPT
     ================================================== -->
 
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
 
         document.addEventListener("DOMContentLoaded", function () {
 

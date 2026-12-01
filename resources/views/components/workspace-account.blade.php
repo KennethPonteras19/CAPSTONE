@@ -8,7 +8,7 @@
         <form action="{{ route('account.workspace.switch') }}" method="POST" class="workspace-account-switch" aria-label="Switch workspace">
             @csrf
             <label class="sr-only" for="workspace-role">Switch workspace</label>
-            <select id="workspace-role" name="role" onchange="this.form.requestSubmit()" aria-label="Switch workspace">
+            <select id="workspace-role" name="role" aria-label="Switch workspace">
                 @foreach($workspaceRoles as $workspaceKey => $workspaceLabel)
                     <option value="{{ $workspaceKey }}" @selected($label === $workspaceLabel)>{{ $workspaceLabel }}</option>
                 @endforeach
@@ -22,6 +22,7 @@
         @if($loginUrl)
             <a class="storefront-login" href="{{ $loginUrl }}">Log in</a>
         @else
+            {{ $afterThemeToggle ?? '' }}
             <form action="{{ route('logout') }}" method="POST" data-confirm-logout>@csrf
                 <button type="submit" class="workspace-icon-button workspace-logout-icon" aria-label="Logout" title="Logout" aria-haspopup="dialog">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 4H4v16h6M14 7l5 5-5 5M8 12h11"/></svg>

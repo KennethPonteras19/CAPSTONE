@@ -157,7 +157,7 @@
                 <i class="fa-solid fa-search"></i> Search
             </button>
         </form>
-        <button type="button" class="admin-page-action" onclick="openPurchaseOrderModal()">
+        <button type="button" class="admin-page-action" data-open-purchase-order>
             <i class="fa-solid fa-plus" aria-hidden="true"></i> New Purchase Order
         </button>
     </div>
@@ -203,7 +203,7 @@
                         <td>
                             <div class="action-buttons">
                                 <button type="button" class="view-btn"
-                                        onclick="openPurchaseOrderView({{ $purchaseOrder->id }})">
+                                        data-view-purchase-order="{{ $purchaseOrder->id }}">
                                     <i class="fa-solid fa-eye"></i> View
                                 </button>
 
@@ -211,7 +211,7 @@
                                     <form action="{{ route('purchase.order.ordered', $purchaseOrder->id) }}" method="POST">
                                         @csrf
                                         <button type="submit" class="ordered-btn"
-                                                onclick="return confirm('Mark this purchase order as Ordered?')">
+                                                data-confirm-purchase-order="Mark this purchase order as Ordered?">
                                             <i class="fa-solid fa-check"></i> Order
                                         </button>
                                     </form>
@@ -221,7 +221,7 @@
                                     <form action="{{ route('purchase.order.cancel', $purchaseOrder->id) }}" method="POST">
                                         @csrf
                                         <button type="submit" class="cancel-btn-small"
-                                                onclick="return confirm('Cancel this purchase order?')">
+                                                data-confirm-purchase-order="Cancel this purchase order?">
                                             <i class="fa-solid fa-xmark"></i> Cancel
                                         </button>
                                     </form>
@@ -268,7 +268,7 @@
             <div class="product-section">
                 <div class="product-header">
                     <h3>Products</h3>
-                    <button type="button" class="add-product-btn" onclick="addProductRow().focus()">
+                    <button type="button" class="add-product-btn" data-add-purchase-order-product>
                         <i class="fa-solid fa-plus"></i> Add Product
                     </button>
                 </div>
@@ -299,7 +299,7 @@
             </div>
 
             <div class="modal-actions">
-                <button type="button" class="cancel-modal-btn" onclick="closePurchaseOrderModal()">Cancel</button>
+                <button type="button" class="cancel-modal-btn" data-close-purchase-order>Cancel</button>
                 <button type="submit" class="save-btn">
                     <i class="fa-solid fa-check"></i> Create Purchase Order
                 </button>
@@ -313,7 +313,7 @@
     <div class="modal-content po-view-content">
         <div class="po-view-header">
             <h2><i class="fa-solid fa-file-invoice"></i> Purchase Order Details</h2>
-            <button type="button" class="po-view-close" onclick="closePurchaseOrderView()">&times;</button>
+            <button type="button" class="po-view-close" data-close-purchase-order-view>&times;</button>
         </div>
 
         <p id="poViewLoading">Loading purchase order...</p>
@@ -347,13 +347,13 @@
         </div>
 
         <div class="po-view-footer">
-            <button type="button" class="cancel-modal-btn" onclick="closePurchaseOrderView()">Close</button>
+            <button type="button" class="cancel-modal-btn" data-close-purchase-order-view>Close</button>
         </div>
     </div>
 </div>
 
 @include('partials.product-search')
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
 function openPurchaseOrderModal() {
     document.getElementById('purchaseOrderModal').style.display = 'flex';
 }
@@ -518,6 +518,18 @@ window.addEventListener('click', function(event) {
     }
 });
 
+document.querySelector('[data-open-purchase-order]')?.addEventListener('click', openPurchaseOrderModal);
+document.querySelector('[data-close-purchase-order]').addEventListener('click', closePurchaseOrderModal);
+document.querySelector('[data-add-purchase-order-product]').addEventListener('click', () => addProductRow().focus());
+document.querySelectorAll('[data-view-purchase-order]').forEach(button => {
+    button.addEventListener('click', () => openPurchaseOrderView(button.dataset.viewPurchaseOrder));
+});
+document.querySelectorAll('[data-close-purchase-order-view]').forEach(button => button.addEventListener('click', closePurchaseOrderView));
+document.querySelectorAll('[data-confirm-purchase-order]').forEach(button => {
+    button.addEventListener('click', event => {
+        if (!confirm(button.dataset.confirmPurchaseOrder)) event.preventDefault();
+    });
+});
 </script>
 </body>
 </html>

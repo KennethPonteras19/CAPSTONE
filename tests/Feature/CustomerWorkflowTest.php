@@ -488,7 +488,10 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             ->assertSeeInOrder(['Pickup date', $order->scheduled_at->format('M j, Y')])
             ->assertDontSee('Tentative delivery date')
             ->assertDontSee('In transit')
+            ->assertDontSee('data-confirm-delivery-receipt', false)
             ->assertDontSee('id="online-payment-dialog"', false);
+        $this->postJson(route('customer.checkout.received', ['number' => $order->number]))
+            ->assertUnprocessable()->assertJsonValidationErrors('order');
         $this->get(route('customer.checkout.orders'))->assertOk()->assertSee($statusUrl)
             ->assertDontSee('class="customer-order-progress"', false);
         $this->assertSame($this->customer->id, $order->customer_id);
@@ -558,13 +561,17 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $order = Order::sole();
         $parameters = ['number' => $order->number];
         $updates = route('customer.checkout.order-updates', $parameters);
+        $customerStatus = route('customer.checkout.order-status', $parameters);
+        $received = route('customer.checkout.received', $parameters);
 
-        $this->get(route('customer.checkout.order-status', $parameters))->assertOk()
+        $this->get($customerStatus)->assertOk()
             ->assertSeeInOrder(['Order placed', 'Preparing for delivery', 'In transit', 'Delivered', 'Order items'])
             ->assertSeeTextInOrder(['Delivery address', '29 Manual Street, Silang', 'Landmark / directions', 'Blue gate'])
             ->assertSeeTextInOrder(['Tentative delivery date', $order->scheduled_at->format('M j, Y'), 'Delivery fee', '₱0.00'])
             ->assertSee('href="'.route('customer.more').'#contact"', false)
+            ->assertDontSee('data-confirm-delivery-receipt', false)
             ->assertDontSee('08:15');
+        $this->postJson($received)->assertUnprocessable()->assertJsonValidationErrors('order');
         $this->get(route('customer.more'))->assertOk()->assertSee('id="contact"', false);
 
         $staff = Staff::create(['name' => 'Dispatcher', 'username' => 'delivery.dispatcher', 'password' => 'password123',
@@ -591,8 +598,53 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $workflow->changeStatus($order, 'Ready', $order->refresh()->version);
         $workflow->changeStatus($order, 'Out for Delivery', $order->refresh()->version);
 
-        $html = $this->getJson($updates)->assertOk()->json('tracking');
+        $html = $this->getJson($updates)->assertOk()
+            ->assertJsonPath('html', fn ($html) => str_contains($html, 'data-confirm-delivery-receipt'))
+            ->json('tracking');
         $this->assertMatchesRegularExpression('/aria-current="step"\s*>\s*<span[^>]*><\/span>\s*In transit/', $html);
+
+        $alerts = route('staff.orders.delivery-confirmations');
+        $staffOrder = route('staff.orders.show', $order);
+        $staffStatus = route('staff.orders.status', $order);
+        $complete = fn () => ['status' => 'Completed', 'version' => $order->refresh()->version];
+        $this->actingAs($staff, 'staff')->getJson($alerts)->assertOk()->assertJsonPath('count', 0);
+        $this->get($staffOrder)->assertOk()->assertSee('Waiting for the customer to confirm receipt.');
+        $this->patchJson($staffStatus, $complete())->assertUnprocessable()
+            ->assertJsonPath('errors.order.0', 'Wait for the customer to confirm receipt before completing this delivery.');
+
+        $other = Customer::create(['name' => 'Another buyer', 'username' => 'other.delivery',
+            'password' => 'password123', 'is_active' => true]);
+        $this->actingAs($other, 'customer')->postJson($received)->assertNotFound();
+        $this->assertNull($order->refresh()->customer_received_at);
+
+        $this->actingAs($this->customer, 'customer')->post($received)->assertRedirect($customerStatus);
+        $confirmation = $order->refresh()->customer_received_at;
+        $confirmedVersion = $order->version;
+        $this->assertNotNull($confirmation);
+        $this->assertSame('Out for Delivery', $order->status);
+        $this->assertNull($order->completed_at);
+        $this->post($received)->assertRedirect($customerStatus);
+        $this->assertTrue($order->refresh()->customer_received_at->eq($confirmation));
+        $this->assertSame($confirmedVersion, $order->version);
+        $this->get($customerStatus)->assertOk()->assertSee('You confirmed receipt. Staff will complete your order.')
+            ->assertDontSee('data-confirm-delivery-receipt', false);
+        $html = $this->getJson($updates)->assertOk()->json('tracking');
+        $this->assertMatchesRegularExpression('/aria-current="step"\s*>\s*<span[^>]*><\/span>\s*Delivered/', $html);
+
+        $this->actingAs($staff, 'staff')->getJson($alerts)->assertOk()->assertJsonPath('count', 1);
+        $this->get(route('orders', ['confirmed_deliveries' => 1]))->assertOk()
+            ->assertSee('Customer delivery confirmations awaiting completion')->assertSee($order->number)
+            ->assertSee('Received by customer');
+        $this->get($staffOrder)->assertOk()->assertSee('Received by customer')->assertSee('Payment required to complete');
+        $this->patchJson($staffStatus, $complete())->assertUnprocessable()
+            ->assertJsonPath('errors.order.0', 'Record the full remaining payment before completing this order.');
+        $this->post(route('staff.orders.payment', $order), ['request_key' => (string) Str::uuid(),
+            'method' => 'Cash', 'amount' => '266.00'])->assertSessionHasNoErrors();
+        $this->get($staffOrder)->assertOk()->assertSee('Complete Order');
+        $this->patch($staffStatus, $complete())->assertSessionHasNoErrors();
+        $this->assertSame('Completed', $order->refresh()->status);
+        $this->assertNotNull($order->completed_at);
+        $this->getJson($alerts)->assertOk()->assertJsonPath('count', 0);
     }
 
     public function test_online_delivery_payment_opens_after_staff_updates_the_date_and_fee(): void
@@ -661,6 +713,79 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             ->assertJsonPath('version', $version + 1);
         $this->getJson(route('customer.checkout.order-updates', ['number' => $order->number, 'items_version' => $version + 1]))
             ->assertOk()->assertJsonPath('items', null);
+    }
+
+    public function test_staff_updates_create_private_customer_order_notifications(): void
+    {
+        $feed = route('customer.checkout.notifications');
+        $summary = route('customer.checkout.notifications', ['summary' => 1]);
+        $markRead = route('customer.checkout.notifications.read');
+        $clear = route('customer.checkout.notifications.clear');
+        $this->get(route('customer.checkout.orders'))->assertOk()
+            ->assertSeeInOrder([
+                'data-theme-toggle', 'data-open-order-notifications', 'id="customer-order-notifications"',
+                'Clear all', 'aria-label="Close order notifications"', 'aria-label="Logout"',
+            ], false);
+        $this->postJson(route('customer.checkout.store'), $this->checkoutData($this->saveCart($this->product()), [
+            'fulfillment' => 'delivery', 'address' => '29 Manual Street, Silang',
+        ]))->assertOk();
+        $order = Order::sole();
+        $this->getJson($feed)->assertOk()->assertJsonPath('updates', []);
+
+        $staff = Staff::create(['name' => 'Order Staff', 'username' => 'notification.staff', 'password' => 'password123',
+            'role' => 'Staff', 'is_active' => true, 'permissions' => ['orders']]);
+        $this->actingAs($staff, 'staff');
+        $detailsRoute = route('staff.orders.delivery-details', $order);
+        $details = ['delivery_date' => today()->addDays(2)->toDateString(), 'delivery_fee' => '50.00'];
+        for ($i = 0; $i < 2; $i++) {
+            $this->patch($detailsRoute, $details + ['version' => $order->refresh()->version])->assertSessionHasNoErrors();
+        }
+        $this->patch(route('staff.orders.discounts', $order), [
+            'version' => $order->refresh()->version, 'discounts' => [$order->items()->sole()->id => '10.00'],
+        ])->assertSessionHasNoErrors();
+        $status = route('staff.orders.status', $order);
+        $this->patchJson($status, ['status' => 'Completed', 'version' => $order->refresh()->version])->assertUnprocessable();
+        $this->patch($status, ['status' => 'Processing', 'version' => $order->version])->assertSessionHasNoErrors();
+        $payment = ['method' => 'Cash', 'amount' => '100.00', 'request_key' => (string) Str::uuid()];
+        for ($i = 0; $i < 2; $i++) {
+            $this->post(route('staff.orders.payment', $order), $payment)->assertSessionHasNoErrors();
+        }
+
+        $first = $this->actingAs($this->customer, 'customer')->getJson($feed)->assertOk()
+            ->assertJsonPath('unread', 4)->assertJsonCount(4, 'updates')
+            ->assertJsonPath('updates.0.message', 'Payment recorded. Payment status: Partial.')
+            ->assertJsonPath('updates.0.orderUrl', route('customer.checkout.order-status', ['number' => $order->display_number]))
+            ->assertJsonPath('updates.1.message', 'Order status changed to Processing.')
+            ->assertJsonPath('updates.2.message', 'Item discounts were updated.')
+            ->assertJsonPath('updates.3.message', 'Delivery details were updated.');
+        $latestId = $first->json('updates.0.id');
+
+        $other = Customer::create(['name' => 'Another buyer', 'is_active' => true]);
+        $this->actingAs($other, 'customer')->getJson($feed)->assertOk()->assertJsonPath('updates', []);
+        $this->postJson($markRead, ['through' => $latestId])->assertOk()->assertJsonPath('unread', 0);
+        $this->postJson($clear, ['through' => $latestId])->assertOk()->assertJsonPath('unread', 0);
+        $this->actingAs($this->customer, 'customer')->getJson($summary)->assertExactJson(['unread' => 4]);
+
+        foreach (range(1, 7) as $index) {
+            $order->customerNotifications()->create(['message' => 'New update '.$index]);
+        }
+        $this->postJson($markRead, ['through' => $latestId])->assertOk()->assertJsonPath('unread', 7);
+        $page = $this->getJson($feed)->assertOk()->assertJsonCount(10, 'updates');
+        $this->getJson(route('customer.checkout.notifications', ['before' => $page->json('next')]))->assertOk()
+            ->assertJsonCount(1, 'updates')->assertJsonPath('updates.0.message', 'Delivery details were updated.')
+            ->assertJsonPath('next', null);
+        $this->postJson($markRead, ['through' => $page->json('updates.0.id')])->assertOk()->assertJsonPath('unread', 0);
+        $this->getJson($feed)->assertOk()->assertJsonCount(10, 'updates');
+
+        $new = $order->customerNotifications()->create(['message' => 'Update arrived while the popup was open.']);
+        $this->postJson($clear)->assertUnprocessable()->assertJsonValidationErrors('through');
+        $this->postJson($clear, ['through' => $page->json('updates.0.id')])->assertOk()->assertJsonPath('unread', 1);
+        $this->getJson($feed)->assertOk()->assertJsonCount(1, 'updates')->assertJsonPath('updates.0.id', $new->id)
+            ->assertJsonPath('next', null);
+        $this->assertSame(11, $order->customerNotifications()->whereNotNull('dismissed_at')->count());
+        $this->postJson($clear, ['through' => $new->id])->assertOk()->assertJsonPath('unread', 0);
+        $this->getJson($feed)->assertOk()->assertJsonPath('updates', []);
+        $this->get(route('customer.checkout.order-status', ['number' => $order->display_number]))->assertOk();
     }
 
     public function test_delivery_address_suggestions_use_live_philippine_map_data_without_a_saved_address(): void
@@ -1037,6 +1162,65 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->postJson('/customer/checkout', array_merge($data, ['version' => $empty['version'],
             'request_key' => $empty['checkout_key']]))->assertUnprocessable();
         $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_order_history_uses_short_numbers_and_keeps_filters_on_pagination_and_live_updates(): void
+    {
+        $other = Customer::create(['name' => 'Other', 'is_active' => true]);
+        $attributes = [
+            'customer_id' => $this->customer->id, 'customer_name' => $this->customer->name, 'staff_name' => 'Online order',
+            'type' => 'Delivery', 'status' => 'Out for Delivery', 'payment_method' => 'Cash',
+            'payment_status' => 'Paid', 'subtotal' => 100, 'total_amount' => 100, 'paid_amount' => 100,
+            'placed_at' => '2026-11-28 12:00:00', 'scheduled_at' => '2026-11-29 08:00:00',
+            'customer_received_at' => '2026-11-29 12:00:00',
+        ];
+        $legacy = Order::create($attributes + [
+            'number' => 'ORD-20261128-01M8H7D5EQ4XE8EAQ4AY7G8C8F',
+            'display_number' => 'ORD-20261128-01', 'request_key' => (string) Str::uuid(),
+        ]);
+        foreach (range(2, 11) as $sequence) {
+            Order::create($attributes + ['number' => sprintf('ORD-20261128-%02d', $sequence), 'request_key' => (string) Str::uuid()]);
+        }
+        Order::create(array_replace($attributes, [
+            'number' => 'ORD-20261128-12', 'request_key' => (string) Str::uuid(), 'customer_id' => $other->id,
+        ]));
+        Order::create(array_replace($attributes, [
+            'number' => 'ORD-20261128-13', 'request_key' => (string) Str::uuid(), 'customer_received_at' => null,
+        ]));
+        Order::create(array_replace($attributes, [
+            'number' => 'ORD-20261128-14', 'request_key' => (string) Str::uuid(), 'payment_status' => 'Partial', 'paid_amount' => 50,
+        ]));
+        Order::create(array_replace($attributes, [
+            'number' => 'ORD-20261127-01', 'request_key' => (string) Str::uuid(), 'placed_at' => '2026-11-27 12:00:00',
+        ]));
+
+        $filters = ['status' => 'Delivered', 'payment_status' => 'Paid', 'from' => '2026-11-28', 'to' => '2026-11-28'];
+        $list = 'customer.checkout.orders';
+        $updates = 'customer.checkout.order-updates';
+        $detail = 'customer.checkout.order-status';
+        $shortLink = route($detail, ['number' => $legacy->display_number]);
+        $this->get(route($list, $filters))->assertOk()
+            ->assertViewHas('orders', fn ($orders) => $orders->total() === 11 && $orders->count() === 10)
+            ->assertSee(e(route($list, $filters + ['page' => 2])), false)
+            ->assertSee(e(route($updates, $filters + ['page' => 1])), false);
+        $this->get(route($list, $filters + ['page' => 2]))->assertOk()
+            ->assertSee($shortLink)->assertDontSee($legacy->number)->assertDontSee('ORD-20261128-11');
+        $this->getJson(route($updates, $filters + ['page' => 2]))->assertOk()->assertJsonPath('html',
+            fn ($html) => str_contains($html, $shortLink) && !str_contains($html, 'ORD-20261128-11'));
+        $this->get(route($list, ['search' => $legacy->display_number]))->assertOk()
+            ->assertViewHas('orders', fn ($orders) => $orders->total() === 1)->assertSee($shortLink);
+        $this->get(route($list, ['search' => $legacy->number]))->assertOk()
+            ->assertViewHas('orders', fn ($orders) => $orders->total() === 1)->assertSee($shortLink);
+        $this->get(route($list, ['status' => 'Out for Delivery']))->assertOk()
+            ->assertSee('ORD-20261128-13')->assertDontSee($shortLink);
+        $this->get(route($list, ['to' => '2026-11-27']))->assertOk()
+            ->assertSee('ORD-20261127-01')->assertDontSee($shortLink);
+        $this->get(route($list, ['status' => 'Cancelled']))->assertOk()->assertSee('No orders match these filters.');
+        $this->get($shortLink)->assertOk()->assertSee($legacy->display_number)->assertDontSee($legacy->number);
+        $this->get(route($detail, ['number' => $legacy->number]))->assertOk()->assertSee($legacy->display_number);
+        $this->getJson(route($updates, ['number' => $legacy->display_number]))->assertOk();
+        $this->actingAs($other, 'customer')->get($shortLink)->assertNotFound();
+        $this->getJson(route($updates, ['number' => $legacy->display_number]))->assertNotFound();
     }
 
     public function test_customers_cannot_replay_another_customers_order(): void

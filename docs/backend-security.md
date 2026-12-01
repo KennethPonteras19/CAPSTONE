@@ -28,8 +28,19 @@ permission delegation, response headers, and vulnerable PHP dependencies.
 
 Dynamic responses send `Cache-Control: no-store, private`, `X-Content-Type-Options:
 nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy:
-strict-origin-when-cross-origin`. The CSP restricts framing, object embeds, and
-base URLs; it is not a full script policy. Static assets retain web-server caching.
+strict-origin-when-cross-origin`. HTTPS responses use one year of HSTS for the
+serving hostname. Hostinger redirects HTTP to HTTPS. The Apache-compatible public
+configuration covers HSTS on static HTTPS responses and removes `X-Powered-By`.
+Static assets retain web-server caching.
+
+The CSP authorizes scripts using a fresh response nonce. In Blade, use
+`nonce="{{ Vite::cspNonce() }}"` on trusted scripts and bind UI events with
+`addEventListener`. Existing inline styles and the approved font CDNs are allowed.
+Same-origin receipt frames are allowed, and pages with Google reCAPTCHA allow its
+frame and connection origins. Cross-origin opener, embedder, and resource policies
+enforce isolation. The Permissions Policy blocks unused browser capabilities such
+as camera, microphone, geolocation, and browser payments.
+
 Session cookies default to Secure in production, with the existing environment
 override available for explicitly configured environments.
 

@@ -34,8 +34,10 @@ class SalesController extends Controller
         $search = $filters['search'] ?? '';
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
-                $q->whereAny(['receipt_no', 'staff_name'], 'like', "%{$search}%")
-                    ->orWhereHas('order', fn ($orders) => $orders->where('display_number', 'like', "%{$search}%"))
+                $q->where('staff_name', 'like', "%{$search}%")
+                    ->orWhere('receipt_no', $search)
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('order_id')->where('receipt_no', 'like', "%{$search}%"))
+                    ->orWhereHas('order', fn ($orders) => $orders->searchNumber($search))
                     ->orWhere(fn ($items) => SearchTerms::apply($items, $search, ['item_name']));
             });
         }

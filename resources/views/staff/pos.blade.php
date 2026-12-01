@@ -2,7 +2,7 @@
 @extends('staff.layout')
 
 @section('title', 'Point of Sale')
-@section('subtitle', $draft ? 'Resuming '.$draft->number : 'Select items and create an order.')
+@section('subtitle', $draft ? 'Resuming '.$draft->display_number : 'Select items and create an order.')
 
 @section('actions')
     @moduleRoute('staff', 'staff.receipts.index')<a class="button secondary" href="{{ route('staff.receipts.index') }}">Receipt Templates</a>@endmoduleRoute
@@ -232,7 +232,7 @@
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
     window.staffPosData = {
         products: {{ \Illuminate\Support\Js::from($products) }},
         customers: {{ \Illuminate\Support\Js::from($customers) }},
@@ -241,5 +241,5 @@
 </script>
 
 @include('partials.product-search')
-<script src="{{ asset('js/staff-pos.js') }}?v={{ filemtime(public_path('js/staff-pos.js')) }}" defer></script>
+<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/staff-pos.js') }}?v={{ filemtime(public_path('js/staff-pos.js')) }}" defer></script>
 @endpush

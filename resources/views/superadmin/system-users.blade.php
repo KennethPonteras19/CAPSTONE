@@ -299,7 +299,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
 document.addEventListener('DOMContentLoaded', function () {
     // Search Functionality
     const searchInput = document.getElementById('userSearch');
@@ -372,7 +372,7 @@ document.addEventListener('DOMContentLoaded', function () {
     @php($previousModuleInput = ['form' => old('_form'), 'role' => old('role_key'), 'id' => old('id'), 'permissions' => old('permissions', []), 'recoveryPhone' => old('recovery_phone')])
     <script id="previousModuleInput" type="application/json">@json($previousModuleInput)</script>
 @endif
-<script src="{{ asset('js/module-permissions.js') }}" defer></script>
-<script src="{{ asset('js/user-password.js') }}?v={{ filemtime(public_path('js/user-password.js')) }}" defer></script>
+<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/module-permissions.js') }}" defer></script>
+<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/user-password.js') }}?v={{ filemtime(public_path('js/user-password.js')) }}" defer></script>
 </body>
 </html>

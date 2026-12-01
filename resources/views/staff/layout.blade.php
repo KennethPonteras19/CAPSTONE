@@ -24,6 +24,14 @@
         <div class="workspace-heading"><div><h1>@yield('title')</h1><p>@yield('subtitle')</p></div><div class="no-print">@yield('actions')</div></div>
         @if(session('success'))<div class="notice success" role="status" data-auto-dismiss="3600"><span>{{ session('success') }}</span><button type="button" class="notice-dismiss" aria-label="Dismiss notification">×</button></div>@endif
         @if($errors->any())<div class="notice error" role="alert" data-auto-dismiss="6000"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul><button type="button" class="notice-dismiss" aria-label="Dismiss notification">×</button></div>@endif
+        @moduleRoute('staff', 'staff.orders.delivery-confirmations')
+            <div class="no-print" aria-live="polite" data-delivery-confirmations-url="{{ route('staff.orders.delivery-confirmations') }}">
+                <div class="notice success delivery-confirmations-notice" @if(!$deliveryConfirmationCount) hidden @endif>
+                    <span>Customer delivery confirmations awaiting completion (<span data-delivery-confirmation-count>{{ $deliveryConfirmationCount }}</span>)</span>
+                    <a href="{{ route('orders', ['confirmed_deliveries' => 1]) }}">View confirmed deliveries</a>
+                </div>
+            </div>
+        @endmoduleRoute
         @yield('content')
     </main>
 </div>
@@ -41,8 +49,8 @@
         <button type="button" class="primary" data-receipt-finish hidden>Return to POS</button>
     </footer>
 </dialog>
-<script src="{{ asset('js/staff-workspace.js') }}?v={{ filemtime(public_path('js/staff-workspace.js')) }}" defer></script>
-<script src="{{ asset('js/staff-receipt-modal.js') }}?v={{ filemtime(public_path('js/staff-receipt-modal.js')) }}" defer></script>
+<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/staff-workspace.js') }}?v={{ filemtime(public_path('js/staff-workspace.js')) }}" defer></script>
+<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/staff-receipt-modal.js') }}?v={{ filemtime(public_path('js/staff-receipt-modal.js')) }}" defer></script>
 @stack('scripts')
 </body>
 </html>

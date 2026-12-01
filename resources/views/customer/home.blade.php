@@ -145,7 +145,7 @@
 
 
 <!-- CATEGORY NAVIGATION -->
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
 
 (() => {
     const carousel = document.querySelector('[data-product-carousel]');

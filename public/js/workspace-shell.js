@@ -28,6 +28,7 @@
     });
     document.addEventListener('DOMContentLoaded', () => {
         labels();
+        document.getElementById('workspace-role')?.addEventListener('change', event => event.currentTarget.form.requestSubmit());
         document.addEventListener('click', event => {
             if (event.target.closest('[data-theme-toggle]')) {
                 preference = root.dataset.theme === 'dark' ? 'light' : 'dark';

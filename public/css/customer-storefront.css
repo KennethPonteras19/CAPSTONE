@@ -27,6 +27,22 @@ html body.customer-theme .storefront-header .workspace-account-row--storefront {
 html body.customer-theme .storefront-header .workspace-account-name { grid-column: 1 / -1; display: block; width: 100%; font-size: 12px; text-align: right; padding-right: 8px; }
 html body.customer-theme .storefront-header .workspace-account-switch { grid-column: 1; width: 150px; }
 html body.customer-theme .storefront-header .workspace-account-actions { grid-column: 2; width: auto; flex-direction: row; gap: 8px; }
+.customer-notification-button { position: relative; }
+.customer-notification-count { position: absolute; inset: -5px -5px auto auto; min-width: 19px; padding: 2px 4px; border: 1px solid var(--shop-surface); border-radius: 999px; background: var(--tmta-action); color: #fff; font-size: 11px; font-weight: 700; line-height: 1.25; text-align: center; }
+.customer-notifications-dialog { background: var(--shop-surface); }
+.customer-notifications-dialog .service-dialog-header { position: sticky; top: 0; z-index: 1; align-items: center; flex-wrap: wrap; gap: 8px 16px; background: var(--shop-surface); }
+.customer-notifications-dialog .service-dialog-header form { margin-inline-start: auto; }
+.customer-notifications-dialog .service-dialog-close:hover { background: var(--shop-soft); }
+.customer-notifications-dialog [hidden] { display: none; }
+.customer-notifications-dialog [data-clear-order-notifications] { min-height: 40px; align-items: center; white-space: nowrap; }
+.customer-notifications-status { color: var(--shop-muted); }
+.customer-notifications-dialog .customer-notification-list { padding: 0; margin: 0; list-style: none; }
+.customer-notifications-dialog .customer-notification-list li { padding: 12px 0; border-bottom: 1px solid var(--shop-line); overflow-wrap: anywhere; }
+.customer-notification-list li:first-child { padding-top: 0; }
+.customer-notification-list li:last-child { border-bottom: 0; }
+.customer-notification-list a { font-weight: 700; }
+.customer-notification-list time { display: block; color: var(--shop-muted); font-size: 12px; }
+.customer-notifications-dialog [data-more-order-notifications] { margin-top: 12px; min-height: 44px; align-items: center; }
 body.customer-theme .storefront-header .workspace-account-name strong { color: var(--shop-ink); }
 body.customer-theme .storefront-header .workspace-account-name small { color: var(--shop-muted); }
 body.customer-theme .storefront-header .workspace-icon-button { background: var(--shop-soft); color: var(--shop-ink); border-color: var(--shop-line); }
@@ -141,6 +157,15 @@ body.customer-theme .checkout-item > strong { text-align: end; font-variant-nume
 .customer-orders-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
 .customer-orders-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .customer-orders-heading .dashboard-page { min-height: 44px; align-items: center; }
+.customer-order-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 16px; }
+.customer-order-filters label { display: grid; flex: 1 1 9rem; min-width: 0; gap: 6px; color: var(--shop-ink); font-size: 14px; font-weight: 600; }
+.customer-order-filters .customer-order-filter-search { flex-basis: 13rem; }
+.customer-order-filters :is(input, select) { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--shop-line); border-radius: 6px; background: var(--shop-surface); color: var(--shop-ink); font: inherit; font-weight: 400; }
+.customer-order-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.customer-order-filter-actions .dashboard-page { min-height: 44px; align-items: center; }
+.customer-order-filter-actions button.dashboard-page { border-color: var(--tmta-action); background: var(--tmta-action); color: #fff; }
+.customer-order-filter-actions button.dashboard-page:hover { background: var(--tmta-action-hover); }
+.customer-order-filter-error { flex-basis: 100%; margin: 0; color: var(--shop-ink); }
 .customer-order-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .customer-order-table :is(th, td) { padding: 12px 8px; border-bottom: 1px solid var(--shop-line); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
 .customer-order-table tbody tr:last-child > * { border-bottom: 0; }
@@ -169,6 +194,16 @@ html[data-theme="dark"] .customer-order-confirmation { border-color: #518568; ba
 .customer-order-summary dd { margin: 0; color: var(--shop-ink); text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .customer-order-summary dd strong { font-size: 1.125rem; }
 .customer-order-summary [data-show-online-payment] { min-height: 44px; align-items: center; }
+.customer-delivery-receipt { margin-block: 16px; }
+.customer-delivery-receipt p { margin: 0 0 8px; }
+.customer-delivery-receipt .dashboard-page {
+    min-height: 44px;
+    border-color: var(--tmta-action);
+    background: var(--tmta-action);
+    color: #fff;
+    font-weight: 600;
+}
+.customer-delivery-receipt .dashboard-page:hover { background: var(--tmta-action-hover); }
 .customer-order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .customer-order-actions [data-cancel-order] { min-height: 44px; color: var(--tmta-action); }
 .customer-order-payment-state { display: block; margin-top: 4px; color: var(--shop-muted); }

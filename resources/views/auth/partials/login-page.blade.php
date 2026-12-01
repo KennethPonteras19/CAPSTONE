@@ -14,9 +14,9 @@
     @include('partials.favicon')
     @include('partials.password-toggle-assets')
     <link rel="stylesheet" href="{{ asset('css/login-animation.css') }}?v={{ filemtime(public_path('css/login-animation.css')) }}">
-    <script src="{{ asset('js/login-animation.js') }}?v={{ filemtime(public_path('js/login-animation.js')) }}" defer></script>
+    <script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/login-animation.js') }}?v={{ filemtime(public_path('js/login-animation.js')) }}" defer></script>
     @if($canResumeGuestCart)
-        <script src="{{ asset('js/guest-cart-login.js') }}?v={{ filemtime(public_path('js/guest-cart-login.js')) }}" defer></script>
+        <script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/guest-cart-login.js') }}?v={{ filemtime(public_path('js/guest-cart-login.js')) }}" defer></script>
     @endif
 </head>
 <body class="tmta-login">

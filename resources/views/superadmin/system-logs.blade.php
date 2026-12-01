@@ -50,6 +50,6 @@
         <p class="note" id="logsStatus" role="status"></p>
     </section>
 </main>
-<script src="{{ asset('js/system-logs.js') . '?v=' . filemtime(public_path('js/system-logs.js')) }}" defer></script>
+<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/system-logs.js') . '?v=' . filemtime(public_path('js/system-logs.js')) }}" defer></script>
 </body>
 </html>

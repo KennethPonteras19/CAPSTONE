@@ -7,4 +7,4 @@
     @endif
 </div>
 <noscript><p class="error">Enable JavaScript to complete reCAPTCHA.</p></noscript>
-<script src="{{ asset('js/login-recaptcha.js') }}?v={{ filemtime(public_path('js/login-recaptcha.js')) }}" defer></script>
+<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/login-recaptcha.js') }}?v={{ filemtime(public_path('js/login-recaptcha.js')) }}" defer></script>

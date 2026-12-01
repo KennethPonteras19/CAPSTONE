@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Order extends Model
 {
@@ -18,12 +19,24 @@ class Order extends Model
         return $value ?? $this->number;
     }
 
+    public function scopeWithNumber(Builder $query, string $number): Builder
+    {
+        return $query->whereAny(['display_number', 'number'], '=', $number);
+    }
+
+    public function scopeSearchNumber(Builder $query, string $search): Builder
+    {
+        return $query->where(fn (Builder $orders) => $orders
+            ->whereRaw('COALESCE(display_number, number) LIKE ?', ['%'.$search.'%'])
+            ->orWhere('number', $search));
+    }
+
     protected function casts(): array
     {
         return ['placed_at' => 'datetime', 'completed_at' => 'datetime', 'scheduled_at' => 'datetime',
             'payment_reference_due_at' => 'datetime', 'payment_reference_submitted_at' => 'datetime',
             'payment_reference_expired_at' => 'datetime', 'stock_reserved' => 'boolean',
-            'delivery_details_pending' => 'boolean',
+            'delivery_details_pending' => 'boolean', 'customer_received_at' => 'datetime',
             'subtotal' => 'decimal:2', 'discount_amount' => 'decimal:2',
             'delivery_fee' => 'decimal:2', 'total_amount' => 'decimal:2', 'paid_amount' => 'decimal:2'];
     }
@@ -36,6 +49,11 @@ class Order extends Model
     public function payments()
     {
         return $this->hasMany(OrderPayment::class);
+    }
+
+    public function customerNotifications(): HasMany
+    {
+        return $this->hasMany(CustomerOrderNotification::class);
     }
 
     public function customer()
@@ -61,6 +79,17 @@ class Order extends Model
     public function isPlacedOnline(): bool
     {
         return $this->staff_id === null && $this->scheduled_at !== null;
+    }
+
+    public function canConfirmDeliveryReceipt(): bool
+    {
+        return $this->isPlacedOnline() && $this->customer_id !== null && $this->type === 'Delivery'
+            && $this->status === 'Out for Delivery' && $this->customer_received_at === null;
+    }
+
+    public function scopeAwaitingDeliveryCompletion(Builder $query): Builder
+    {
+        return $query->where('status', 'Out for Delivery')->whereNotNull('customer_received_at');
     }
 
     public function hasOnlinePaymentBalance(): bool

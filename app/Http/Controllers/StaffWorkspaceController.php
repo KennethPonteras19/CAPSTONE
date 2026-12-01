@@ -165,7 +165,7 @@ class StaffWorkspaceController extends Controller
                 }
 
                 return response()->json([
-                    'number' => $order->number,
+                    'number' => $order->display_number,
                     // Keep older POS tabs safe until they load the receipt modal script.
                     'redirect' => route('pos'),
                     'posUrl' => route('pos'),
@@ -179,7 +179,7 @@ class StaffWorkspaceController extends Controller
 
             return response()->json([
                 'redirect' => route('staff.orders.show', $order),
-                'number' => $order->number,
+                'number' => $order->display_number,
             ]);
         }
 
@@ -269,7 +269,7 @@ class StaffWorkspaceController extends Controller
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($query) use ($search) {
-                $query->whereAny(['number', 'customer_name'], 'like', "%{$search}%")
+                $query->searchNumber($search)->orWhere('customer_name', 'like', "%{$search}%")
                     ->orWhereHas('items', fn ($items) => SearchTerms::apply($items, $search, ['name']));
             });
         }
@@ -286,14 +286,21 @@ class StaffWorkspaceController extends Controller
         $this->dates($query, $request);
         $query->latest('id');
 
+        $confirmedDeliveries = $request->boolean('confirmed_deliveries');
+        $onlineOrders = (clone $query)->placedOnline();
+        if ($confirmedDeliveries) {
+            $onlineOrders->awaitingDeliveryCompletion();
+        }
+
         return view('staff.orders', [
-            'orders' => (clone $query)
+            'confirmedDeliveries' => $confirmedDeliveries,
+
+            'orders' => $confirmedDeliveries ? null : $query
                 ->whereNot(fn ($orders) => $orders->placedOnline())
                 ->paginate(15)
                 ->withQueryString(),
 
-            'onlineOrders' => $query->placedOnline()
-                ->paginate(15, ['*'], 'online_orders_page')
+            'onlineOrders' => $onlineOrders->paginate(15, ['*'], 'online_orders_page')
                 ->withQueryString()
                 ->fragment('online-orders'),
 
@@ -313,9 +320,14 @@ class StaffWorkspaceController extends Controller
                 'Ongoing Delivery' => Order::where(
                     'status',
                     'Out for Delivery'
-                )->count(),
+                )->whereNull('customer_received_at')->count(),
             ],
         ]);
+    }
+
+    public function deliveryConfirmations()
+    {
+        return response()->json(['count' => Order::awaitingDeliveryCompletion()->count()]);
     }
 
     public function show(Order $order, StaffOrderService $workflow)
@@ -475,6 +487,7 @@ class StaffWorkspaceController extends Controller
             ->select(
                 'sales.receipt_no',
                 'sales.order_id',
+                'orders.display_number',
                 'orders.customer_name',
                 'orders.payment_method'
             )
@@ -487,24 +500,17 @@ class StaffWorkspaceController extends Controller
             ->groupBy(
                 'sales.receipt_no',
                 'sales.order_id',
+                'orders.display_number',
                 'orders.customer_name',
                 'orders.payment_method'
             );
 
         if ($request->filled('search')) {
-            $query->where(
-                fn ($q) => $q
-                    ->where(
-                        'sales.receipt_no',
-                        'like',
-                        '%' . $request->search . '%'
-                    )
-                    ->orWhere(
-                        'orders.customer_name',
-                        'like',
-                        '%' . $request->search . '%'
-                    )
-            );
+            $search = $request->input('search');
+            $query->where(fn ($receipts) => $receipts
+                ->whereRaw('COALESCE(orders.display_number, sales.receipt_no) LIKE ?', ["%{$search}%"])
+                ->orWhere('sales.receipt_no', $search)
+                ->orWhere('orders.customer_name', 'like', "%{$search}%"));
         }
 
         if ($request->filled('method')) {

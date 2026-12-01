@@ -57,6 +57,7 @@ document.querySelectorAll('[data-login-recaptcha]').forEach(container => {
     };
 
     const script = document.createElement('script');
+    script.nonce = document.currentScript.nonce;
     script.src = 'https://www.google.com/recaptcha/api.js?onload=loginRecaptchaReady&render=explicit';
     script.async = true;
     script.onerror = () => {

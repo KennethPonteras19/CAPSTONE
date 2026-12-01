@@ -379,7 +379,7 @@ class StaffOrderService
 
             Log::info(
                 "Staff ({$staff->username}) saved order " .
-                "{$order->number}: {$order->status}"
+                "{$order->display_number}: {$order->status}"
             );
 
             return $order;
@@ -505,6 +505,7 @@ class StaffOrderService
                 'version' => $order->version + 1,
             ]);
             $this->syncSales($order);
+            $this->notifyCustomer($order, 'Item discounts were updated.');
         }, 3);
     }
 
@@ -549,6 +550,9 @@ class StaffOrderService
                 'payment_reference_due_at' => $deadline,
                 'version' => $order->version + 1,
             ]);
+            if ($order->wasChanged(['scheduled_at', 'delivery_details_pending', 'delivery_fee'])) {
+                $this->notifyCustomer($order, 'Delivery details were updated.');
+            }
             $this->syncSales($order);
         }, 3);
     }
@@ -595,6 +599,10 @@ class StaffOrderService
                 $this->fail('Wait for the customer to submit the online payment reference or record a confirmed payment first.');
             }
 
+            if ($status === 'Completed' && $order->canConfirmDeliveryReceipt()) {
+                $this->fail('Wait for the customer to confirm receipt before completing this delivery.');
+            }
+
             if (
                 $status === 'Completed' &&
                 self::cents($order->balance) > 0
@@ -615,7 +623,15 @@ class StaffOrderService
             }
 
             $this->applyOrderStatus($order, $status);
+            $this->notifyCustomer($order, "Order status changed to {$status}.");
         }, 3);
+    }
+
+    private function notifyCustomer(Order $order, string $message): void
+    {
+        if ($order->customer_id !== null && $order->isPlacedOnline()) {
+            $order->customerNotifications()->create(['message' => $message]);
+        }
     }
 
     public function cancelCustomerOrder(Order $order): void
@@ -627,6 +643,27 @@ class StaffOrderService
             }
 
             $this->applyOrderStatus($order, 'Cancelled');
+        }, 3);
+    }
+
+    public function confirmCustomerDeliveryReceipt(Order $order): void
+    {
+        DB::transaction(function () use ($order) {
+            $order = Order::placedOnline()->where('customer_id', $order->customer_id)
+                ->lockForUpdate()->findOrFail($order->id);
+
+            if ($order->customer_received_at !== null) {
+                return;
+            }
+
+            if (! $order->canConfirmDeliveryReceipt()) {
+                $this->fail('You can confirm receipt once your order is out for delivery.');
+            }
+
+            $order->update([
+                'customer_received_at' => now(),
+                'version' => $order->version + 1,
+            ]);
         }, 3);
     }
 
@@ -736,7 +773,7 @@ class StaffOrderService
         ]);
         $order->sales()->update(['status' => $status]);
         $reason = $referenceExpired ? ' because the online payment reference expired' : '';
-        Log::info("Order {$order->number} status changed to {$status}{$reason}");
+        Log::info("Order {$order->display_number} status changed to {$status}{$reason}");
     }
 
     private function settleReservedStock(Order $order, bool $deduct, bool $referenceExpired): void
@@ -753,7 +790,7 @@ class StaffOrderService
 
             if (! $stockItem) {
                 if ($referenceExpired) {
-                    Log::notice("Deleted inventory item {$item->id} has no stock to release for expired order {$order->number}");
+                    Log::notice("Deleted inventory item {$item->id} has no stock to release for expired order {$order->display_number}");
                     continue;
                 }
 
@@ -794,7 +831,7 @@ class StaffOrderService
                     $this->fail("A {$type} was removed. Ask an administrator to reconcile its stock before cancelling.");
                 }
 
-                Log::notice("Deleted inventory item {$item->id} could not be restored for expired order {$order->number}");
+                Log::notice("Deleted inventory item {$item->id} could not be restored for expired order {$order->display_number}");
                 continue;
             }
 
@@ -888,10 +925,11 @@ class StaffOrderService
             ]);
 
             $this->syncSales($order);
+            $this->notifyCustomer($order, "Payment recorded. Payment status: {$order->payment_status}.");
 
             Log::info(
                 "Payment recorded by {$staff->name} for " .
-                "{$order->number}: " . ($paid / 100)
+                "{$order->display_number}: " . ($paid / 100)
             );
         }, 3);
     }

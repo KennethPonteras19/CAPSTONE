@@ -114,6 +114,7 @@ class ReceiptTemplatesTest extends AuthenticationTestCase
         $first = $this->order(['number' => $original, 'delivery_fee' => 20, 'total_amount' => 920]);
         $second = $this->order(['number' => 'ORD-20261128-01M8H7D5EQ4XE8EAQ4AY7G8C8G']);
         app(StaffOrderService::class)->syncSales($first);
+        app(StaffOrderService::class)->syncSales($second);
         $migration->up();
 
         $this->assertSame($original, $first->fresh()->number);
@@ -122,11 +123,20 @@ class ReceiptTemplatesTest extends AuthenticationTestCase
         $this->assertSame('ORD-20261128-03', DB::transaction(fn () => OrderNumber::next(now()->setDate(2026, 11, 28))));
         $this->assertDatabaseHas('sales', ['order_id' => $first->id, 'receipt_no' => $original]);
 
+        $staff = auth('staff')->user();
+        $staff->update(['permissions' => ['pos', 'orders', 'transactions']]);
+        $this->actingAs($staff, 'staff')->get(route('orders', ['search' => 'ORD-20261128-01']))->assertOk()
+            ->assertSee('ORD-20261128-01')->assertDontSee($original)->assertDontSee('ORD-20261128-02');
+        $this->get(route('staff.orders.show', $first))->assertOk()
+            ->assertSee('ORD-20261128-01')->assertDontSee($original);
+        $this->get(route('transactions', ['search' => 'ORD-20261128-01']))->assertOk()
+            ->assertSee('ORD-20261128-01')->assertDontSee($original)->assertDontSee('ORD-20261128-02');
+
         $admin = Admin::create(['name' => 'Admin', 'username' => 'receipt-admin', 'email' => 'receipt-admin@example.test',
             'password' => 'password123', 'is_active' => true]);
         $this->actingAs($admin, 'admin')->get(route('sales', ['search' => 'ORD-20261128-01']))->assertOk()
             ->assertSee('#ORD-20261128-01</button>', false)->assertSee('>₱900.00</span>', false)
-            ->assertSee('>₱920.00</td>', false)->assertDontSee('>4.000</span>', false);
+            ->assertSee('>₱920.00</td>', false)->assertDontSee('>4.000</span>', false)->assertDontSee('ORD-20261128-02');
         $this->get(route('sales.receipts.index', ['order' => $first->id]))->assertOk()
             ->assertSee('ORD-20261128-01')->assertDontSee($original);
     }

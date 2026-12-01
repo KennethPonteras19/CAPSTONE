@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
     <!-- CHART JS -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script nonce="{{ Vite::cspNonce() }}" src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
 
     <style>
         /* =====================================
@@ -308,7 +308,7 @@
                                 </span>
                             </div>
 
-                            <button id="markAllBtn" onclick="markNotificationsRead()">
+                            <button id="markAllBtn">
                                 Mark all as read
                             </button>
 
@@ -953,7 +953,7 @@
          JAVASCRIPT
     ====================================== -->
 
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
 
         // =====================================
         // CHART INTEGRATION
@@ -1273,6 +1273,7 @@
 
         }
 
+        document.getElementById('markAllBtn')?.addEventListener('click', markNotificationsRead);
     </script>
 
 </body>

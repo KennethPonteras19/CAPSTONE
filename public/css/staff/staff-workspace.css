@@ -303,6 +303,13 @@
     color: #9f2626;
 }
 
+.delivery-confirmations-notice a {
+    margin-inline-start: 8px;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+}
+
 .notice ul {
     padding-left: 18px;
 }

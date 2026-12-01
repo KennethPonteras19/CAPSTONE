@@ -16,7 +16,7 @@
         'Pending' => 0,
         'Processing' => 1,
         'Ready' => $delivery ? 1 : 2,
-        'Out for Delivery' => 2,
+        'Out for Delivery' => $order->customer_received_at ? 3 : 2,
         'Completed' => 3,
         default => null,
     };
@@ -25,7 +25,7 @@
         : ['Order placed', 'Preparing order', 'Ready for pickup', 'Picked up'];
 @endphp
 @if($currentStep !== null)
-    <ol class="customer-order-progress" role="list" aria-label="Fulfillment progress for {{ $order->number }}">
+    <ol class="customer-order-progress" role="list" aria-label="Fulfillment progress for {{ $order->display_number }}">
         @foreach($steps as $index => $step)
             <li @class(['is-complete' => $index < $currentStep]) @if($index === $currentStep) aria-current="step" @endif>
                 <span class="customer-order-progress-marker" aria-hidden="true">{{ $index < $currentStep ? '✓' : '' }}</span>

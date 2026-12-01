@@ -9,6 +9,7 @@ use App\Services\CustomerOrderService;
 use App\Services\DeliveryAddressLookup;
 use App\Services\StaffOrderService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
@@ -18,6 +19,10 @@ use Illuminate\Validation\ValidationException;
 
 class CustomerWorkspaceController extends Controller
 {
+    private const ORDER_STATUSES = ['Pending', 'Processing', 'Ready', 'Out for Delivery', 'Delivered', 'Completed', 'Cancelled'];
+
+    private const PAYMENT_STATUSES = ['Unpaid', 'Partial', 'Paid'];
+
     public function __construct(private readonly StaffOrderService $orderWorkflow) {}
 
     public function storefront(CustomerOrderService $service)
@@ -121,7 +126,14 @@ class CustomerWorkspaceController extends Controller
 
     public function orders(Request $request)
     {
-        return view('customer.orders', ['orders' => $this->orderHistory($request)]);
+        $filters = $this->orderFilters($request);
+
+        return view('customer.orders', [
+            'orders' => $this->orderHistory($request, $filters),
+            'filters' => $filters,
+            'orderStatuses' => self::ORDER_STATUSES,
+            'paymentStatuses' => self::PAYMENT_STATUSES,
+        ]);
     }
 
     public function orderStatus(Request $request, string $number)
@@ -134,7 +146,11 @@ class CustomerWorkspaceController extends Controller
     public function orderUpdates(Request $request, ?string $number = null)
     {
         if ($number === null) {
-            $history = view('customer.partials.order-history', ['orders' => $this->orderHistory($request)]);
+            $filters = $this->orderFilters($request);
+            $history = view('customer.partials.order-history', [
+                'orders' => $this->orderHistory($request, $filters),
+                'filters' => $filters,
+            ]);
 
             return response()->json(['html' => $history->render(), 'serverTime' => now()->getTimestampMs()]);
         }
@@ -157,15 +173,23 @@ class CustomerWorkspaceController extends Controller
 
     public function cancelOrder(Request $request, string $number)
     {
-        $order = $this->onlineOrders($request)->where('number', $number)->firstOrFail();
+        $order = $this->onlineOrders($request)->withNumber($number)->firstOrFail();
         $this->orderWorkflow->cancelCustomerOrder($order);
 
-        return redirect()->route('customer.checkout.order-status', ['number' => $number]);
+        return redirect()->route('customer.checkout.order-status', ['number' => $order->display_number]);
+    }
+
+    public function confirmDeliveryReceipt(Request $request, string $number)
+    {
+        $order = $this->onlineOrders($request)->withNumber($number)->firstOrFail();
+        $this->orderWorkflow->confirmCustomerDeliveryReceipt($order);
+
+        return redirect()->route('customer.checkout.order-status', ['number' => $order->display_number]);
     }
 
     public function submitPaymentReference(Request $request, string $number)
     {
-        $order = $this->onlineOrders($request)->where('number', $number)->firstOrFail();
+        $order = $this->onlineOrders($request)->withNumber($number)->firstOrFail();
         $data = $request->validate([
             'reference' => ['required', 'string', 'max:100', 'regex:/\A[A-Za-z0-9][A-Za-z0-9 .\/\-]*\z/'],
             'screenshot' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -186,7 +210,7 @@ class CustomerWorkspaceController extends Controller
         }
 
         $canAttachScreenshot = $order->refresh()->canAttachPaymentReferenceScreenshot();
-        $redirect = route('customer.checkout.order-status', ['number' => $number, 'reference_received' => 1]);
+        $redirect = route('customer.checkout.order-status', ['number' => $order->display_number, 'reference_received' => 1]);
 
         return $request->expectsJson()
             ? response()->json([
@@ -204,7 +228,7 @@ class CustomerWorkspaceController extends Controller
 
     private function findOnlineOrder(Request $request, string $number): Order
     {
-        $order = $this->onlineOrders($request)->where('number', $number)
+        $order = $this->onlineOrders($request)->withNumber($number)
             ->with('payments:id,order_id,method')->firstOrFail();
 
         if ($order->paymentReferenceHasExpired()) {
@@ -215,12 +239,47 @@ class CustomerWorkspaceController extends Controller
         return $order;
     }
 
-    private function orderHistory(Request $request)
+    private function orderFilters(Request $request): array
     {
-        $this->orderWorkflow->expireDuePaymentReferences($this->onlineOrders($request));
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:64'],
+            'status' => ['nullable', 'string', Rule::in(self::ORDER_STATUSES)],
+            'payment_status' => ['nullable', 'string', Rule::in(self::PAYMENT_STATUSES)],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
+        ]);
 
-        return $this->onlineOrders($request)->orderByDesc('id')->paginate(10)
-            ->withPath(route('customer.checkout.orders'));
+        return array_filter($filters, fn ($value) => $value !== null);
+    }
+
+    private function orderHistory(Request $request, array $filters): LengthAwarePaginator
+    {
+        $orders = $this->onlineOrders($request);
+        $this->orderWorkflow->expireDuePaymentReferences(clone $orders);
+
+        if (isset($filters['search'])) {
+            $orders->searchNumber($filters['search']);
+        }
+
+        match ($filters['status'] ?? null) {
+            'Delivered' => $orders->awaitingDeliveryCompletion(),
+            'Out for Delivery' => $orders->where('status', 'Out for Delivery')->whereNull('customer_received_at'),
+            null => null,
+            default => $orders->where('status', $filters['status']),
+        };
+
+        if (isset($filters['payment_status'])) {
+            $orders->where('payment_status', $filters['payment_status']);
+        }
+        if (isset($filters['from'])) {
+            $orders->whereDate('placed_at', '>=', $filters['from']);
+        }
+        if (isset($filters['to'])) {
+            $orders->whereDate('placed_at', '<=', $filters['to']);
+        }
+
+        return $orders->latest('id')->paginate(10)
+            ->withPath(route('customer.checkout.orders'))->appends($filters);
     }
 
     public function placeOrder(Request $request, CustomerOrderService $service)
@@ -249,12 +308,12 @@ class CustomerWorkspaceController extends Controller
         ], ['privacy_acknowledged.accepted' => 'Acknowledge the privacy notice before placing your order.']);
         $order = $service->checkout($request->user('customer'), $data, $this->orderWorkflow);
 
-        $statusParameters = ['number' => $order->number];
+        $statusParameters = ['number' => $order->display_number];
         if ($order->hasOnlinePaymentBalance()) {
             $statusParameters['payment'] = 1;
         }
 
-        return response()->json(['number' => $order->number, 'total' => $order->total_amount,
+        return response()->json(['number' => $order->display_number, 'total' => $order->total_amount,
             'redirect' => route('customer.checkout.order-status', $statusParameters)]);
     }
 }

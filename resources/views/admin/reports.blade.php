@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="{{ asset('css/reports.css') }}?v={{ filemtime(public_path('css/reports.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/table-pagination.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script nonce="{{ Vite::cspNonce() }}" src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
     @include('admin.partials.assets')
 </head>
 <body class="admin-workspace dashboard-theme">
@@ -48,7 +48,7 @@
             <div><strong>{{ $historyPeriods[$history['period']] }}</strong><span>{{ $history['range'] }}</span></div>
             <div class="admin-section-actions">
                 <p>Generated {{ $report['generated_at'] }} · All amounts in PHP (₱)</p>
-                <button type="button" onclick="window.print()" class="admin-page-action">
+                <button type="button" data-print-report class="admin-page-action">
                     <i class="fa-solid fa-print" aria-hidden="true"></i> Print report
                 </button>
             </div>
@@ -212,7 +212,7 @@
     </div>
 </main>
 @include('admin.partials.report-print-summary')
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
     document.querySelectorAll('.report-filters select').forEach(select => {
         select.addEventListener('change', () => select.form.requestSubmit());
     });
@@ -252,6 +252,7 @@
     } else {
         document.getElementById('chart-unavailable').hidden = false;
     }
+    document.querySelector('[data-print-report]').addEventListener('click', () => window.print());
 </script>
 </body>
 </html>

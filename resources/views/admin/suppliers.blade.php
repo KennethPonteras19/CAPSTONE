@@ -360,7 +360,7 @@
                     Search
                 </button>
             </form>
-            <button type="button" class="admin-page-action" onclick="openAddModal()">
+            <button type="button" class="admin-page-action" data-add-supplier>
                 <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Supplier
             </button>
         </div>
@@ -407,7 +407,7 @@
                                     <button
                                         type="button"
                                         class="edit-btn"
-                                        onclick='openEditModal(@json($supplier))'
+                                        data-edit-supplier="{{ $supplier->toJson() }}"
                                     >
                                         <i class="fa-solid fa-pen"></i>
                                         Edit
@@ -417,7 +417,7 @@
                                     <form
                                         action="{{ route('suppliers.toggle-status', $supplier->id) }}"
                                         method="POST"
-                                        onsubmit="return confirmStatusChange(this);"
+                                        data-confirm-supplier-status
                                         data-active="{{ $supplier->is_active ? '1' : '0' }}"
                                     >
                                         @csrf
@@ -438,7 +438,7 @@
                                     <form
                                         action="{{ route('suppliers.delete', $supplier->id) }}"
                                         method="POST"
-                                        onsubmit="return confirmDeleteSupplier();"
+                                        data-confirm-supplier-delete
                                     >
                                         @csrf
                                         @method('DELETE')
@@ -580,7 +580,7 @@
                     <button
                         type="button"
                         class="cancel-btn"
-                        onclick="closeAddModal()"
+                        data-close-add-supplier
                     >
                         Cancel
                     </button>
@@ -685,7 +685,7 @@
                     <button
                         type="button"
                         class="cancel-btn"
-                        onclick="closeEditModal()"
+                        data-close-edit-supplier
                     >
                         Cancel
                     </button>
@@ -700,7 +700,7 @@
     </div>
 
     <!-- JAVASCRIPT -->
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         /* =========================
            MODAL FUNCTIONS
         ========================= */
@@ -955,6 +955,22 @@
             }
         });
 
+        document.querySelector('[data-add-supplier]')?.addEventListener('click', openAddModal);
+        document.querySelector('[data-close-add-supplier]').addEventListener('click', closeAddModal);
+        document.querySelector('[data-close-edit-supplier]').addEventListener('click', closeEditModal);
+        document.querySelectorAll('[data-edit-supplier]').forEach(button => {
+            button.addEventListener('click', () => openEditModal(JSON.parse(button.dataset.editSupplier)));
+        });
+        document.querySelectorAll('[data-confirm-supplier-status]').forEach(form => {
+            form.addEventListener('submit', event => {
+                if (!confirmStatusChange(form)) event.preventDefault();
+            });
+        });
+        document.querySelectorAll('[data-confirm-supplier-delete]').forEach(form => {
+            form.addEventListener('submit', event => {
+                if (!confirmDeleteSupplier()) event.preventDefault();
+            });
+        });
     </script>
 
 </body>

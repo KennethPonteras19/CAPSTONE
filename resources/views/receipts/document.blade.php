@@ -10,7 +10,7 @@
 <body class="receipt-preview">
     <nav class="print-toolbar no-print">
         <x-back-link :fallback="$backUrl ?? route($prefix.'.index', ['order' => $order->id])" :label="isset($backUrl) ? 'Back' : 'Back to Receipt Templates'" />
-        <button type="button" onclick="window.print()">Print / Save PDF</button>
+        <button type="button" id="print-receipt">Print / Save PDF</button>
     </nav>
     <article class="receipt-paper">
         <header class="receipt-header">
@@ -100,6 +100,9 @@
         </dl>
         <footer class="receipt-footer"><p>{{ $definition['note'] }}</p><p>Generated for TMTA capstone demonstration</p></footer>
     </article>
-    @if($autoPrint ?? false)<script src="{{ asset('js/receipt-print.js') }}" defer></script>@endif
+    <script nonce="{{ Vite::cspNonce() }}">
+        document.getElementById('print-receipt').addEventListener('click', () => window.print());
+    </script>
+    @if($autoPrint ?? false)<script nonce="{{ Vite::cspNonce() }}" src="{{ asset('js/receipt-print.js') }}" defer></script>@endif
 </body>
 </html>

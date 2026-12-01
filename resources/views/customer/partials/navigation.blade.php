@@ -52,4 +52,12 @@
 
 </nav>
 
-<div class="customer-account"><x-workspace-account :account="Auth::guard('customer')->user()" label="Customer" layout="storefront" :login-url="$guestStorefront ? route('login') : null" /></div>
+<div class="customer-account">
+    <x-workspace-account :account="Auth::guard('customer')->user()" label="Customer" layout="storefront" :login-url="$guestStorefront ? route('login') : null">
+        <x-slot:afterThemeToggle>
+            @moduleRoute('customer', 'customer.checkout.notifications')
+                @include('customer.partials.order-notifications')
+            @endmoduleRoute
+        </x-slot:afterThemeToggle>
+    </x-workspace-account>
+</div>

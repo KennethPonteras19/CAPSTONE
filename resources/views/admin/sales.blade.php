@@ -86,7 +86,7 @@
                     </button>
                 </form>
 
-                <button class="admin-page-action" type="button" onclick="openSaleModal()">
+                <button class="admin-page-action" type="button" data-open-sale>
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
                     Add Sale
                 </button>
@@ -165,7 +165,7 @@
                         @endphp
 
                         <tr class="sale-row" @if($selectedSaleId !== null) id="selected-receipt" @endif
-                            onclick='openReceiptModal(@json($receiptDetails))'>
+                            data-open-receipt="{{ json_encode($receiptDetails, JSON_THROW_ON_ERROR) }}">
                             <td class="sale-receipt-cell">
                                 <button class="sale-receipt-button" type="button" aria-haspopup="dialog">#{{ $displayReceipt }}</button>
                             </td>
@@ -225,7 +225,7 @@
         <div class="modal-header">
             <h2 id="receipt-modal-title">Receipt Details</h2>
             <button type="button" class="close-btn" aria-label="Close receipt details"
-                    onclick="closeReceiptModal()">&times;</button>
+                    data-close-receipt>&times;</button>
         </div>
 
         <dl class="receipt-details">
@@ -249,11 +249,11 @@
         </dl>
 
         <div class="modal-actions">
-            <button type="button" id="receivePaymentButton" class="add-btn" onclick="openPaymentModal()" style="display:none;">
+            <button type="button" id="receivePaymentButton" class="add-btn" style="display:none;">
                 <i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i>
                 <span id="receivePaymentButtonText">Receive Payment</span>
             </button>
-            <button type="button" class="cancel-btn" onclick="closeReceiptModal()">Close</button>
+            <button type="button" class="cancel-btn" data-close-receipt>Close</button>
             @moduleRoute('admin', 'sales.receipts.print')
                 <a id="receiptTemplateLink" class="receipt-print-link" target="_blank" rel="noopener" hidden>
                     <i class="fa-solid fa-print" aria-hidden="true"></i> Print Receipt
@@ -268,7 +268,7 @@
     <div class="modal-content">
         <div class="modal-header">
             <h2>Receive Payment</h2>
-            <button type="button" class="close-btn" onclick="closePaymentModal()">&times;</button>
+            <button type="button" class="close-btn" data-close-payment>&times;</button>
         </div>
 
         <p>Receipt: <strong id="paymentReceiptLabel"></strong></p>
@@ -288,7 +288,7 @@
                 required>
             <div class="modal-actions">
                 <button type="submit" class="add-btn">Save Payment</button>
-                <button type="button" class="cancel-btn" onclick="closePaymentModal()">Cancel</button>
+                <button type="button" class="cancel-btn" data-close-payment>Cancel</button>
             </div>
         </form>
     </div>
@@ -301,7 +301,7 @@
         <div class="modal-header">
             <h2>Record a Sale</h2>
             <button type="button" class="close-btn"
-                    onclick="closeSaleModal()">&times;</button>
+                    data-close-sale>&times;</button>
         </div>
 
         <p class="form-description">
@@ -365,13 +365,13 @@
             <div class="modal-actions">
                 <button type="submit" class="add-btn">Save Sale</button>
                 <button type="button" class="cancel-btn"
-                        onclick="closeSaleModal()">Cancel</button>
+                        data-close-sale>Cancel</button>
             </div>
         </form>
     </div>
 </div>
 
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
     function openSaleModal() {
         document.getElementById('saleModal').style.display = 'flex';
         updateSaleTotal();
@@ -679,6 +679,14 @@
     @else
         document.getElementById('selected-receipt')?.click();
     @endif
+    document.querySelector('[data-open-sale]')?.addEventListener('click', openSaleModal);
+    document.getElementById('receivePaymentButton').addEventListener('click', openPaymentModal);
+    document.querySelectorAll('[data-open-receipt]').forEach(button => {
+        button.addEventListener('click', () => openReceiptModal(JSON.parse(button.dataset.openReceipt)));
+    });
+    document.querySelectorAll('[data-close-receipt]').forEach(button => button.addEventListener('click', closeReceiptModal));
+    document.querySelectorAll('[data-close-payment]').forEach(button => button.addEventListener('click', closePaymentModal));
+    document.querySelectorAll('[data-close-sale]').forEach(button => button.addEventListener('click', closeSaleModal));
 </script>
 
 </body>

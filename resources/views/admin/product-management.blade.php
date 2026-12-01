@@ -38,7 +38,7 @@
 
     <div class="admin-page-toolbar">
         <div class="product-total"><span>Total Products</span><strong id="totalProducts">{{ $totalProducts }}</strong></div>
-        <button type="button" class="admin-page-action" onclick="openModal()">
+        <button type="button" class="admin-page-action" data-open-product-modal>
             <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Product
         </button>
     </div>
@@ -241,7 +241,7 @@
                                     <form action="{{ route('products.delete', $product->id) }}" method="POST">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="delete-btn" onclick="return confirm('Delete this product?')">
+                                        <button type="submit" class="delete-btn" data-delete-product>
                                             Delete
                                         </button>
                                     </form>
@@ -596,7 +596,7 @@
 
                 <button
                     type="button"
-                    onclick="closeModal()">
+                    data-close-product-modal>
 
                     Cancel
 
@@ -627,7 +627,7 @@
 <!-- ==================================================
      JAVASCRIPT
 ================================================== -->
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
 
 const productTable = document.getElementById('productTable');
 const productSortButtons = productTable.querySelectorAll('.product-sort');
@@ -1033,6 +1033,13 @@ window.onclick = function(event)
 const previousProduct = {{ \Illuminate\Support\Js::from($previousProduct) }};
 editProduct(previousProduct);
 @endif
+document.querySelector('[data-open-product-modal]')?.addEventListener('click', openModal);
+document.querySelector('[data-close-product-modal]')?.addEventListener('click', closeModal);
+document.querySelectorAll('[data-delete-product]').forEach(button => {
+    button.addEventListener('click', event => {
+        if (!confirm('Delete this product?')) event.preventDefault();
+    });
+});
 </script>
 
 

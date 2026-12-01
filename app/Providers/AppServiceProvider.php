@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Auth\SingleSessionGuard;
+use App\Models\Order;
 use App\Support\ModuleAccess;
 use App\Models\StoreSetting;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -121,6 +122,12 @@ class AppServiceProvider extends ServiceProvider
         View::composer('*', function () {
             if (! array_key_exists('storeSetting', View::getShared())) {
                 View::share('storeSetting', StoreSetting::first());
+            }
+        });
+
+        View::composer('staff.layout', function ($view) {
+            if (ModuleAccess::allowsRoute('staff', 'staff.orders.delivery-confirmations')) {
+                $view->with('deliveryConfirmationCount', Order::awaitingDeliveryCompletion()->count());
             }
         });
     }

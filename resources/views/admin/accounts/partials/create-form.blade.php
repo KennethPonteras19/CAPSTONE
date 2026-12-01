@@ -43,7 +43,7 @@
         <button class="add-btn" type="submit"><i class="fa-solid fa-user-plus"></i> Create Account</button>
     </form>
 </section>
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
     const accountRole = document.getElementById('role');
     const accountEmail = document.getElementById('email');
     function updateAccountEmail() {

@@ -63,6 +63,18 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->postJson('/products/store', [])->assertForbidden();
     }
 
+    public function test_admin_settings_keeps_profile_and_store_info_without_the_removed_tabs(): void
+    {
+        $this->actingAs($this->account('admin', ['settings']), 'admin');
+
+        $this->get(route('settings'))->assertOk()
+            ->assertSee('data-tab="profile"', false)
+            ->assertSee('data-tab="store"', false)
+            ->assertDontSee('Business Rules')
+            ->assertDontSee('Maintenance')
+            ->assertSee('action="'.route('settings.store.update').'"', false);
+    }
+
     public function test_product_suggestions_use_the_permissions_of_their_search_pages(): void
     {
         Product::create(['name' => 'Boysen Flatwall Enamel White B-800', 'category' => 'Paint', 'stock' => 10, 'price' => 200]);
@@ -497,7 +509,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
             ->assertOk()
             ->assertDontSee('Manage Consumables')
             ->assertSee('No consumables added yet.')
-            ->assertSee('onclick="openAddConsumableForm()"', false)
+            ->assertSee('data-add-consumable', false)
             ->assertSee('Cubic Feet (ft³)')
             ->assertSee('Feet (ft)')
             ->assertSee('Truck Load Price (optional)')
@@ -515,7 +527,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->assertSame('100.000', $consumable->truck_load_quantity);
         $this->get(route('inventory.management'))->assertOk()
             ->assertDontSee('Manage Consumables')
-            ->assertSee('onclick="openAddConsumableForm()"', false)
+            ->assertSee('data-add-consumable', false)
             ->assertSee('aria-label="Edit '.$consumable->name.'"', false)
             ->assertSee('aria-label="Deactivate '.$consumable->name.'"', false)
             ->assertSee('aria-label="Delete '.$consumable->name.'"', false);
@@ -775,6 +787,20 @@ class ModulePermissionsTest extends AuthenticationTestCase
             str_contains($html, 'Inventory Alerts') && ! str_contains($html, 'View inventory'));
     }
 
+    public function test_delivery_confirmation_alerts_use_the_staff_orders_permission(): void
+    {
+        $url = route('staff.orders.delivery-confirmations');
+        $this->getJson($url)->assertUnauthorized();
+
+        $this->actingAs($this->account('staff', ['dashboard']), 'staff');
+        $this->get(route('dashboardstaff'))->assertOk()->assertDontSee('data-delivery-confirmations-url=', false);
+        $this->getJson($url)->assertForbidden();
+
+        $this->actingAs($this->account('staff', ['orders']), 'staff');
+        $this->get(route('orders'))->assertOk()->assertSee('data-delivery-confirmations-url=', false);
+        $this->getJson($url)->assertOk()->assertJsonPath('count', 0);
+    }
+
     public function test_staff_customer_account_creation_uses_the_customers_module(): void
     {
         $this->actingAs($this->account('staff', ['customers']), 'staff');
@@ -936,6 +962,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
                 $response->assertSee('href="'.route('customer.'.$navigation).'"', false);
             }
             $response->assertSee('href="'.route('customer.checkout.orders').'"', false);
+            $response->assertSee('data-open-order-notifications', false);
         }
     }
 
@@ -953,8 +980,16 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $reference = route('customer.checkout.payment-reference', ['number' => $order->number]);
         $screenshot = route('customer.checkout.payment-screenshot', ['number' => $order->number]);
         $cancel = route('customer.checkout.cancel', ['number' => $order->number]);
+        $received = route('customer.checkout.received', ['number' => $order->number]);
+        $notifications = route('customer.checkout.notifications');
+        $markNotifications = route('customer.checkout.notifications.read');
+        $clearNotifications = route('customer.checkout.notifications.clear');
 
-        $this->actingAs($customer, 'customer')->get(route('customer.order'))->assertOk()->assertDontSee($history);
+        $this->getJson($notifications)->assertUnauthorized();
+        $this->postJson($markNotifications, ['through' => 1])->assertUnauthorized();
+        $this->postJson($clearNotifications, ['through' => 1])->assertUnauthorized();
+        $this->actingAs($customer, 'customer')->get(route('customer.order'))->assertOk()->assertDontSee($history)
+            ->assertDontSee('data-open-order-notifications', false);
         $this->get($history)->assertForbidden();
         $this->get($status)->assertForbidden();
         $this->getJson($liveHistory)->assertForbidden();
@@ -962,6 +997,10 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->postJson($reference, ['reference' => 'REF123'])->assertForbidden();
         $this->get($screenshot)->assertForbidden();
         $this->postJson($cancel)->assertForbidden();
+        $this->postJson($received)->assertForbidden();
+        $this->getJson($notifications)->assertForbidden();
+        $this->postJson($markNotifications, ['through' => 1])->assertForbidden();
+        $this->postJson($clearNotifications, ['through' => 1])->assertForbidden();
 
         $customer->update(['permissions' => ['checkout']]);
         $this->get(route('customer.checkout'))->assertOk()->assertSee($history);
@@ -971,7 +1010,13 @@ class ModulePermissionsTest extends AuthenticationTestCase
             ->assertDontSee('href="'.route('customer.more').'#contact"', false);
         $this->getJson($liveHistory)->assertOk()->assertSee($order->number);
         $this->getJson($liveStatus)->assertOk()->assertSee('Pending');
+        $this->getJson($notifications)->assertOk()->assertJsonPath('unread', 0);
+        $this->postJson($markNotifications, ['through' => 1])->assertOk();
+        $this->postJson($clearNotifications, ['through' => 1])->assertOk();
         $this->postJson($reference, [])->assertUnprocessable()->assertJsonValidationErrors('reference');
+        $order->update(['status' => 'Out for Delivery', 'delivery_details_pending' => false]);
+        $this->get($status)->assertOk()->assertSee('action="'.$received.'"', false);
+        $this->post($received)->assertRedirect($status);
     }
 
     public function test_customer_dashboard_redirects_to_home_when_menu_is_allowed(): void

@@ -261,7 +261,7 @@
 
 </div>
 
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
     (() => {
         const dialog = document.getElementById('service-info-dialog');
         const title = document.getElementById('service-info-title');

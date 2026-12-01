@@ -1,6 +1,6 @@
 @extends('staff.layout')
 @section('title', $order->isDraft() ? $order->status : 'Order & Receipt')
-@section('subtitle', $order->number)
+@section('subtitle', $order->display_number)
 @section('actions')
 @moduleRoute('staff', 'orders')<a class="button secondary" href="{{ route('orders') }}">All Orders</a>@endmoduleRoute
 @moduleRoute('staff', 'staff.receipts.print')<a class="button" href="{{ route('staff.receipts.print', $order) }}" data-receipt-modal data-receipt-label="{{ \App\Support\ReceiptTemplates::all()[\App\Support\ReceiptTemplates::defaultForOrder($order)]['label'] }}">Print Receipt</a>@endmoduleRoute
@@ -25,6 +25,9 @@
         <div><dt>Phone</dt><dd>{{ $order->phone ?? '—' }}</dd></div><div><dt>Address</dt><dd>{{ $order->address ?? '—' }}</dd></div>
         @if($order->delivery_landmark)<div><dt>Landmarks / Directions</dt><dd>{{ $order->delivery_landmark }}</dd></div>@endif
         @if($order->delivery_zone)<div><dt>Delivery Zone</dt><dd>{{ $order->delivery_zone }}</dd></div>@endif
+        @if($order->customer_received_at)
+        <div><dt>Received by customer</dt><dd>{{ $order->customer_received_at->format('M d, Y h:i A') }}</dd></div>
+        @endif
         @if($order->isPlacedOnline() && filled($order->payment_method))
         <div><dt>Customer's Payment Choice</dt><dd>{{ $order->payment_method }}</dd></div>
         @endif
@@ -134,12 +137,14 @@
                     <p class="muted order-completion-hint">Confirm the delivery date and fee before processing.</p>
                 @elseif($order->isAwaitingPaymentReference())
                     <button type="button" disabled>Waiting for payment reference</button>
+                @elseif($next === 'Completed' && $order->canConfirmDeliveryReceipt())
+                    <p class="muted order-completion-hint">Waiting for the customer to confirm receipt.</p>
                 @elseif($next === 'Completed' && $order->balance > 0)
                     <button type="button" disabled title="Record the remaining payment before completing this order">Payment required to complete</button>
                     <span class="muted order-completion-hint">Collect the remaining balance to enable completion.</span>
                 @else
                     <form method="POST" action="{{ route('staff.orders.status', $order) }}" data-preserve-scroll>@csrf @method('PATCH')
-                        <input type="hidden" name="version" value="{{ $order->version }}"><input type="hidden" name="status" value="{{ $next }}"><button>Mark {{ $next }}</button>
+                        <input type="hidden" name="version" value="{{ $order->version }}"><input type="hidden" name="status" value="{{ $next }}"><button>{{ $next === 'Completed' && $order->customer_received_at ? 'Complete Order' : 'Mark '.$next }}</button>
                     </form>
                 @endif
             @endif

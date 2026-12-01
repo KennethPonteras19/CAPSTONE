@@ -20,7 +20,7 @@ class ReceiptController extends Controller
         $data = $request->validate(['order' => ['nullable', 'integer', 'min:1'], 'search' => ['nullable', 'string', 'max:255']]);
         $order = isset($data['order']) ? Order::with('payments')->findOrFail($data['order']) : null;
         $orders = Order::query()->when($data['search'] ?? null, function ($query, $search) {
-            $query->whereAny(['number', 'display_number', 'customer_name'], 'like', '%'.$search.'%');
+            $query->where(fn ($orders) => $orders->searchNumber($search)->orWhere('customer_name', 'like', '%'.$search.'%'));
         })->latest('id')->paginate(15)->withQueryString();
 
         return response()->view('receipts.index', [

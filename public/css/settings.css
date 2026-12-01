@@ -279,17 +279,6 @@ label{
 
 .blue-btn{background:var(--primary);}
 .green-btn{background:#059669;}
-.sky-btn{background:#0284c7;}
-.orange-btn{background:#ea580c;}
-
-.btn-group{
-    display:flex;
-    gap:15px;
-}
-
-.btn-group button{
-    flex:1;
-}
 
 /* TABLET */
 @media(max-width:992px){
@@ -342,9 +331,5 @@ label{
 
     .search{
         width:100%;
-    }
-
-    .btn-group{
-        flex-direction:column;
     }
 }

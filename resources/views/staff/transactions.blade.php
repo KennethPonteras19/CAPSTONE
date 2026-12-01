@@ -15,7 +15,7 @@
 <section class="panel staff-all-transactions"><h2>All Transactions</h2><div class="table-scroll"><table class="workspace-table">
 <thead><tr><th>Receipt</th><th>Date / Time</th><th>Customer</th><th>Initial Method</th><th>Status</th><th>Total</th><th>Paid</th><th>Balance</th><th></th></tr></thead>
 <tbody>@forelse($receipts as $receipt)<tr>
-<td class="receipt-number">{{ $receipt->receipt_no }}</td><td>{{ \Carbon\Carbon::parse($receipt->sold_at)->format('M d, Y h:i A') }}</td><td>{{ $receipt->customer_name ?? 'Not recorded' }}</td><td>{{ $receipt->payment_method ?? 'Not recorded' }}</td>
+<td class="receipt-number">{{ $receipt->display_number ?? $receipt->receipt_no }}</td><td>{{ \Carbon\Carbon::parse($receipt->sold_at)->format('M d, Y h:i A') }}</td><td>{{ $receipt->customer_name ?? 'Not recorded' }}</td><td>{{ $receipt->payment_method ?? 'Not recorded' }}</td>
 <td><span class="badge">{{ $receipt->paid >= $receipt->total ? 'Paid' : ($receipt->paid > 0 ? 'Partial' : 'Unpaid') }}</span></td>
 <td>₱{{ number_format($receipt->total, 2) }}</td><td>₱{{ number_format($receipt->paid, 2) }}</td><td>₱{{ number_format(max(0, $receipt->total - $receipt->paid), 2) }}</td>
 <td>@moduleRoute('staff', 'staff.orders.show')<a href="{{ $receipt->order_id ? route('staff.orders.show', $receipt->order_id) : route('staff.receipt', ['receipt' => $receipt->receipt_no]) }}">View</a>@endmoduleRoute</td></tr>

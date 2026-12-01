@@ -500,6 +500,9 @@ Route::middleware([
     Route::post('/customer/orders/{number}/cancel', [CustomerWorkspaceController::class, 'cancelOrder'])
         ->name('customer.checkout.cancel');
 
+    Route::post('/customer/orders/{number}/received', [CustomerWorkspaceController::class, 'confirmDeliveryReceipt'])
+        ->name('customer.checkout.received');
+
     Route::post('/customer/orders/{number}/payment-reference', [CustomerWorkspaceController::class, 'submitPaymentReference'])
         ->name('customer.checkout.payment-reference');
 
@@ -509,6 +512,18 @@ Route::middleware([
     Route::get('/customer/order-updates/{number?}', [CustomerWorkspaceController::class, 'orderUpdates'])
         ->withoutMiddleware('activity.logger')
         ->name('customer.checkout.order-updates');
+
+    Route::get('/customer/order-notifications', [\App\Http\Controllers\CustomerOrderNotificationController::class, 'index'])
+        ->withoutMiddleware('activity.logger')
+        ->name('customer.checkout.notifications');
+
+    Route::post('/customer/order-notifications/read', [\App\Http\Controllers\CustomerOrderNotificationController::class, 'markRead'])
+        ->withoutMiddleware('activity.logger')
+        ->name('customer.checkout.notifications.read');
+
+    Route::post('/customer/order-notifications/clear', [\App\Http\Controllers\CustomerOrderNotificationController::class, 'clear'])
+        ->withoutMiddleware('activity.logger')
+        ->name('customer.checkout.notifications.clear');
 });
 
 
@@ -579,6 +594,10 @@ Route::middleware([
 
     Route::get('/staff/inventory/suggestions', ProductSuggestionController::class)
         ->middleware('throttle:product-suggestions')->name('staff.inventory.product-suggestions');
+
+    Route::get('/staff/orders/delivery-confirmations', [StaffWorkspaceController::class, 'deliveryConfirmations'])
+        ->withoutMiddleware('activity.logger')
+        ->name('staff.orders.delivery-confirmations');
 
     Route::get('/staff/orders/{order}', [StaffWorkspaceController::class, 'show'])
         ->name('staff.orders.show');

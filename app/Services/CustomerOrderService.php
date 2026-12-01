@@ -553,7 +553,7 @@ class CustomerOrderService
             }
             $workflow->syncSales($order);
             $cart->update(['items' => [], 'version' => $cart->version + 1, 'checkout_key' => (string) Str::uuid()]);
-            Log::info("Customer ({$customer->username}) placed order {$order->number}");
+            Log::info("Customer ({$customer->username}) placed order {$order->display_number}");
 
             return $order;
         }, 3);

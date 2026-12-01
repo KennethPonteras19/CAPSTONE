@@ -121,9 +121,37 @@ class BackendSecurityTest extends AuthenticationTestCase
         foreach ($responses as $response) {
             $response->assertHeader('X-Content-Type-Options', 'nosniff')
                 ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
-                ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+                ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+                ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin')
+                ->assertHeader('Cross-Origin-Embedder-Policy', 'require-corp')
+                ->assertHeader('Cross-Origin-Resource-Policy', 'same-origin')
+                ->assertHeader('X-Permitted-Cross-Domain-Policies', 'none');
+            $this->assertStringContainsString('camera=()', $response->headers->get('Permissions-Policy'));
             $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         }
+    }
+
+    public function test_hsts_is_sent_only_over_https(): void
+    {
+        $this->get('http://localhost/login')->assertHeaderMissing('Strict-Transport-Security');
+        $this->get('https://localhost/login')->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+    }
+
+    public function test_login_uses_a_fresh_script_nonce_that_matches_the_content_security_policy(): void
+    {
+        config(['services.recaptcha.enabled' => true]);
+
+        $first = $this->get('/login')->assertOk();
+        $second = $this->get('/login')->assertOk();
+
+        $policy = $first->headers->get('Content-Security-Policy');
+        $this->assertMatchesRegularExpression("/script-src 'nonce-[^']+' 'strict-dynamic';/", $policy);
+        preg_match("/'nonce-([^']+)'/", $policy, $match);
+        $first->assertSee('nonce="'.$match[1].'"', false);
+        $this->assertStringNotContainsString($match[1], $second->headers->get('Content-Security-Policy'));
+        $this->assertStringContainsString("form-action 'self'", $policy);
+        $this->assertStringContainsString("frame-src 'self' https://www.google.com/recaptcha/", $policy);
+        $this->assertStringContainsString("frame-src 'self';", $this->get('/up')->headers->get('Content-Security-Policy'));
     }
 
     public function test_csrf_protection_rejects_account_creation_before_any_write(): void

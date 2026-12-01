@@ -12,7 +12,7 @@ class PaymentReferenceScreenshotController extends Controller
     public function customer(Request $request, string $number): StreamedResponse
     {
         $order = Order::placedOnline()->where('customer_id', $request->user('customer')->id)
-            ->where('number', $number)->firstOrFail();
+            ->withNumber($number)->firstOrFail();
 
         return $this->download($order);
     }

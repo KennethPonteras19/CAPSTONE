@@ -7,6 +7,7 @@
     const paymentButton = '[data-show-online-payment]';
     const cancelDialog = document.querySelector('[data-cancel-order-dialog]');
     const cancelButton = '[data-cancel-order]';
+    const receiptButton = '[data-confirm-delivery-receipt]';
     let dialog;
     let referencePanel;
     let referenceForm;
@@ -142,7 +143,7 @@
 
         const focused = document.activeElement;
         const focusedLink = region.contains(focused) && focused.matches('a') ? focused.href : null;
-        const focusedAction = region.contains(focused) && [paymentButton, cancelButton].find(selector => focused.matches(selector));
+        const focusedAction = region.contains(focused) && [paymentButton, cancelButton, receiptButton].find(selector => focused.matches(selector));
         region.replaceChildren(template.content);
 
         if (focusedLink) {
@@ -197,6 +198,7 @@
                 message.classList.remove('storefront-sr-only');
                 region.querySelector(paymentButton)?.remove();
                 region.querySelector(cancelButton)?.remove();
+                region.querySelector(receiptButton)?.closest('form').remove();
                 window.clearInterval(referenceCountdown);
                 if (dialog?.open) dialog.close();
                 if (cancelDialog?.open) cancelDialog.close();

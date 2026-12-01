@@ -69,7 +69,7 @@
     </section>
 </main>
 
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
 function updateDateTime() {
     const now = new Date();
     document.getElementById('datetime').innerText =

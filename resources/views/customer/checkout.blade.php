@@ -54,7 +54,7 @@
                 <button
                     type="button"
                     class="back-cart-button"
-                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'cart')) onclick="goBackToCart()">
+                    @disabled(!\App\Support\ModuleAccess::allows('customer', 'cart')) data-back-to-cart>
 
                     ← Back to Cart
 
@@ -100,7 +100,7 @@
                             <div
                                 class="fulfillment-option selected"
                                 id="pickupOption"
-                                onclick="changeFulfillment('pickup')">
+                                data-fulfillment-option="pickup">
 
                                 <div class="fulfillment-icon">
                                     🛍
@@ -128,7 +128,7 @@
                             <div
                                 class="fulfillment-option"
                                 id="deliveryOption"
-                                onclick="changeFulfillment('delivery')">
+                                data-fulfillment-option="delivery">
 
                                 <div class="fulfillment-icon">
                                     🚚
@@ -442,7 +442,7 @@
                         <button
                             type="button"
                             class="place-order-button"
-                            onclick="placeOrder()">
+                            data-place-order>
 
                             Place Order
 
@@ -462,7 +462,7 @@
 
 
     @include('customer.partials.backend')
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
 
         let cart = customerCart.items;
         let placingOrder = false;
@@ -1131,6 +1131,11 @@
             }
         );
 
+        document.querySelector('[data-back-to-cart]')?.addEventListener('click', goBackToCart);
+        document.querySelector('[data-place-order]')?.addEventListener('click', placeOrder);
+        document.querySelectorAll('[data-fulfillment-option]').forEach(button => {
+            button.addEventListener('click', () => changeFulfillment(button.dataset.fulfillmentOption));
+        });
     </script>
 
 </body>
