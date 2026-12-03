@@ -23,13 +23,20 @@ class ConsumableController extends Controller
 
             'category' => 'nullable|string|max:255',
 
-            'unit' => 'required|string|max:50',
+            'unit_entries' => 'required|array|min:1|max:20',
+            'unit_entries.*.unit' => 'required|string|alpha_dash|max:50|distinct',
+            'unit_entries.*.stock' => 'required|numeric|min:0',
+            'unit_entries.*.minimum_stock' => 'required|numeric|min:0',
+            'unit_entries.*.price' => 'required|numeric|min:0',
+            'unit_entries.*.is_bulk' => 'nullable|boolean',
 
-            'stock' => 'required|numeric|min:0',
+            'unit' => 'nullable|string|max:50',
 
-            'minimum_stock' => 'required|numeric|min:0',
+            'stock' => 'nullable|numeric|min:0',
 
-            'price' => 'required|numeric|min:0',
+            'minimum_stock' => 'nullable|numeric|min:0',
+
+            'price' => 'nullable|numeric|min:0',
 
             'calculation_type' => 'sometimes|in:manual,dimensions,wood_board_feet,volume,roofing_sheets,area',
             'calculation_divisor' => 'nullable|numeric|gt:0|required_if:calculation_type,dimensions',
@@ -48,19 +55,20 @@ class ConsumableController extends Controller
             'selling_units.*.is_bulk' => 'nullable|boolean',
         ]);
 
+        $unitSettings = $this->normalizeUnitEntries($validated['unit_entries']);
         $calculation = $this->normalizeCalculationSettings($validated);
         $consumable = Consumable::create([
             'name' => $validated['name'],
 
             'category' => $validated['category'] ?? null,
 
-            'unit' => $validated['unit'],
+            'unit' => $unitSettings['base']['unit'],
 
-            'stock' => $validated['stock'],
+            'stock' => $unitSettings['base']['stock'],
 
-            'minimum_stock' => $validated['minimum_stock'],
+            'minimum_stock' => $unitSettings['base']['minimum_stock'],
 
-            'price' => $validated['price'],
+            'price' => $unitSettings['base']['price'],
 
             'calculation_type' => $validated['calculation_type'] ?? 'manual',
             'calculation_divisor' => ($validated['calculation_type'] ?? 'manual') === 'wood_board_feet' ? 12 : (($validated['calculation_type'] ?? 'manual') === 'dimensions' ? $validated['calculation_divisor'] : null),
@@ -74,7 +82,7 @@ class ConsumableController extends Controller
             'is_active' => true,
             'is_customizable' => $calculation['fields'] !== [],
         ]);
-        $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
+        $this->syncSellingUnits($consumable, $unitSettings['additional']);
 
         return redirect()
             ->route('inventory.management')
@@ -98,13 +106,20 @@ class ConsumableController extends Controller
 
             'category' => 'nullable|string|max:255',
 
-            'unit' => 'required|string|max:50',
+            'unit_entries' => 'required|array|min:1|max:20',
+            'unit_entries.*.unit' => 'required|string|alpha_dash|max:50|distinct',
+            'unit_entries.*.stock' => 'required|numeric|min:0',
+            'unit_entries.*.minimum_stock' => 'required|numeric|min:0',
+            'unit_entries.*.price' => 'required|numeric|min:0',
+            'unit_entries.*.is_bulk' => 'nullable|boolean',
 
-            'stock' => 'required|numeric|min:0',
+            'unit' => 'nullable|string|max:50',
 
-            'minimum_stock' => 'required|numeric|min:0',
+            'stock' => 'nullable|numeric|min:0',
 
-            'price' => 'required|numeric|min:0',
+            'minimum_stock' => 'nullable|numeric|min:0',
+
+            'price' => 'nullable|numeric|min:0',
 
             'calculation_type' => 'sometimes|in:manual,dimensions,wood_board_feet,volume,roofing_sheets,area',
             'calculation_divisor' => 'nullable|numeric|gt:0|required_if:calculation_type,dimensions',
@@ -126,8 +141,13 @@ class ConsumableController extends Controller
         DB::transaction(function () use ($id, $validated) {
             $consumable = Consumable::lockForUpdate()->findOrFail($id);
             $type = $validated['calculation_type'] ?? 'manual';
+            $unitSettings = $this->normalizeUnitEntries($validated['unit_entries']);
             $calculation = $this->normalizeCalculationSettings($validated);
             $consumable->update(array_merge($validated, [
+                'unit' => $unitSettings['base']['unit'],
+                'stock' => $unitSettings['base']['stock'],
+                'minimum_stock' => $unitSettings['base']['minimum_stock'],
+                'price' => $unitSettings['base']['price'],
                 'calculation_type' => $type,
                 'calculation_divisor' => $type === 'wood_board_feet' ? 12 : ($type === 'dimensions' ? ($validated['calculation_divisor'] ?? null) : null),
                 'calculation_output_unit' => match ($type) {
@@ -139,7 +159,7 @@ class ConsumableController extends Controller
                 'is_customizable' => $calculation['fields'] !== [],
                 'category' => $validated['category'] ?? null,
             ]));
-            $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
+            $this->syncSellingUnits($consumable, $unitSettings['additional']);
         });
 
         return redirect()
@@ -200,6 +220,32 @@ class ConsumableController extends Controller
                 'success',
                 'Consumable deleted successfully.'
             );
+    }
+
+    private function normalizeUnitEntries(array $entries): array
+    {
+        $base = $entries[0];
+        $baseStock = (float) $base['stock'];
+        $additional = collect(array_slice($entries, 1))->map(function (array $entry) use ($baseStock): array {
+            $stock = (float) $entry['stock'];
+            return [
+                'code' => strtolower(trim((string) $entry['unit'])),
+                'label' => trim((string) $entry['unit']),
+                'price' => (float) $entry['price'],
+                'stock_multiplier' => $stock > 0 && $baseStock > 0 ? $baseStock / $stock : 1,
+                'is_bulk' => (bool) ($entry['is_bulk'] ?? false),
+            ];
+        })->all();
+
+        return [
+            'base' => [
+                'unit' => strtolower(trim((string) $base['unit'])),
+                'stock' => $baseStock,
+                'minimum_stock' => (float) $base['minimum_stock'],
+                'price' => (float) $base['price'],
+            ],
+            'additional' => $additional,
+        ];
     }
 
     private function normalizeCalculationSettings(array $validated): array
