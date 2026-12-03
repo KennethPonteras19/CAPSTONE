@@ -19,6 +19,7 @@ class Consumable extends Model
         'truck_load_price',
         'truck_load_quantity',
         'is_active',
+        'is_customizable',
     ];
 
     protected $casts = [

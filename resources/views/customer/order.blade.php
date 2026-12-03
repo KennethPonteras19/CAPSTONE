@@ -706,6 +706,18 @@ function salePrice(product, saleUnit) {
     return saleUnit === 'truck_load' ? Number(product.truck_load_price) : Number(product.price);
 }
 
+function mixedBulkPrice(product, quantity) {
+    const capacity = Number(product.truck_load_quantity);
+    if (!(capacity > 0)) return Number(product.price) * Number(quantity);
+    const fullTruckloads = Math.floor((Number(quantity) + 0.0000001) / capacity);
+    const remainder = Math.round((Number(quantity) - fullTruckloads * capacity) * 1000) / 1000;
+    return fullTruckloads * Number(product.truck_load_price) + remainder * Number(product.price);
+}
+
+function selectedSalePrice(product, saleUnit, quantity = 1) {
+    return saleUnit === 'mixed' ? mixedBulkPrice(product, quantity) : salePrice(product, saleUnit);
+}
+
 function customizationDefinition(type) {
     return { wood_board_feet: [['length','Length (ft)',10],['width','Width (in)',2],['thickness','Thickness (in)',1]], volume: [['length','Length (m)',1],['width','Width (m)',1],['depth','Depth (m)',1]], area: [['length','Length (m)',1],['width','Width (m)',1]], roofing_sheets: [['roof_length','Roof length (m)',5],['slope_length','Slope length (m)',4],['sheet_coverage','Sheet coverage (m²)',1.8],['waste_percentage','Waste allowance (%)',10]] }[type] || [];
 }
@@ -817,15 +829,18 @@ function addToOrder(productId, itemType = 'product') {
     quantitySection.hidden = false;
     selectedSaleUnit = 'unit';
     saleUnitSelect.replaceChildren();
-    saleUnitSection.hidden = !hasTruckloadOption(selectedProduct);
+    saleUnitSection.hidden = !hasTruckloadOption(selectedProduct) || Boolean(selectedProduct.is_customizable);
     if (hasTruckloadOption(selectedProduct)) {
         const unitOption = document.createElement('option');
         unitOption.value = 'unit';
         unitOption.textContent = `By ${selectedProduct.unit} · ₱${Number(selectedProduct.price).toFixed(2)}`;
         const truckLoadOption = document.createElement('option');
         truckLoadOption.value = 'truck_load';
-        truckLoadOption.textContent = `By truck load · ₱${Number(selectedProduct.truck_load_price).toFixed(2)}`;
-        saleUnitSelect.append(unitOption, truckLoadOption);
+        truckLoadOption.textContent = `By truckload · ₱${Number(selectedProduct.truck_load_price).toFixed(2)} package (₱${Number(selectedProduct.truck_load_unit_price).toFixed(2)}/${selectedProduct.unit})`;
+        const mixedOption = document.createElement('option');
+        mixedOption.value = 'mixed';
+        mixedOption.textContent = `Bulk mix · truckloads + remainder at ₱${Number(selectedProduct.price).toFixed(2)}/${selectedProduct.unit}`;
+        saleUnitSelect.append(unitOption, truckLoadOption, mixedOption);
     }
     variantOptions.hidden = true;
     variantOptions.replaceChildren();
@@ -867,13 +882,17 @@ function configureSaleUnit() {
     quantityDisplay.min = String(minimum);
     quantityDisplay.disabled = maximum < minimum;
     saleUnitHint.textContent = selectedSaleUnit === 'truck_load'
-        ? `${selectedProduct.truck_load_quantity} ${selectedProduct.unit} per truck load.`
-        : `Regular price is per ${selectedProduct.unit}.`;
+        ? `${selectedProduct.truck_load_quantity} ${selectedProduct.unit} are included in one truckload. The package price is used for complete truckloads.`
+        : selectedSaleUnit === 'mixed'
+            ? `Enter total ${selectedProduct.unit}. Complete truckloads use the package price; the remainder uses the base unit price.`
+        : `Regular price is per ${selectedProduct.unit}. Partial quantities use this base unit price.`;
     document.getElementById('quantityHint').textContent =
         `${maximum} ${unitLabel} available to add. Type a quantity or use the − and + buttons.`;
     document.getElementById('quantityLabel').textContent =
         selectedSaleUnit === 'truck_load' ? 'Number of Truck Loads' : 'Quantity';
-    modalProductPrice.textContent = `₱${salePrice(selectedProduct, selectedSaleUnit).toFixed(2)} / ${selectedSaleUnit === 'truck_load' ? 'truck load' : selectedProduct.unit}`;
+    modalProductPrice.textContent = selectedSaleUnit === 'mixed'
+        ? `Mixed bulk pricing · ₱${Number(selectedProduct.truck_load_price).toFixed(2)} per truckload`
+        : `₱${salePrice(selectedProduct, selectedSaleUnit).toFixed(2)} / ${selectedSaleUnit === 'truck_load' ? 'truck load' : selectedProduct.unit}`;
     selectedQuantity = maximum >= minimum ? Math.min(maximum, Math.max(minimum, Number(quantityDisplay.value) || 1)) : 0;
     quantityDisplay.value = selectedQuantity || '';
     validateQuantity();
@@ -1006,7 +1025,7 @@ function updateSubtotal() {
 
     const subtotal = (selectedProduct.is_customizable
         ? customCalculatedQuantity(customMeasurements()) * Number(selectedProduct.price)
-        : salePrice(selectedProduct, selectedSaleUnit)) * selectedQuantity;
+        : selectedSalePrice(selectedProduct, selectedSaleUnit, selectedQuantity));
 
 
     modalSubtotal.textContent =
@@ -1100,7 +1119,7 @@ function guestCartItems(selections) {
         remainingStock.set(product, stock - quantity * stockPerSaleUnit(product, saleUnit));
         const measurements = item.custom_measurements || null;
         const customQuantity = product.is_customizable && measurements ? customCalculatedQuantity(measurements) : null;
-        return [{...product, sale_unit: saleUnit, price: customQuantity === null ? salePrice(product, saleUnit) : customQuantity * Number(product.price), quantity, custom_measurements: measurements}];
+        return [{...product, sale_unit: saleUnit, price: customQuantity === null ? selectedSalePrice(product, saleUnit, quantity) : customQuantity * Number(product.price), quantity, custom_measurements: measurements}];
     });
 }
 
