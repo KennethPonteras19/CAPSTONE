@@ -344,6 +344,7 @@ Route::post('/sales/receipt/{receipt}/receive-payment', [SalesController::class,
 Route::post('/inventory-management/consumables', [ConsumableController::class, 'store'])
     ->name('consumables.store');
 
+
 Route::put('/inventory-management/consumables/{id}', [ConsumableController::class, 'update'])
     ->name('consumables.update');
 

@@ -9,6 +9,8 @@ class OrderItem extends Model
 {
     protected $guarded = ['id'];
 
+    protected $casts = ['customization' => 'array'];
+
     public function scopeOnOpenOrders(Builder $query): Builder
     {
         return $query->whereIn('order_id', Order::query()->select('id')

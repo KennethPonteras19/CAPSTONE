@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Order - TMTA Construction Supply</title>
     @include('customer.partials.assets')
+    <style>
+        .customization-panel { margin:16px 0; padding:14px; border:1px solid #dce9df; border-radius:12px; background:#f8fcf9; }
+        .customization-panel h3 { margin:0 0 4px; font-size:15px; }
+        .customization-panel p { margin:0 0 12px; color:#637267; font-size:13px; }
+        .customization-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .customization-grid label { display:grid; gap:5px; font-size:12px; font-weight:600; }
+        .customization-grid input { width:100%; box-sizing:border-box; padding:9px; border:1px solid #cbd8ce; border-radius:7px; }
+        .customization-preview { display:block; margin-top:10px; color:#21733a; font-size:13px; font-weight:600; }
+    </style>
 </head>
 
 <body class="dashboard-theme customer-theme">
@@ -165,6 +174,13 @@
                 <p id="quantityHint" class="quantity-hint"></p>
                 <p id="quantityError" class="quantity-error" role="status"></p>
 
+            </div>
+
+            <div id="customizationPanel" class="customization-panel" hidden>
+                <h3>Customize measurements</h3>
+                <p id="customizationHint">Enter the measurements for the amount you need.</p>
+                <div id="customizationFields" class="customization-grid"></div>
+                <span id="customizationPreview" class="customization-preview" role="status" aria-live="polite"></span>
             </div>
 
             <div id="variantOptions" class="variant-options" hidden></div>
@@ -632,6 +648,9 @@ const saleUnitSelect = document.getElementById('saleUnitSelect');
 const saleUnitHint = document.getElementById('saleUnitHint');
 const quantitySection =
     document.getElementById('quantitySection');
+const customizationPanel = document.getElementById('customizationPanel');
+const customizationFields = document.getElementById('customizationFields');
+const customizationPreview = document.getElementById('customizationPreview');
 
 const variantOptions =
     document.getElementById('variantOptions');
@@ -687,14 +706,37 @@ function salePrice(product, saleUnit) {
     return saleUnit === 'truck_load' ? Number(product.truck_load_price) : Number(product.price);
 }
 
+function customizationDefinition(type) {
+    return { wood_board_feet: [['length','Length (ft)',10],['width','Width (in)',2],['thickness','Thickness (in)',1]], volume: [['length','Length (m)',1],['width','Width (m)',1],['depth','Depth (m)',1]], area: [['length','Length (m)',1],['width','Width (m)',1]], roofing_sheets: [['roof_length','Roof length (m)',5],['slope_length','Slope length (m)',4],['sheet_coverage','Sheet coverage (m²)',1.8],['waste_percentage','Waste allowance (%)',10]] }[type] || [];
+}
+function customMeasurements() {
+    if (!selectedProduct?.is_customizable) return null;
+    const values = {}; let valid = true;
+    customizationFields.querySelectorAll('input[data-measurement]').forEach(input => { const value = Number(input.value); const okay = Number.isFinite(value) && value > 0 && value <= 1000000; input.setCustomValidity(okay ? '' : 'Enter a positive measurement.'); valid = valid && okay; values[input.dataset.measurement] = value; });
+    return valid ? values : null;
+}
+function customCalculatedQuantity(values) {
+    if (!values) return 0;
+    switch (selectedProduct.calculation_type) { case 'wood_board_feet': return values.length * values.width * values.thickness / 12; case 'volume': return values.length * values.width * values.depth; case 'area': return values.length * values.width; case 'roofing_sheets': return Math.ceil((values.roof_length * values.slope_length * (1 + Math.min(100, values.waste_percentage) / 100)) / values.sheet_coverage); default: return 0; }
+}
+function configureCustomization() {
+    const active = Boolean(selectedProduct?.item_type === 'consumable' && selectedProduct.is_customizable);
+    customizationPanel.hidden = !active; customizationFields.replaceChildren(); customizationPreview.textContent = '';
+    if (!active) return;
+    customizationDefinition(selectedProduct.calculation_type).forEach(([key, label, value]) => { const wrapper = document.createElement('label'); wrapper.textContent = label; const input = document.createElement('input'); input.type = 'number'; input.min = '0.001'; input.step = '0.001'; input.value = value; input.dataset.measurement = key; input.addEventListener('input', () => { validateQuantity(); updateSubtotal(); }); wrapper.appendChild(input); customizationFields.appendChild(wrapper); });
+    document.getElementById('customizationHint').textContent = `This item is customer-configurable. Price is calculated per ${selectedProduct.calculation_output_unit || selectedProduct.unit}.`;
+}
+
 function validateQuantity(report = false) {
     const quantity = Number(quantityDisplay.value);
     const maximum = availableQuantity();
     const wholeUnits = selectedProduct?.item_type !== 'consumable' || selectedSaleUnit === 'truck_load';
+    const measurementValues = selectedProduct?.is_customizable ? customMeasurements() : true;
     const valid = quantityDisplay.value.trim() !== '' && Number.isFinite(quantity)
         && quantity >= (wholeUnits ? 1 : 0.001) && quantity <= maximum
         && (!wholeUnits || Number.isInteger(quantity))
-        && (wholeUnits || Number(quantity.toFixed(3)) === quantity);
+        && (wholeUnits || Number(quantity.toFixed(3)) === quantity)
+        && Boolean(measurementValues);
     selectedQuantity = valid ? quantity : 0;
     const unitLabel = selectedSaleUnit === 'truck_load' ? 'truck loads' : selectedProduct?.unit || 'units';
     const message = valid ? '' : wholeUnits ? `Enter a whole number of ${unitLabel} between 1 and ${maximum}.` : `Enter a quantity between 0.001 and ${maximum} ${unitLabel}, up to 3 decimal places.`;
@@ -802,6 +844,7 @@ function addToOrder(productId, itemType = 'product') {
     CustomerWorkspace.setProductImage(document.querySelector('.modal-product-image'), selectedProduct);
 
     quantityDisplay.value = quantityDisplay.defaultValue;
+    configureCustomization();
     configureSaleUnit();
     saleUnitSelect.onchange = configureSaleUnit;
 
@@ -961,9 +1004,9 @@ function updateSubtotal() {
     }
 
 
-    const subtotal =
-        salePrice(selectedProduct, selectedSaleUnit) *
-        selectedQuantity;
+    const subtotal = (selectedProduct.is_customizable
+        ? customCalculatedQuantity(customMeasurements()) * Number(selectedProduct.price)
+        : salePrice(selectedProduct, selectedSaleUnit)) * selectedQuantity;
 
 
     modalSubtotal.textContent =
@@ -1055,7 +1098,9 @@ function guestCartItems(selections) {
         if (!(quantity > 0)) return [];
 
         remainingStock.set(product, stock - quantity * stockPerSaleUnit(product, saleUnit));
-        return [{...product, sale_unit: saleUnit, price: salePrice(product, saleUnit), quantity}];
+        const measurements = item.custom_measurements || null;
+        const customQuantity = product.is_customizable && measurements ? customCalculatedQuantity(measurements) : null;
+        return [{...product, sale_unit: saleUnit, price: customQuantity === null ? salePrice(product, saleUnit) : customQuantity * Number(product.price), quantity, custom_measurements: measurements}];
     });
 }
 
@@ -1083,17 +1128,21 @@ async function addSelectedToCart() {
             .map(selection => ({product: selection.product, quantity: selection.quantity, saleUnit: selection.saleUnit}));
     } else {
         if (!selectedProduct || !validateQuantity(true)) return;
-        additions = [{product: selectedProduct, quantity: selectedQuantity, saleUnit: selectedSaleUnit}];
+        additions = [{product: selectedProduct, quantity: selectedQuantity, saleUnit: selectedSaleUnit,
+            customMeasurements: selectedProduct.is_customizable ? customMeasurements() : null}];
     }
     document.getElementById('cartError').textContent = '';
     const items = cart.map(item => ({
-        item_type: item.item_type, item_id: item.id, quantity: item.quantity, sale_unit: item.sale_unit || 'unit'
+        item_type: item.item_type, item_id: item.id, quantity: item.quantity, sale_unit: item.sale_unit || 'unit',
+        custom_measurements: item.custom_measurements || null
     }));
-    additions.forEach(({product, quantity, saleUnit}) => {
+    additions.forEach(({product, quantity, saleUnit, customMeasurements}) => {
         const existing = items.find(item => item.item_type === product.item_type
-            && item.item_id === product.id && item.sale_unit === saleUnit);
+            && item.item_id === product.id && item.sale_unit === saleUnit
+            && JSON.stringify(item.custom_measurements || null) === JSON.stringify(customMeasurements || null));
         if (existing) existing.quantity += quantity;
-        else items.push({item_type: product.item_type, item_id: product.id, quantity, sale_unit: saleUnit});
+        else items.push({item_type: product.item_type, item_id: product.id, quantity, sale_unit: saleUnit,
+            custom_measurements: customMeasurements || null});
     });
     if (checkoutLoginDialog) {
         cart = guestCartItems(items);
