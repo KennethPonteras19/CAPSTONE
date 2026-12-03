@@ -552,21 +552,17 @@
                 <small>Select one or more values customers may change. Unselected values use the fixed default.</small>
                 <div id="calculationFieldsRows"></div>
             </div>
-            <label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0;">
-                <input type="hidden" name="is_customizable" id="consumable_is_customizable_value" value="0">
-                <input type="checkbox" id="consumable_is_customizable" value="1" style="margin-top:3px;" disabled>
-                <span><strong id="consumableCustomizationLabel">Fixed store-defined quantity</strong><small id="consumableCustomizationHelp" style="display:block;color:#66756a;">Choose a calculation method to let customers enter the measurements that determine the quantity.</small></span>
-            </label>
+            <input type="hidden" name="is_customizable" id="consumable_is_customizable_value" value="0">
             <div class="consumable-form-group selling-units-card">
                 <div class="selling-units-heading">
                     <div>
-                        <label>Customer selling units</label>
-                        <small>Add one or more ways customers can buy this consumable. Each unit has its own price and stock conversion.</small>
+                        <label>Additional units of measurement</label>
+                        <small>The main unit, stock, minimum stock, and base price are defined above. Add other units customers can buy.</small>
                     </div>
-                    <button type="button" class="add-selling-unit-btn" onclick="addSellingUnitRow()"><i class="fa-solid fa-plus"></i> Add unit</button>
+                    <button type="button" class="add-selling-unit-btn" onclick="addSellingUnitRow()"><i class="fa-solid fa-plus"></i> Add another unit</button>
                 </div>
                 <div id="sellingUnitsRows"></div>
-                <small id="sellingUnitsHelp">The inventory unit is automatically included with a conversion of 1.</small>
+                <small id="sellingUnitsHelp">For example, add kg or truckload with its own price and stock conversion.</small>
             </div>
             <p id="consumableUnitHelp" role="status" aria-live="polite" style="margin:0 0 15px;color:#666;font-size:13px;">
                 Stock and price are recorded per pcs.
@@ -682,14 +678,7 @@ function updateConsumableCalculationSettings() {
         roofing_sheets: 'Customers can edit roof dimensions, sheet coverage, and waste allowance.',
         area: 'Customers can edit length and width. The system calculates square area.',
     };
-    document.getElementById('consumable_is_customizable').checked = customizable;
     document.getElementById('consumable_is_customizable_value').value = customizable ? '1' : '0';
-    document.getElementById('consumableCustomizationLabel').textContent = customizable
-        ? 'Customers can edit calculated measurements'
-        : 'Fixed store-defined quantity';
-    document.getElementById('consumableCustomizationHelp').textContent = customizable
-        ? 'The customer form will show only the measurement fields required by this calculation method.'
-        : 'Choose a calculation method to let customers enter the measurements that determine the quantity.';
     renderCalculationFields(type);
 }
 
@@ -763,14 +752,14 @@ function resetSellingUnits() {
     const rows = document.getElementById('sellingUnitsRows');
     rows.replaceChildren();
     sellingUnitIndex = 0;
-    addSellingUnitRow({code: document.getElementById('consumable_unit').value, label: document.getElementById('consumable_unit').value, price: document.getElementById('consumable_price').value || 0, stock_multiplier: 1});
 }
 
 function setSellingUnits(units) {
     const rows = document.getElementById('sellingUnitsRows');
     rows.replaceChildren();
     sellingUnitIndex = 0;
-    (units.length ? units : [{code: document.getElementById('consumable_unit').value, label: document.getElementById('consumable_unit').value, price: document.getElementById('consumable_price').value || 0, stock_multiplier: 1}]).forEach(addSellingUnitRow);
+    const baseCode = String(document.getElementById('consumable_unit').value || '').toLowerCase();
+    units.filter(unit => String(unit.code || '').toLowerCase() !== baseCode).forEach(addSellingUnitRow);
 }
 
 function addSellingUnitRow(unit = {}) {
