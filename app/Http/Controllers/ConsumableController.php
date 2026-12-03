@@ -34,6 +34,10 @@ class ConsumableController extends Controller
             'calculation_type' => 'sometimes|in:manual,dimensions,wood_board_feet,volume,roofing_sheets,area',
             'calculation_divisor' => 'nullable|numeric|gt:0|required_if:calculation_type,dimensions',
             'calculation_output_unit' => 'nullable|string|max:50|required_if:calculation_type,dimensions',
+            'editable_fields' => 'nullable|array|max:10',
+            'editable_fields.*' => 'string|max:50',
+            'calculation_defaults' => 'nullable|array|max:10',
+            'calculation_defaults.*' => 'numeric|gt:0|max:1000000',
             'is_customizable' => 'nullable|boolean',
 
             'selling_units' => 'nullable|array|max:20',
@@ -41,8 +45,10 @@ class ConsumableController extends Controller
             'selling_units.*.label' => 'required_with:selling_units|string|max:100',
             'selling_units.*.price' => 'required_with:selling_units|numeric|min:0',
             'selling_units.*.stock_multiplier' => 'required_with:selling_units|numeric|gt:0',
+            'selling_units.*.is_bulk' => 'nullable|boolean',
         ]);
 
+        $calculation = $this->normalizeCalculationSettings($validated);
         $consumable = Consumable::create([
             'name' => $validated['name'],
 
@@ -62,9 +68,11 @@ class ConsumableController extends Controller
                 'wood_board_feet' => 'board feet', 'volume' => 'cubic meters', 'roofing_sheets' => 'sheets',
                 'area' => 'square meters', 'dimensions' => $validated['calculation_output_unit'], default => null,
             },
+            'calculation_fields' => $calculation['fields'],
+            'calculation_defaults' => $calculation['defaults'],
 
             'is_active' => true,
-            'is_customizable' => ($validated['calculation_type'] ?? 'manual') !== 'manual',
+            'is_customizable' => $calculation['fields'] !== [],
         ]);
         $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
 
@@ -101,6 +109,10 @@ class ConsumableController extends Controller
             'calculation_type' => 'sometimes|in:manual,dimensions,wood_board_feet,volume,roofing_sheets,area',
             'calculation_divisor' => 'nullable|numeric|gt:0|required_if:calculation_type,dimensions',
             'calculation_output_unit' => 'nullable|string|max:50|required_if:calculation_type,dimensions',
+            'editable_fields' => 'nullable|array|max:10',
+            'editable_fields.*' => 'string|max:50',
+            'calculation_defaults' => 'nullable|array|max:10',
+            'calculation_defaults.*' => 'numeric|gt:0|max:1000000',
             'is_customizable' => 'nullable|boolean',
 
             'selling_units' => 'nullable|array|max:20',
@@ -108,11 +120,13 @@ class ConsumableController extends Controller
             'selling_units.*.label' => 'required_with:selling_units|string|max:100',
             'selling_units.*.price' => 'required_with:selling_units|numeric|min:0',
             'selling_units.*.stock_multiplier' => 'required_with:selling_units|numeric|gt:0',
+            'selling_units.*.is_bulk' => 'nullable|boolean',
         ]);
 
         DB::transaction(function () use ($id, $validated) {
             $consumable = Consumable::lockForUpdate()->findOrFail($id);
             $type = $validated['calculation_type'] ?? 'manual';
+            $calculation = $this->normalizeCalculationSettings($validated);
             $consumable->update(array_merge($validated, [
                 'calculation_type' => $type,
                 'calculation_divisor' => $type === 'wood_board_feet' ? 12 : ($type === 'dimensions' ? ($validated['calculation_divisor'] ?? null) : null),
@@ -120,7 +134,9 @@ class ConsumableController extends Controller
                     'wood_board_feet' => 'board feet', 'volume' => 'cubic meters', 'roofing_sheets' => 'sheets',
                     'area' => 'square meters', 'dimensions' => $validated['calculation_output_unit'] ?? null, default => null,
                 },
-                'is_customizable' => $type !== 'manual',
+                'calculation_fields' => $calculation['fields'],
+                'calculation_defaults' => $calculation['defaults'],
+                'is_customizable' => $calculation['fields'] !== [],
                 'category' => $validated['category'] ?? null,
             ]));
             $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
@@ -186,6 +202,42 @@ class ConsumableController extends Controller
             );
     }
 
+    private function normalizeCalculationSettings(array $validated): array
+    {
+        $type = $validated['calculation_type'] ?? 'manual';
+        $definitions = [
+            'wood_board_feet' => [
+                'length' => 10, 'width' => 2, 'thickness' => 1,
+            ],
+            'volume' => [
+                'length' => 1, 'width' => 1, 'depth' => 1,
+            ],
+            'area' => [
+                'length' => 1, 'width' => 1,
+            ],
+            'roofing_sheets' => [
+                'roof_length' => 5, 'slope_length' => 4, 'sheet_coverage' => 1.8, 'waste_percentage' => 10,
+            ],
+        ];
+        $defaults = $definitions[$type] ?? [];
+        $submittedDefaults = $validated['calculation_defaults'] ?? [];
+        foreach ($defaults as $key => $default) {
+            $defaults[$key] = (float) ($submittedDefaults[$key] ?? $default);
+        }
+
+        $fields = array_values(array_intersect(
+            array_keys($defaults),
+            array_values($validated['editable_fields'] ?? [])
+        ));
+        if ($type !== 'manual' && $fields === []) {
+            throw ValidationException::withMessages([
+                'editable_fields' => 'Select at least one measurement that customers can edit.',
+            ]);
+        }
+
+        return ['fields' => $fields, 'defaults' => $defaults];
+    }
+
     private function syncSellingUnits(Consumable $consumable, ?array $units): void
     {
         $units = $units ?? [[
@@ -202,6 +254,7 @@ class ConsumableController extends Controller
                 'label' => trim((string) $unit['label']),
                 'price' => $code === $baseCode ? (float) $consumable->price : (float) $unit['price'],
                 'stock_multiplier' => $code === $baseCode ? 1 : (float) $unit['stock_multiplier'],
+                'is_bulk' => (bool) ($unit['is_bulk'] ?? false),
                 'is_active' => true,
                 'sort_order' => $index,
             ];
@@ -212,6 +265,7 @@ class ConsumableController extends Controller
                 'label' => $baseCode,
                 'price' => (float) $consumable->price,
                 'stock_multiplier' => 1,
+                'is_bulk' => false,
                 'is_active' => true,
                 'sort_order' => 0,
             ]);

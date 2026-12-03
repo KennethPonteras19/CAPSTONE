@@ -76,8 +76,12 @@
         .selling-units-heading label { margin-bottom:4px; }
         .selling-units-heading small, .selling-units-card > small { display:block; color:#66756a; font-size:12px; }
         .add-selling-unit-btn { border:0; background:#21733a; color:#fff; border-radius:6px; padding:8px 10px; cursor:pointer; white-space:nowrap; }
-        .selling-unit-row { display:grid; grid-template-columns:1fr 1.2fr .8fr 1fr auto; gap:7px; margin-bottom:8px; align-items:center; }
+        .selling-unit-row { display:grid; grid-template-columns:1fr 1.2fr .8fr 1fr auto auto; gap:7px; margin-bottom:8px; align-items:center; }
         .selling-unit-row input { min-width:0; }
+        .calculation-fields-configuration { margin-top:12px; padding:10px; background:#fff; border:1px solid #d7e8dc; border-radius:8px; }
+        .calculation-fields-configuration > small { display:block; color:#66756a; margin:4px 0 8px; }
+        .calculation-field-row { display:grid; grid-template-columns:1fr 130px; gap:8px; align-items:center; margin:6px 0; font-weight:normal; }
+        .calculation-field-row input[type="number"] { padding:7px; }
         .remove-selling-unit-btn { border:0; color:#b42318; background:#fee4e2; border-radius:6px; font-size:20px; width:34px; height:34px; cursor:pointer; }
         .consumable-form-row {
             display:grid; grid-template-columns:1fr 1fr; gap:15px;
@@ -543,6 +547,11 @@
                 </select>
                 <small>Choose how the customer’s requested amount is priced.</small>
             </div>
+            <div id="calculationFieldsConfiguration" class="calculation-fields-configuration" hidden>
+                <strong>Customer-editable values</strong>
+                <small>Select one or more values customers may change. Unselected values use the fixed default.</small>
+                <div id="calculationFieldsRows"></div>
+            </div>
             <label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0;">
                 <input type="hidden" name="is_customizable" id="consumable_is_customizable_value" value="0">
                 <input type="checkbox" id="consumable_is_customizable" value="1" style="margin-top:3px;" disabled>
@@ -620,6 +629,7 @@ function openAddConsumableForm() {
     document.getElementById('consumable_minimum_stock').value = '0';
     document.getElementById('consumable_price').value = '0';
     document.getElementById('consumable_calculation_type').value = 'manual';
+    calculationFieldState = { editable: [], defaults: {} };
     updateConsumableCalculationSettings();
     resetSellingUnits();
 
@@ -648,6 +658,10 @@ function openEditConsumableForm(consumable) {
     document.getElementById('consumable_minimum_stock').value = consumable.minimum_stock ?? '0';
     document.getElementById('consumable_price').value = consumable.price ?? '0';
     document.getElementById('consumable_calculation_type').value = consumable.calculation_type ?? 'manual';
+    calculationFieldState = {
+        editable: consumable.calculation_fields || [],
+        defaults: consumable.calculation_defaults || {},
+    };
     updateConsumableCalculationSettings();
     setSellingUnits(consumable.selling_units || []);
 
@@ -676,6 +690,37 @@ function updateConsumableCalculationSettings() {
     document.getElementById('consumableCustomizationHelp').textContent = customizable
         ? 'The customer form will show only the measurement fields required by this calculation method.'
         : 'Choose a calculation method to let customers enter the measurements that determine the quantity.';
+    renderCalculationFields(type);
+}
+
+function calculationFieldDefinitions(type) {
+    return {
+        wood_board_feet: [['length', 'Length', 10], ['width', 'Width', 2], ['thickness', 'Thickness', 1]],
+        volume: [['length', 'Length', 1], ['width', 'Width', 1], ['depth', 'Depth', 1]],
+        area: [['length', 'Length', 1], ['width', 'Width', 1]],
+        roofing_sheets: [['roof_length', 'Roof length', 5], ['slope_length', 'Slope length', 4], ['sheet_coverage', 'Sheet coverage', 1.8], ['waste_percentage', 'Waste allowance (%)', 10]],
+    }[type] || [];
+}
+
+function renderCalculationFields(type) {
+    const container = document.getElementById('calculationFieldsConfiguration');
+    const rows = document.getElementById('calculationFieldsRows');
+    const definitions = calculationFieldDefinitions(type);
+    rows.replaceChildren();
+    container.hidden = definitions.length === 0;
+    if (!definitions.length) return;
+    const editable = calculationFieldState.editable.length
+        ? calculationFieldState.editable
+        : definitions.map(([key]) => key);
+    definitions.forEach(([key, label, fallback]) => {
+        const row = document.createElement('label');
+        row.className = 'calculation-field-row';
+        const checked = editable.includes(key) ? 'checked' : '';
+        const value = calculationFieldState.defaults[key] ?? fallback;
+        row.innerHTML = '<span><input type="checkbox" name="editable_fields[]" value="' + key + '" ' + checked + '> Customer can edit ' + label + '</span>'
+            + '<input name="calculation_defaults[' + key + ']" type="number" min="0.001" step="0.001" value="' + value + '" aria-label="Default ' + label + '">';
+        rows.appendChild(row);
+    });
 }
 
 document.getElementById('consumable_calculation_type').addEventListener('change', updateConsumableCalculationSettings);
@@ -702,6 +747,7 @@ function sellingUnitRow(unit = {}, index = sellingUnitIndex++) {
         <input name="selling_units[${index}][label]" value="${escapeHtml(unit.label || '')}" placeholder="Customer label" required>
         <input name="selling_units[${index}][price]" type="number" min="0" step="0.01" value="${unit.price ?? ''}" placeholder="Price" required>
         <input name="selling_units[${index}][stock_multiplier]" type="number" min="0.000001" step="0.000001" value="${unit.stock_multiplier ?? 1}" placeholder="Base units used" required>
+        <label title="Show this unit as an optional bulk-buy choice"><input name="selling_units[${index}][is_bulk]" type="checkbox" value="1" ${unit.is_bulk ? 'checked' : ''}> Bulk</label>
         <button type="button" class="remove-selling-unit-btn" title="Remove unit" aria-label="Remove unit">&times;</button>`;
     row.querySelector('.remove-selling-unit-btn').addEventListener('click', () => {
         if (document.querySelectorAll('.selling-unit-row').length > 1) row.remove();

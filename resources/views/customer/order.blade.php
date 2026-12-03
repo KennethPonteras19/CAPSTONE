@@ -480,8 +480,7 @@ function displayProducts() {
         else if (canViewOptions) actionLabel = 'View options';
         const commonUnit = variants.every(variant => variant.unit === firstAvailable.unit) ? firstAvailable.unit : '';
         const truckLoadPrices = variants
-            .filter(hasSellingUnitOptions)
-            .flatMap(variant => sellingUnits(variant).map(unit => unit.price));
+            .flatMap(variant => sellingUnits(variant).filter(unit => unit.is_bulk).map(unit => unit.price));
         const lowestTruckLoadPrice = truckLoadPrices.length ? Math.min(...truckLoadPrices) : null;
 
         const card =
@@ -719,7 +718,7 @@ function salePrice(product, saleUnit) {
     return Number(sellingUnit(product, saleUnit)?.price ?? product.price);
 }
 
-function customizationDefinition(type) {
+function legacyCustomizationDefinition(type) {
     return { wood_board_feet: [['length','Length (ft)',10],['width','Width (in)',2],['thickness','Thickness (in)',1]], volume: [['length','Length (m)',1],['width','Width (m)',1],['depth','Depth (m)',1]], area: [['length','Length (m)',1],['width','Width (m)',1]], roofing_sheets: [['roof_length','Roof length (m)',5],['slope_length','Slope length (m)',4],['sheet_coverage','Sheet coverage (m²)',1.8],['waste_percentage','Waste allowance (%)',10]] }[type] || [];
 }
 function customMeasurements() {
@@ -728,10 +727,35 @@ function customMeasurements() {
     customizationFields.querySelectorAll('input[data-measurement]').forEach(input => { const value = Number(input.value); const okay = Number.isFinite(value) && value > 0 && value <= 1000000; input.setCustomValidity(okay ? '' : 'Enter a positive measurement.'); valid = valid && okay; values[input.dataset.measurement] = value; });
     return valid ? values : null;
 }
-function customCalculatedQuantity(values) {
+function legacyCustomCalculatedQuantity(values) {
     if (!values) return 0;
     switch (selectedProduct.calculation_type) { case 'wood_board_feet': return values.length * values.width * values.thickness / 12; case 'volume': return values.length * values.width * values.depth; case 'area': return values.length * values.width; case 'roofing_sheets': return Math.ceil((values.roof_length * values.slope_length * (1 + Math.min(100, values.waste_percentage) / 100)) / values.sheet_coverage); default: return 0; }
 }
+function customizationDefinition(type) {
+    const definitions = {
+        wood_board_feet: [['length','Length (ft)',10],['width','Width (in)',2],['thickness','Thickness (in)',1]],
+        volume: [['length','Length (m)',1],['width','Width (m)',1],['depth','Depth (m)',1]],
+        area: [['length','Length (m)',1],['width','Width (m)',1]],
+        roofing_sheets: [['roof_length','Roof length (m)',5],['slope_length','Slope length (m)',4],['sheet_coverage','Sheet coverage',1.8],['waste_percentage','Waste allowance (%)',10]],
+    }[type] || [];
+    const editable = selectedProduct?.calculation_fields?.length ? selectedProduct.calculation_fields : definitions.map(([key]) => key);
+    const defaults = selectedProduct?.calculation_defaults || {};
+    return definitions
+        .filter(([key]) => editable.includes(key))
+        .map(([key, label, fallback]) => [key, label, defaults[key] ?? fallback]);
+}
+
+function customCalculatedQuantity(values) {
+    const valuesWithDefaults = {...(selectedProduct?.calculation_defaults || {}), ...(values || {})};
+    switch (selectedProduct?.calculation_type) {
+        case 'wood_board_feet': return valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.thickness / 12;
+        case 'volume': return valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.depth;
+        case 'area': return valuesWithDefaults.length * valuesWithDefaults.width;
+        case 'roofing_sheets': return Math.ceil((valuesWithDefaults.roof_length * valuesWithDefaults.slope_length * (1 + Math.min(100, valuesWithDefaults.waste_percentage) / 100)) / valuesWithDefaults.sheet_coverage);
+        default: return 0;
+    }
+}
+
 function configureCustomization() {
     const active = Boolean(selectedProduct?.item_type === 'consumable' && selectedProduct.is_customizable);
     customizationPanel.hidden = !active; customizationFields.replaceChildren(); customizationPreview.textContent = '';
