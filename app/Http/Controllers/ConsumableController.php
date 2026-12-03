@@ -36,10 +36,6 @@ class ConsumableController extends Controller
             'calculation_output_unit' => 'nullable|string|max:50|required_if:calculation_type,dimensions',
             'is_customizable' => 'nullable|boolean',
 
-            'truck_load_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99|required_with:truck_load_quantity',
-
-            'truck_load_quantity' => 'nullable|numeric|decimal:0,3|min:0.001|max:1000000|required_with:truck_load_price',
-
             'selling_units' => 'nullable|array|max:20',
             'selling_units.*.code' => 'required_with:selling_units|string|alpha_dash|max:50|distinct',
             'selling_units.*.label' => 'required_with:selling_units|string|max:100',
@@ -66,10 +62,6 @@ class ConsumableController extends Controller
                 'wood_board_feet' => 'board feet', 'volume' => 'cubic meters', 'roofing_sheets' => 'sheets',
                 'area' => 'square meters', 'dimensions' => $validated['calculation_output_unit'], default => null,
             },
-
-            'truck_load_price' => $validated['truck_load_price'] ?? null,
-
-            'truck_load_quantity' => $validated['truck_load_quantity'] ?? null,
 
             'is_active' => true,
             'is_customizable' => (bool) ($validated['is_customizable'] ?? false),
@@ -111,10 +103,6 @@ class ConsumableController extends Controller
             'calculation_output_unit' => 'nullable|string|max:50|required_if:calculation_type,dimensions',
             'is_customizable' => 'nullable|boolean',
 
-            'truck_load_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99|required_with:truck_load_quantity',
-
-            'truck_load_quantity' => 'nullable|numeric|decimal:0,3|min:0.001|max:1000000|required_with:truck_load_price',
-
             'selling_units' => 'nullable|array|max:20',
             'selling_units.*.code' => 'required_with:selling_units|string|alpha_dash|max:50|distinct',
             'selling_units.*.label' => 'required_with:selling_units|string|max:100',
@@ -134,8 +122,6 @@ class ConsumableController extends Controller
                 },
                 'is_customizable' => (bool) ($validated['is_customizable'] ?? false),
                 'category' => $validated['category'] ?? null,
-                'truck_load_price' => null,
-                'truck_load_quantity' => null,
             ]);
             $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
         });
@@ -208,14 +194,6 @@ class ConsumableController extends Controller
             'price' => $consumable->price,
             'stock_multiplier' => 1,
         ]];
-        if ($units && count($units) === 1 && $consumable->truck_load_price !== null && $consumable->truck_load_quantity !== null) {
-            $units[] = [
-                'code' => 'truckload',
-                'label' => 'Truckload',
-                'price' => $consumable->truck_load_price,
-                'stock_multiplier' => $consumable->truck_load_quantity,
-            ];
-        }
         $baseCode = strtolower((string) $consumable->unit);
         $normalized = collect($units)->map(function (array $unit, int $index) use ($baseCode, $consumable): array {
             $code = strtolower(trim((string) $unit['code']));

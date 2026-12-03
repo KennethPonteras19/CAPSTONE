@@ -480,8 +480,8 @@ function displayProducts() {
         else if (canViewOptions) actionLabel = 'View options';
         const commonUnit = variants.every(variant => variant.unit === firstAvailable.unit) ? firstAvailable.unit : '';
         const truckLoadPrices = variants
-            .filter(hasTruckloadOption)
-            .map(variant => variant.truck_load_price);
+            .filter(hasSellingUnitOptions)
+            .flatMap(variant => sellingUnits(variant).map(unit => unit.price));
         const lowestTruckLoadPrice = truckLoadPrices.length ? Math.min(...truckLoadPrices) : null;
 
         const card =
@@ -667,17 +667,14 @@ let modalTrigger = null;
 const addToCartButton = document.getElementById('addToCartButton');
 const quantityError = document.getElementById('quantityError');
 
-function hasTruckloadOption(product) {
+function hasSellingUnitOptions(product) {
     return product.item_type === 'consumable' && sellingUnits(product).length > 1;
 }
 
 function sellingUnits(product) {
     if (product.item_type !== 'consumable') return [{code:'unit', label:product.unit, price:Number(product.price), stock_multiplier:1}];
-    return product.selling_units?.length ? product.selling_units : [
-        {code:'unit', label:product.unit, price:Number(product.price), stock_multiplier:1},
-        ...(product.truck_load_price !== null && Number(product.truck_load_quantity) > 0
-            ? [{code:'truck_load', label:'Truck load', price:Number(product.truck_load_price), stock_multiplier:Number(product.truck_load_quantity)}] : []),
-    ];
+    return product.selling_units?.length ? product.selling_units :
+        [{code:'unit', label:product.unit, price:Number(product.price), stock_multiplier:1}];
 }
 
 function sellingUnit(product, code) {
@@ -687,7 +684,7 @@ function sellingUnit(product, code) {
 }
 
 function sellingUnitIsWhole(product, saleUnit) {
-    return product.item_type !== 'consumable' || saleUnit === 'truck_load' || saleUnit === 'truckload';
+    return product.item_type !== 'consumable';
 }
 
 function stockPerSaleUnit(product, saleUnit) {
@@ -833,8 +830,8 @@ function addToOrder(productId, itemType = 'product') {
     quantitySection.hidden = false;
     selectedSaleUnit = 'unit';
     saleUnitSelect.replaceChildren();
-    saleUnitSection.hidden = !hasTruckloadOption(selectedProduct);
-    if (hasTruckloadOption(selectedProduct)) {
+    saleUnitSection.hidden = !hasSellingUnitOptions(selectedProduct);
+    if (hasSellingUnitOptions(selectedProduct)) {
         sellingUnits(selectedProduct).forEach(unit => {
             const option = document.createElement('option');
             option.value = unit.code;
@@ -846,8 +843,7 @@ function addToOrder(productId, itemType = 'product') {
     variantOptions.replaceChildren();
     variantSelectionError.textContent = '';
 
-    if (availableQuantity() < (selectedProduct.item_type === 'consumable' ? 0.001 : 1)
-        && (!hasTruckloadOption(selectedProduct) || availableQuantityFor(selectedProduct, 'truck_load') < 1)) {
+    if (availableQuantity() < (selectedProduct.item_type === 'consumable' ? 0.001 : 1)) {
         alert('All available stock for this product is already in your cart.');
         return;
     }
@@ -911,7 +907,7 @@ function addVariantGroupToOrder(group) {
     CustomerWorkspace.setProductImage(document.querySelector('.modal-product-image'), firstAvailable);
     const hasAvailableOptions = group.variants.some(variant =>
         availableQuantityFor(variant) > 0
-        || (hasTruckloadOption(variant) && availableQuantityFor(variant, 'truck_load') > 0));
+        || (hasSellingUnitOptions(variant) && availableQuantityFor(variant, 'unit') > 0));
     const groupStatus = group.variants.every(variant => variant.price_pending) ? 'Price pending'
         : (hasAvailableOptions ? 'choose quantities' : 'none available to add');
     modalProductPrice.textContent = `${group.variants.length} options · ${groupStatus}`;
@@ -944,11 +940,16 @@ function addVariantGroupToOrder(group) {
         const name = document.createElement('strong');
         name.textContent = product.variant_label;
         const priceAndStock = document.createElement('small');
-        const saleUnitSelect = hasTruckloadOption(product) ? document.createElement('select') : null;
+        const saleUnitSelect = hasSellingUnitOptions(product) ? document.createElement('select') : null;
         if (saleUnitSelect) {
             saleUnitSelect.className = 'variant-sale-unit';
             saleUnitSelect.setAttribute('aria-label', `${product.variant_label} sale unit`);
-            saleUnitSelect.innerHTML = `<option value="unit">By ${CustomerWorkspace.escape(product.unit)}</option><option value="truck_load">By truck load</option>`;
+            saleUnitSelect.replaceChildren(...sellingUnits(product).map(unit => {
+                const option = document.createElement('option');
+                option.value = unit.code;
+                option.textContent = `By ${unit.label}`;
+                return option;
+            }));
             saleUnitSelect.addEventListener('change', () => {
                 quantity.value = '0';
                 updateVariantOption();
@@ -1107,7 +1108,7 @@ function guestCartItems(selections) {
     return selections.flatMap(item => {
         const product = catalog.find(variant => variant.item_type === item?.item_type && variant.id === item?.item_id);
         const saleUnit = item?.sale_unit ?? 'unit';
-        if (!product || (saleUnit !== 'unit' && (saleUnit !== 'truck_load' || !hasTruckloadOption(product)))) return [];
+        if (!product || !sellingUnit(product, saleUnit)) return [];
 
         const stock = remainingStock.get(product) ?? Number(product.stock);
         const quantity = Math.min(Number(item.quantity), quantityFromStock(product, saleUnit, stock));

@@ -344,7 +344,7 @@ function displayCart() {
 ===================================== */
 
 function isWholeCartUnit(item) {
-    return item.item_type !== 'consumable' || Boolean(item.unit_is_whole);
+    return item.item_type !== 'consumable';
 }
 
 function cartStockMessage(item) {

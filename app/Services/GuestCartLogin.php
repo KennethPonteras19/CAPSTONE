@@ -26,7 +26,7 @@ class GuestCartLogin
             'items.*' => ['required', 'array:item_type,item_id,sale_unit,quantity'],
             'items.*.item_type' => ['required', Rule::in(['product', 'consumable'])],
             'items.*.item_id' => ['required', 'integer', 'min:1'],
-            'items.*.sale_unit' => ['sometimes', Rule::in(['unit', 'truck_load'])],
+            'items.*.sale_unit' => ['sometimes', 'string', 'alpha_dash', 'max:50'],
             'items.*.quantity' => ['required', 'numeric', 'decimal:0,3', 'min:0.001', 'max:1000000'],
         ]);
         if ($validator->fails()) {
