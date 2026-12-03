@@ -344,7 +344,7 @@ function displayCart() {
 ===================================== */
 
 function isWholeCartUnit(item) {
-    return item.item_type !== 'consumable' || item.sale_unit === 'truck_load';
+    return item.item_type !== 'consumable';
 }
 
 function cartStockMessage(item) {
@@ -403,7 +403,7 @@ async function saveQuantity(index, quantity) {
     if (savingCart) return;
     const items = cart.map((item, position) => ({
         item_type: item.item_type, item_id: item.id, quantity: position === index ? quantity : item.quantity,
-        sale_unit: item.sale_unit || 'unit'
+        sale_unit: item.sale_unit || 'unit', custom_measurements: item.custom_measurements || null
     }))
         .filter(item => item.quantity > 0);
     savingCart = true;

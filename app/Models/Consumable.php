@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Consumable extends Model
 {
@@ -13,9 +14,11 @@ class Consumable extends Model
         'stock',
         'minimum_stock',
         'price',
-        'truck_load_price',
-        'truck_load_quantity',
+        'calculation_type',
+        'calculation_divisor',
+        'calculation_output_unit',
         'is_active',
+        'is_customizable',
     ];
 
     protected $casts = [
@@ -23,13 +26,18 @@ class Consumable extends Model
         'reserved_stock' => 'decimal:3',
         'minimum_stock' => 'decimal:3',
         'price' => 'decimal:2',
-        'truck_load_price' => 'decimal:2',
-        'truck_load_quantity' => 'decimal:3',
+        'calculation_divisor' => 'decimal:3',
         'is_active' => 'boolean',
+        'is_customizable' => 'boolean',
     ];
 
     public function availableStock(): float
     {
         return max(0, (float) $this->stock);
+    }
+
+    public function sellingUnits(): HasMany
+    {
+        return $this->hasMany(ConsumableUnit::class)->orderBy('sort_order')->orderBy('id');
     }
 }

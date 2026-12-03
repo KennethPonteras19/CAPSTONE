@@ -81,12 +81,13 @@ class InventoryController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $consumables = Consumable::latest()
+        $consumables = Consumable::with('sellingUnits')->latest()
             ->get();
 
         $lossProducts = Product::whereColumn('stock', '>', 'reserved_stock')
             ->orderBy('name')->get(['id', 'name', 'brand', 'stock', 'stock_unit', 'reserved_stock']);
         $lossConsumables = $consumables->filter(fn (Consumable $item) => $item->stock > $item->reserved_stock)->sortBy('name');
+
 
         /*
         |--------------------------------------------------------------------------

@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Order - TMTA Construction Supply</title>
     @include('customer.partials.assets')
+    <style>
+        .customization-panel { margin:16px 0; padding:14px; border:1px solid #dce9df; border-radius:12px; background:#f8fcf9; }
+        .customization-panel h3 { margin:0 0 4px; font-size:15px; }
+        .customization-panel p { margin:0 0 12px; color:#637267; font-size:13px; }
+        .customization-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .customization-grid label { display:grid; gap:5px; font-size:12px; font-weight:600; }
+        .customization-grid input { width:100%; box-sizing:border-box; padding:9px; border:1px solid #cbd8ce; border-radius:7px; }
+        .customization-preview { display:block; margin-top:10px; color:#21733a; font-size:13px; font-weight:600; }
+    </style>
 </head>
 
 <body class="dashboard-theme customer-theme">
@@ -165,6 +174,13 @@
                 <p id="quantityHint" class="quantity-hint"></p>
                 <p id="quantityError" class="quantity-error" role="status"></p>
 
+            </div>
+
+            <div id="customizationPanel" class="customization-panel" hidden>
+                <h3>Customize measurements</h3>
+                <p id="customizationHint">Enter the measurements for the amount you need.</p>
+                <div id="customizationFields" class="customization-grid"></div>
+                <span id="customizationPreview" class="customization-preview" role="status" aria-live="polite"></span>
             </div>
 
             <div id="variantOptions" class="variant-options" hidden></div>
@@ -464,8 +480,8 @@ function displayProducts() {
         else if (canViewOptions) actionLabel = 'View options';
         const commonUnit = variants.every(variant => variant.unit === firstAvailable.unit) ? firstAvailable.unit : '';
         const truckLoadPrices = variants
-            .filter(hasTruckloadOption)
-            .map(variant => variant.truck_load_price);
+            .filter(hasSellingUnitOptions)
+            .flatMap(variant => sellingUnits(variant).map(unit => unit.price));
         const lowestTruckLoadPrice = truckLoadPrices.length ? Math.min(...truckLoadPrices) : null;
 
         const card =
@@ -632,6 +648,9 @@ const saleUnitSelect = document.getElementById('saleUnitSelect');
 const saleUnitHint = document.getElementById('saleUnitHint');
 const quantitySection =
     document.getElementById('quantitySection');
+const customizationPanel = document.getElementById('customizationPanel');
+const customizationFields = document.getElementById('customizationFields');
+const customizationPreview = document.getElementById('customizationPreview');
 
 const variantOptions =
     document.getElementById('variantOptions');
@@ -648,15 +667,28 @@ let modalTrigger = null;
 const addToCartButton = document.getElementById('addToCartButton');
 const quantityError = document.getElementById('quantityError');
 
-function hasTruckloadOption(product) {
-    return product.item_type === 'consumable'
-        && product.truck_load_price !== null
-        && product.truck_load_price !== undefined
-        && Number(product.truck_load_quantity) > 0;
+function hasSellingUnitOptions(product) {
+    return product.item_type === 'consumable' && sellingUnits(product).length > 1;
+}
+
+function sellingUnits(product) {
+    if (product.item_type !== 'consumable') return [{code:'unit', label:product.unit, price:Number(product.price), stock_multiplier:1}];
+    return product.selling_units?.length ? product.selling_units :
+        [{code:'unit', label:product.unit, price:Number(product.price), stock_multiplier:1}];
+}
+
+function sellingUnit(product, code) {
+    return sellingUnits(product).find(unit => unit.code === code)
+        || sellingUnits(product).find(unit => unit.code === 'unit')
+        || sellingUnits(product)[0];
+}
+
+function sellingUnitIsWhole(product, saleUnit) {
+    return product.item_type !== 'consumable';
 }
 
 function stockPerSaleUnit(product, saleUnit) {
-    return saleUnit === 'truck_load' ? Number(product.truck_load_quantity) : 1;
+    return Number(sellingUnit(product, saleUnit)?.stock_multiplier || 1);
 }
 
 function availableQuantityFor(product, saleUnit = 'unit') {
@@ -670,7 +702,7 @@ function availableQuantityFor(product, saleUnit = 'unit') {
 
 function quantityFromStock(product, saleUnit, remaining) {
     const perSaleUnit = stockPerSaleUnit(product, saleUnit);
-    const available = saleUnit === 'truck_load'
+    const available = sellingUnitIsWhole(product, saleUnit)
         ? Math.floor((remaining + 0.0000001) / perSaleUnit)
         : product.item_type === 'consumable'
             ? Math.floor((remaining + 0.0000001) * 1000) / 1000
@@ -684,19 +716,42 @@ function availableQuantity() {
 }
 
 function salePrice(product, saleUnit) {
-    return saleUnit === 'truck_load' ? Number(product.truck_load_price) : Number(product.price);
+    return Number(sellingUnit(product, saleUnit)?.price ?? product.price);
+}
+
+function customizationDefinition(type) {
+    return { wood_board_feet: [['length','Length (ft)',10],['width','Width (in)',2],['thickness','Thickness (in)',1]], volume: [['length','Length (m)',1],['width','Width (m)',1],['depth','Depth (m)',1]], area: [['length','Length (m)',1],['width','Width (m)',1]], roofing_sheets: [['roof_length','Roof length (m)',5],['slope_length','Slope length (m)',4],['sheet_coverage','Sheet coverage (m²)',1.8],['waste_percentage','Waste allowance (%)',10]] }[type] || [];
+}
+function customMeasurements() {
+    if (!selectedProduct?.is_customizable) return null;
+    const values = {}; let valid = true;
+    customizationFields.querySelectorAll('input[data-measurement]').forEach(input => { const value = Number(input.value); const okay = Number.isFinite(value) && value > 0 && value <= 1000000; input.setCustomValidity(okay ? '' : 'Enter a positive measurement.'); valid = valid && okay; values[input.dataset.measurement] = value; });
+    return valid ? values : null;
+}
+function customCalculatedQuantity(values) {
+    if (!values) return 0;
+    switch (selectedProduct.calculation_type) { case 'wood_board_feet': return values.length * values.width * values.thickness / 12; case 'volume': return values.length * values.width * values.depth; case 'area': return values.length * values.width; case 'roofing_sheets': return Math.ceil((values.roof_length * values.slope_length * (1 + Math.min(100, values.waste_percentage) / 100)) / values.sheet_coverage); default: return 0; }
+}
+function configureCustomization() {
+    const active = Boolean(selectedProduct?.item_type === 'consumable' && selectedProduct.is_customizable);
+    customizationPanel.hidden = !active; customizationFields.replaceChildren(); customizationPreview.textContent = '';
+    if (!active) return;
+    customizationDefinition(selectedProduct.calculation_type).forEach(([key, label, value]) => { const wrapper = document.createElement('label'); wrapper.textContent = label; const input = document.createElement('input'); input.type = 'number'; input.min = '0.001'; input.step = '0.001'; input.value = value; input.dataset.measurement = key; input.addEventListener('input', () => { validateQuantity(); updateSubtotal(); }); wrapper.appendChild(input); customizationFields.appendChild(wrapper); });
+    document.getElementById('customizationHint').textContent = `This item is customer-configurable. Price is calculated per ${selectedProduct.calculation_output_unit || selectedProduct.unit}.`;
 }
 
 function validateQuantity(report = false) {
     const quantity = Number(quantityDisplay.value);
     const maximum = availableQuantity();
-    const wholeUnits = selectedProduct?.item_type !== 'consumable' || selectedSaleUnit === 'truck_load';
+    const wholeUnits = selectedProduct ? sellingUnitIsWhole(selectedProduct, selectedSaleUnit) : false;
+    const measurementValues = selectedProduct?.is_customizable ? customMeasurements() : true;
     const valid = quantityDisplay.value.trim() !== '' && Number.isFinite(quantity)
         && quantity >= (wholeUnits ? 1 : 0.001) && quantity <= maximum
         && (!wholeUnits || Number.isInteger(quantity))
-        && (wholeUnits || Number(quantity.toFixed(3)) === quantity);
+        && (wholeUnits || Number(quantity.toFixed(3)) === quantity)
+        && Boolean(measurementValues);
     selectedQuantity = valid ? quantity : 0;
-    const unitLabel = selectedSaleUnit === 'truck_load' ? 'truck loads' : selectedProduct?.unit || 'units';
+    const unitLabel = selectedProduct ? (sellingUnit(selectedProduct, selectedSaleUnit)?.label || selectedProduct.unit) : 'units';
     const message = valid ? '' : wholeUnits ? `Enter a whole number of ${unitLabel} between 1 and ${maximum}.` : `Enter a quantity between 0.001 and ${maximum} ${unitLabel}, up to 3 decimal places.`;
     quantityDisplay.setCustomValidity(message);
     quantityDisplay.setAttribute('aria-invalid', String(!valid));
@@ -719,10 +774,10 @@ function variantSelections() {
         const raw = input.value.trim();
         const quantity = raw === '' ? 0 : Number(raw);
         const maximum = availableQuantityFor(product, saleUnit);
-        const wholeUnits = product.item_type !== 'consumable' || saleUnit === 'truck_load';
+        const wholeUnits = sellingUnitIsWhole(product, saleUnit);
         const valid = quantity >= 0 && quantity <= maximum &&
             (wholeUnits ? Number.isInteger(quantity) : Number(quantity.toFixed(3)) === quantity);
-        const unitLabel = saleUnit === 'truck_load' ? 'truck loads' : product.unit;
+        const unitLabel = sellingUnit(product, saleUnit)?.label || product.unit;
         const message = wholeUnits ? `Enter a whole number of ${unitLabel} from 0 to ${maximum}.`
             : `Enter a quantity from 0 to ${maximum} ${unitLabel}, up to 3 decimal places.`;
         input.setCustomValidity(valid ? '' : message);
@@ -775,22 +830,20 @@ function addToOrder(productId, itemType = 'product') {
     quantitySection.hidden = false;
     selectedSaleUnit = 'unit';
     saleUnitSelect.replaceChildren();
-    saleUnitSection.hidden = !hasTruckloadOption(selectedProduct);
-    if (hasTruckloadOption(selectedProduct)) {
-        const unitOption = document.createElement('option');
-        unitOption.value = 'unit';
-        unitOption.textContent = `By ${selectedProduct.unit} · ₱${Number(selectedProduct.price).toFixed(2)}`;
-        const truckLoadOption = document.createElement('option');
-        truckLoadOption.value = 'truck_load';
-        truckLoadOption.textContent = `By truck load · ₱${Number(selectedProduct.truck_load_price).toFixed(2)}`;
-        saleUnitSelect.append(unitOption, truckLoadOption);
+    saleUnitSection.hidden = !hasSellingUnitOptions(selectedProduct);
+    if (hasSellingUnitOptions(selectedProduct)) {
+        sellingUnits(selectedProduct).forEach(unit => {
+            const option = document.createElement('option');
+            option.value = unit.code;
+            option.textContent = `By ${unit.label} · ₱${Number(unit.price).toFixed(2)}`;
+            saleUnitSelect.appendChild(option);
+        });
     }
     variantOptions.hidden = true;
     variantOptions.replaceChildren();
     variantSelectionError.textContent = '';
 
-    if (availableQuantity() < (selectedProduct.item_type === 'consumable' ? 0.001 : 1)
-        && (!hasTruckloadOption(selectedProduct) || availableQuantityFor(selectedProduct, 'truck_load') < 1)) {
+    if (availableQuantity() < (selectedProduct.item_type === 'consumable' ? 0.001 : 1)) {
         alert('All available stock for this product is already in your cart.');
         return;
     }
@@ -802,6 +855,7 @@ function addToOrder(productId, itemType = 'product') {
     CustomerWorkspace.setProductImage(document.querySelector('.modal-product-image'), selectedProduct);
 
     quantityDisplay.value = quantityDisplay.defaultValue;
+    configureCustomization();
     configureSaleUnit();
     saleUnitSelect.onchange = configureSaleUnit;
 
@@ -816,21 +870,22 @@ function configureSaleUnit() {
     if (!selectedProduct) return;
     selectedSaleUnit = saleUnitSelect.value || 'unit';
     const maximum = availableQuantity();
-    const wholeUnits = selectedProduct.item_type !== 'consumable' || selectedSaleUnit === 'truck_load';
+    const wholeUnits = sellingUnitIsWhole(selectedProduct, selectedSaleUnit);
     const minimum = wholeUnits ? 1 : 0.001;
-    const unitLabel = selectedSaleUnit === 'truck_load' ? 'truck loads' : selectedProduct.unit;
+    const selectedUnit = sellingUnit(selectedProduct, selectedSaleUnit);
+    const unitLabel = selectedUnit?.label || selectedProduct.unit;
     quantityDisplay.max = String(maximum);
     quantityDisplay.step = wholeUnits ? '1' : '0.001';
     quantityDisplay.min = String(minimum);
     quantityDisplay.disabled = maximum < minimum;
-    saleUnitHint.textContent = selectedSaleUnit === 'truck_load'
-        ? `${selectedProduct.truck_load_quantity} ${selectedProduct.unit} per truck load.`
-        : `Regular price is per ${selectedProduct.unit}.`;
+    saleUnitHint.textContent = selectedSaleUnit === 'unit'
+        ? `Inventory is tracked in ${selectedProduct.unit}.`
+        : `${selectedUnit.stock_multiplier} ${selectedProduct.unit} are consumed for each ${selectedUnit.label}.`;
     document.getElementById('quantityHint').textContent =
         `${maximum} ${unitLabel} available to add. Type a quantity or use the − and + buttons.`;
     document.getElementById('quantityLabel').textContent =
-        selectedSaleUnit === 'truck_load' ? 'Number of Truck Loads' : 'Quantity';
-    modalProductPrice.textContent = `₱${salePrice(selectedProduct, selectedSaleUnit).toFixed(2)} / ${selectedSaleUnit === 'truck_load' ? 'truck load' : selectedProduct.unit}`;
+        sellingUnitIsWhole(selectedProduct, selectedSaleUnit) ? `Number of ${selectedUnit.label}` : 'Quantity';
+    modalProductPrice.textContent = `₱${salePrice(selectedProduct, selectedSaleUnit).toFixed(2)} / ${selectedUnit.label}`;
     selectedQuantity = maximum >= minimum ? Math.min(maximum, Math.max(minimum, Number(quantityDisplay.value) || 1)) : 0;
     quantityDisplay.value = selectedQuantity || '';
     validateQuantity();
@@ -852,7 +907,7 @@ function addVariantGroupToOrder(group) {
     CustomerWorkspace.setProductImage(document.querySelector('.modal-product-image'), firstAvailable);
     const hasAvailableOptions = group.variants.some(variant =>
         availableQuantityFor(variant) > 0
-        || (hasTruckloadOption(variant) && availableQuantityFor(variant, 'truck_load') > 0));
+        || (hasSellingUnitOptions(variant) && availableQuantityFor(variant, 'unit') > 0));
     const groupStatus = group.variants.every(variant => variant.price_pending) ? 'Price pending'
         : (hasAvailableOptions ? 'choose quantities' : 'none available to add');
     modalProductPrice.textContent = `${group.variants.length} options · ${groupStatus}`;
@@ -885,11 +940,16 @@ function addVariantGroupToOrder(group) {
         const name = document.createElement('strong');
         name.textContent = product.variant_label;
         const priceAndStock = document.createElement('small');
-        const saleUnitSelect = hasTruckloadOption(product) ? document.createElement('select') : null;
+        const saleUnitSelect = hasSellingUnitOptions(product) ? document.createElement('select') : null;
         if (saleUnitSelect) {
             saleUnitSelect.className = 'variant-sale-unit';
             saleUnitSelect.setAttribute('aria-label', `${product.variant_label} sale unit`);
-            saleUnitSelect.innerHTML = `<option value="unit">By ${CustomerWorkspace.escape(product.unit)}</option><option value="truck_load">By truck load</option>`;
+            saleUnitSelect.replaceChildren(...sellingUnits(product).map(unit => {
+                const option = document.createElement('option');
+                option.value = unit.code;
+                option.textContent = `By ${unit.label}`;
+                return option;
+            }));
             saleUnitSelect.addEventListener('change', () => {
                 quantity.value = '0';
                 updateVariantOption();
@@ -919,12 +979,12 @@ function addVariantGroupToOrder(group) {
         function updateVariantOption() {
             const saleUnit = saleUnitSelect?.value || 'unit';
             const max = availableQuantityFor(product, saleUnit);
-            const unitCount = saleUnit === 'truck_load' || product.item_type !== 'consumable';
+            const unitCount = sellingUnitIsWhole(product, saleUnit);
             quantity.max = String(max);
             quantity.step = unitCount ? '1' : '0.001';
             quantity.disabled = max <= 0;
             const stockStatus = product.price_pending ? 'Price pending' : `${max} available`;
-            priceAndStock.textContent = `₱${salePrice(product, saleUnit).toFixed(2)} / ${saleUnit === 'truck_load' ? 'truck load' : product.unit} · ${stockStatus}`;
+            priceAndStock.textContent = `₱${salePrice(product, saleUnit).toFixed(2)} / ${(sellingUnit(product, saleUnit)?.label || product.unit)} · ${stockStatus}`;
         }
 
         updateVariantOption();
@@ -961,9 +1021,9 @@ function updateSubtotal() {
     }
 
 
-    const subtotal =
-        salePrice(selectedProduct, selectedSaleUnit) *
-        selectedQuantity;
+    const subtotal = (selectedProduct.is_customizable
+        ? customCalculatedQuantity(customMeasurements()) * Number(selectedProduct.price)
+        : salePrice(selectedProduct, selectedSaleUnit)) * selectedQuantity;
 
 
     modalSubtotal.textContent =
@@ -991,7 +1051,7 @@ function increaseQuantity() {
 function decreaseQuantity() {
     if (!selectedProduct || savingCart) return;
     const current = Number(quantityDisplay.value);
-    const wholeUnits = selectedProduct.item_type !== 'consumable' || selectedSaleUnit === 'truck_load';
+    const wholeUnits = sellingUnitIsWhole(selectedProduct, selectedSaleUnit);
     const minimum = wholeUnits ? 1 : 0.001;
     const decrement = !wholeUnits && current <= 1 ? 0.001 : 1;
     quantityDisplay.value = Math.max(minimum, Math.min(availableQuantity(), Number.isFinite(current) ? current - decrement : 1));
@@ -1048,14 +1108,16 @@ function guestCartItems(selections) {
     return selections.flatMap(item => {
         const product = catalog.find(variant => variant.item_type === item?.item_type && variant.id === item?.item_id);
         const saleUnit = item?.sale_unit ?? 'unit';
-        if (!product || (saleUnit !== 'unit' && (saleUnit !== 'truck_load' || !hasTruckloadOption(product)))) return [];
+        if (!product || !sellingUnit(product, saleUnit)) return [];
 
         const stock = remainingStock.get(product) ?? Number(product.stock);
         const quantity = Math.min(Number(item.quantity), quantityFromStock(product, saleUnit, stock));
         if (!(quantity > 0)) return [];
 
         remainingStock.set(product, stock - quantity * stockPerSaleUnit(product, saleUnit));
-        return [{...product, sale_unit: saleUnit, price: salePrice(product, saleUnit), quantity}];
+        const measurements = item.custom_measurements || null;
+        const customQuantity = product.is_customizable && measurements ? customCalculatedQuantity(measurements) : null;
+        return [{...product, sale_unit: saleUnit, price: customQuantity === null ? salePrice(product, saleUnit) : customQuantity * Number(product.price), quantity, custom_measurements: measurements}];
     });
 }
 
@@ -1083,17 +1145,21 @@ async function addSelectedToCart() {
             .map(selection => ({product: selection.product, quantity: selection.quantity, saleUnit: selection.saleUnit}));
     } else {
         if (!selectedProduct || !validateQuantity(true)) return;
-        additions = [{product: selectedProduct, quantity: selectedQuantity, saleUnit: selectedSaleUnit}];
+        additions = [{product: selectedProduct, quantity: selectedQuantity, saleUnit: selectedSaleUnit,
+            customMeasurements: selectedProduct.is_customizable ? customMeasurements() : null}];
     }
     document.getElementById('cartError').textContent = '';
     const items = cart.map(item => ({
-        item_type: item.item_type, item_id: item.id, quantity: item.quantity, sale_unit: item.sale_unit || 'unit'
+        item_type: item.item_type, item_id: item.id, quantity: item.quantity, sale_unit: item.sale_unit || 'unit',
+        custom_measurements: item.custom_measurements || null
     }));
-    additions.forEach(({product, quantity, saleUnit}) => {
+    additions.forEach(({product, quantity, saleUnit, customMeasurements}) => {
         const existing = items.find(item => item.item_type === product.item_type
-            && item.item_id === product.id && item.sale_unit === saleUnit);
+            && item.item_id === product.id && item.sale_unit === saleUnit
+            && JSON.stringify(item.custom_measurements || null) === JSON.stringify(customMeasurements || null));
         if (existing) existing.quantity += quantity;
-        else items.push({item_type: product.item_type, item_id: product.id, quantity, sale_unit: saleUnit});
+        else items.push({item_type: product.item_type, item_id: product.id, quantity, sale_unit: saleUnit,
+            custom_measurements: customMeasurements || null});
     });
     if (checkoutLoginDialog) {
         cart = guestCartItems(items);

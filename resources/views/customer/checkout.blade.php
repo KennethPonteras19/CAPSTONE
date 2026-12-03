@@ -1022,7 +1022,8 @@
                     ...(fulfillmentMethod === 'pickup' ? {time: '08:00'} : {}),
                     items: cart.map(item => ({
                         item_type: item.item_type, item_id: item.id, quantity: item.quantity,
-                        sale_unit: item.sale_unit || 'unit', expected_price: item.price
+                        sale_unit: item.sale_unit || 'unit', expected_price: item.price,
+                        custom_measurements: item.custom_measurements || null
                     }))
                 });
                 window.location.href = result.redirect;
