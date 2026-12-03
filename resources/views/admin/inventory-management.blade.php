@@ -148,9 +148,6 @@
             <input type="search" name="search" value="{{ request('search') }}" placeholder="Search products" aria-label="Search products"
                    autocomplete="off" maxlength="255" data-product-suggestions="{{ route('inventory.product-suggestions') }}" data-submit-suggestion>
         </form>
-        <button type="button" class="admin-page-action" data-open-receive>
-            <i class="fa-solid fa-plus" aria-hidden="true"></i> Receive Stock
-        </button>
     </div>
 
     @if(session('success'))
@@ -169,9 +166,16 @@
         </div>
     @endif
 
-    @moduleRoute('admin', 'inventory.losses.store')
-        @include('admin.partials.inventory-loss-form')
-    @endmoduleRoute
+    <div class="inventory-stock-actions">
+        @moduleRoute('admin', 'inventory.losses.store')
+            @include('admin.partials.inventory-loss-form')
+        @endmoduleRoute
+        @moduleRoute('admin', 'inventory.updateStock')
+            <button type="button" class="admin-page-action" data-open-receive>
+                <i class="fa-solid fa-plus" aria-hidden="true"></i> Receive Stock
+            </button>
+        @endmoduleRoute
+    </div>
 
     <!-- REGULAR PRODUCTS -->
     <div class="table-container" id="inventory-products">

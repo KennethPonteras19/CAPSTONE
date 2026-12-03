@@ -1028,7 +1028,7 @@ a.inventory-alert-product:hover {
 
 .order-content-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 300px);
     align-items: start;
     gap: 20px;
 }
@@ -1043,13 +1043,27 @@ a.inventory-alert-product:hover {
     align-content: start;
     gap: 10px;
     margin: 0;
-    font-size: 14px;
+    font-size: 0.5rem;
+    line-height: 1.4;
+}
+
+.order-summary > div {
+    gap: 12px;
+}
+
+.order-summary > div > strong:last-child {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
 }
 
 .order-summary .grand-total {
     grid-column: 1 / -1;
     padding-top: 9px;
-    font-size: 17px;
+    font-size: 0.625rem;
+}
+
+.order-summary .order-balance-due {
+    font-size: 0.53125rem;
 }
 
 .order-notes {
@@ -1058,7 +1072,7 @@ a.inventory-alert-product:hover {
 }
 
 .order-delivery-fee { align-items: center; }
-.order-delivery-fee input { width: 8rem; max-width: 100%; text-align: end; }
+.order-delivery-fee input { width: 9rem; max-width: 50%; text-align: end; font-size: inherit; font-variant-numeric: tabular-nums; }
 .order-delivery-schedule { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 .order-delivery-schedule h3 { margin-bottom: 12px; font-size: 1.25rem; }
 .order-delivery-schedule form { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }

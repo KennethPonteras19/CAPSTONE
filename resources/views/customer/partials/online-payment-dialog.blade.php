@@ -10,7 +10,14 @@
             <div><dt>Order number</dt><dd>{{ $order->display_number }}</dd></div>
             <div><dt>Balance due</dt><dd data-dialog-balance>₱{{ number_format($order->balance, 2) }}</dd></div>
         </dl>
-        <p>Scan the GCash or BDO code in your payment app. Select the payment image to view it at full size.</p>
+        <p>Scan the GCash or BDO code in your payment app.</p>
+        @php($paymentImagePath = 'images/customer-payment/online-payment-qr.jpg')
+        @php($paymentImage = asset($paymentImagePath).'?v='.filemtime(public_path($paymentImagePath)))
+        <a class="online-payment-image" href="{{ $paymentImage }}" target="_blank" rel="noopener"
+            aria-label="Open full-size GCash and BDO payment QR codes">
+            <span>Open full-size GCash and BDO payment QR codes</span>
+            <img src="{{ $paymentImage }}" width="1410" height="2000" alt="TMTA Hardware's GCash and BDO payment QR codes and account details">
+        </a>
 
         @php($awaitingReference = $order->isAwaitingPaymentReference())
         @if($awaitingReference || $order->canAttachPaymentReferenceScreenshot())
@@ -40,12 +47,5 @@
         @else
             <p>Send your payment confirmation and order number to the store for staff verification.</p>
         @endif
-
-        @php($paymentImagePath = 'images/customer-payment/online-payment-qr.jpg')
-        @php($paymentImage = asset($paymentImagePath).'?v='.filemtime(public_path($paymentImagePath)))
-        <a class="online-payment-image" href="{{ $paymentImage }}" target="_blank" rel="noopener"
-            aria-label="Open full-size GCash and BDO payment QR codes">
-            <img src="{{ $paymentImage }}" width="1410" height="2000" alt="TMTA Hardware's GCash and BDO payment QR codes and account details">
-        </a>
     </div>
 </dialog>

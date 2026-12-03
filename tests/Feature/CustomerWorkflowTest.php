@@ -662,6 +662,8 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $reference = route('customer.checkout.payment-reference', $parameters);
         $placed->assertJsonPath('redirect', $status);
         $this->assertNull($order->payment_reference_due_at);
+        $this->get($status)->assertOk()->assertSee('The GCash and BDO payment QR codes will be available after confirmation.')
+            ->assertDontSee('id="online-payment-dialog"', false);
         $this->getJson($updates)->assertOk()->assertJsonPath('paymentDialog', null);
         $this->postJson($reference, ['reference' => '00123456789'])->assertUnprocessable()->assertJsonValidationErrors('reference');
 
@@ -678,7 +680,8 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->patch($detailsRoute, $details)->assertSessionHasNoErrors();
         $this->assertTrue($order->refresh()->payment_reference_due_at->eq(now()->addMinutes(15)));
         $this->actingAs($this->customer, 'customer')->getJson($updates)->assertOk()
-            ->assertJsonPath('paymentDialog', fn ($html) => str_contains($html, '₱280.75') && str_contains($html, 'data-reference-deadline'));
+            ->assertJsonPath('paymentDialog', fn ($html) => str_contains($html, '₱280.75') && str_contains($html, 'data-reference-deadline')
+                && str_contains($html, 'customer-payment/online-payment-qr.jpg'));
         $this->postJson($reference, ['reference' => '00123456789'])->assertOk();
 
         $details = ['delivery_date' => today()->addDays(3)->toDateString(), 'version' => $order->refresh()->version];
@@ -867,8 +870,12 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $result->assertJsonPath('redirect', $status);
         $this->get($status)->assertOk()->assertSee('id="online-payment-dialog"', false)
             ->assertSee('data-reference-deadline=', false)->assertSee('Submit reference')
-            ->assertSee('customer-payment/online-payment-qr.jpg')
             ->assertSee('aria-label="Open full-size GCash and BDO payment QR codes"', false)
+            ->assertSeeInOrder([
+                '<span>Open full-size GCash and BDO payment QR codes</span>',
+                '<img src="'.asset('images/customer-payment/online-payment-qr.jpg'),
+                'Submit reference',
+            ], false)
             ->assertDontSee('customer-payment/viber-qr.png')->assertDontSee('customer-payment/messenger-qr.png')
             ->assertDontSeeText('Viber')->assertDontSeeText('Messenger');
         $this->getJson($history)->assertOk()->assertJsonPath('html', fn ($html) => str_contains($html, 'Payment · Unpaid'));

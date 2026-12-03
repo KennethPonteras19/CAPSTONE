@@ -310,7 +310,7 @@ tr:hover {
   overflow-wrap: anywhere;
 }
 
-.receive-product:has(input[type="radio"]:checked) {
+.receive-product:has([data-receive-line]:checked) {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
@@ -338,10 +338,6 @@ tr:hover {
   margin-top: 6px;
 }
 
-.receive-product-list:has(.receive-inputs:not([hidden])) {
-  max-height: none;
-}
-
 .receive-product small {
   display: block;
   color: var(--muted);
@@ -362,7 +358,7 @@ tr:hover {
   }
 
   .receive-selectors,
-  .receive-product:has(input[type="radio"]:checked) {
+  .receive-product:has([data-receive-line]:checked) {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
@@ -529,7 +525,9 @@ html[data-theme="dark"] body.admin-workspace #receiveModal .close-btn {
   border-color: #3498db;
 }
 
-.inventory-loss-panel { max-width: 760px; margin: 0 0 18px; padding: 16px 18px; }
+.inventory-stock-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.inventory-loss-panel { min-width: 0; max-width: 760px; margin: 0; padding: 10px 18px; }
+.inventory-loss-panel[open] { flex: 1 1 24rem; }
 .inventory-loss-panel summary { cursor: pointer; font-weight: 700; }
 .inventory-loss-panel form { margin-top: 16px; }
 .inventory-loss-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 16px; }

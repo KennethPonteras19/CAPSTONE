@@ -237,8 +237,13 @@ class StaffWorkflowTest extends TestCase
         $this->assertSame(2, $product->fresh()->reserved_stock);
         $this->assertDatabaseCount('orders', 1);
         $this->postJson('/pos/checkout', $this->payload($product, ['order_id' => $order->id, 'version' => 1]))->assertUnprocessable();
-        $this->postJson('/pos/checkout', $this->payload($product, ['action' => 'quote']))->assertOk();
+        $customer = $this->customer();
+        $this->postJson('/pos/checkout', $this->payload($product, ['action' => 'quote', 'customer_id' => $customer->id]))->assertOk();
         $this->assertDatabaseHas('orders', ['status' => 'Quotation', 'paid_amount' => 0]);
+        $quotation = Order::where('status', 'Quotation')->sole();
+        $this->get('/pos?order='.$quotation->id)->assertOk()
+            ->assertSee('id="customerId" value="'.$customer->id.'"', false)
+            ->assertSee('placeholder="Search by name or contact number" value="'.e($customer->name).'"', false);
         $this->assertSame(10, $product->fresh()->stock);
         $this->assertSame(2, $product->fresh()->reserved_stock);
     }

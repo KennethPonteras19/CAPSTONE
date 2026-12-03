@@ -15,6 +15,8 @@
     const panels = [...app.querySelectorAll('[role="tabpanel"]')];
     const tabs = [...app.querySelectorAll('[role="tab"]')];
     const byId = id => document.getElementById(id);
+    const customerId = byId('customerId');
+    const existingCustomerSearch = byId('existingCustomerSearch');
     // Move the same live controls between desktop and mobile; never clone cart state.
     const compact = window.matchMedia('(max-width: 1023px)');
     const cartPanel = app.querySelector('.pos-cart');
@@ -87,7 +89,7 @@
     function fieldErrors(errors = {}) {
         app.querySelectorAll('.field-error').forEach(node => node.remove());
         app.querySelectorAll('[aria-invalid]').forEach(clearFieldError);
-        const fields = {customer_id: 'customerId', customer_name: 'customerName', customer_phone: 'customerPhone', address: 'deliveryAddress', delivery_landmark: 'deliveryLandmark', notes: 'orderNotes', type: 'orderType', payment_method: 'paymentMethod', amount_tendered: 'amountTendered', reference: 'paymentReference'};
+        const fields = {customer_id: customerInput().id, customer_name: 'customerName', customer_phone: 'customerPhone', address: 'deliveryAddress', delivery_landmark: 'deliveryLandmark', notes: 'orderNotes', type: 'orderType', payment_method: 'paymentMethod', amount_tendered: 'amountTendered', reference: 'paymentReference'};
         Object.entries(errors).forEach(([key, messages]) => {
             const itemField = key.match(/^items\.(\d+)\.(quantity|discount_percent)$/);
             const input = itemField ? byId(`cart-${itemKey(cart[Number(itemField[1])] || {})}-${itemField[2]}`) : byId(fields[key]);
@@ -114,19 +116,20 @@
     }
 
     function hasCustomerIdentity() {
+        if (byId('customerType').value === 'existing') return Boolean(customerId.value);
         const name = byId('customerName').value.trim();
-        return Boolean(byId('customerId').value || (name && name.toLowerCase() !== 'walk-in'));
+        return Boolean(customerId.value || (name && name.toLowerCase() !== 'walk-in'));
     }
 
     function customerInput() {
         return byId('customerType').value === 'existing'
-            ? byId('customerId')
+            ? existingCustomerSearch
             : byId('customerName');
     }
 
     function validFields(scope, draft = false) {
         for (const input of scope.querySelectorAll('input, textarea, select')) {
-            if (draft && ['customerId', 'deliveryAddress', 'deliveryFee', 'paymentReference'].includes(input.id)) continue;
+            if (draft && ['existingCustomerSearch', 'deliveryAddress', 'deliveryFee', 'paymentReference'].includes(input.id)) continue;
             if (!input.disabled && !input.checkValidity()) return invalid(input, input.validationMessage);
         }
         return true;
@@ -272,16 +275,24 @@
                     input.min = '0.001';
                     input.step = '0.001';
                 }
-                input.addEventListener('input', () => { if (!input.checkValidity()) return; item[key] = Number(input.value); changed = true; updateTotals(); });
+                input.addEventListener('input', () => {
+                    if (key === 'quantity') {
+                        const limit = Math.min(Number(input.max), productFor(item)?.stock ?? Infinity);
+                        if (input.valueAsNumber > limit) input.value = String(limit);
+                    }
+                    if (!input.checkValidity()) return;
+                    item[key] = input.valueAsNumber;
+                    changed = true;
+                    updateTotals();
+                });
                 if (key === 'quantity') {
                     wrapper.classList.add('quantity-field');
                     const controls = element('span', undefined, 'quantity-controls');
                     const adjust = (amount) => {
                         const current = Number(input.value) || 1;
-                        const increment = product?.item_type === 'consumable' && amount < 0 && current <= 1 ? 0.001 : 1;
-                        const next = Math.max(product?.item_type === 'consumable' ? 0.001 : 1,
-                            Math.min(product?.stock || 1000000, current + (amount < 0 ? -increment : increment)));
-                        input.value = next;
+                        const increment = input.step === '0.001' && amount < 0 && current <= 1 ? 0.001 : 1;
+                        const next = Math.round((current + amount * increment) * 1000) / 1000;
+                        input.value = String(Math.max(Number(input.min), next));
                         input.dispatchEvent(new Event('input', {bubbles: true}));
                     };
                     const minus = element('button', '−');
@@ -335,7 +346,7 @@
         byId('changeDue').textContent = money(isCash ? Math.max(0, tendered - values.total) : 0);
         byId('balanceDue').textContent = money(Math.max(0, values.total - tendered));
         byId('summaryDeliveryFee').textContent = money(byId('orderType').value === 'Delivery' ? cents(byId('deliveryFee').value) : 0);
-        const customer = data.customers.find(customer => customer.id === Number(byId('customerId').value));
+        const customer = data.customers.find(customer => customer.id === Number(customerId.value));
         if (customer) byId('customerPhone').value = customer.phone || '';
         const customerName = customer?.name || byId('customerName').value.trim() || 'POS Customer';
         byId('customerName').readOnly = byId('customerType').value === 'existing';
@@ -351,8 +362,11 @@
         byId('deliveryAddress').disabled = !delivery || saving;
         byId('deliveryAddress').required = delivery;
         byId('deliveryLandmark').disabled = !delivery || saving;
-        byId('customerId').required = existingCustomer;
+        existingCustomerSearch.disabled = !existingCustomer || saving;
+        existingCustomerSearch.required = existingCustomer;
+        existingCustomerSearch.setCustomValidity(existingCustomer && !customer ? 'Select a customer from the list.' : '');
         byId('existingCustomerField').hidden = !existingCustomer;
+        byId('customerHelpText').hidden = existingCustomer;
         byId('paymentReference').required = byId('paymentMethod').value === 'Online';
         byId('orderReview').textContent = `${customerName} · ${byId('orderType').value} · ${byId('itemCount').textContent} items · ${money(values.total)} · ${byId('paymentMethod').value}${isCharge ? ' (Pay Later)' : ''}. Review the details before confirming.`;
         updateProgress();
@@ -391,7 +405,7 @@
         if (action !== 'checkout' && !validFields(app, true)) return;
         const payload = {
             request_key: app.dataset.key, order_id: data.draft?.id, version: data.draft?.version,
-            action, type: byId('orderType').value, customer_id: byId('customerId').value || null,
+            action, type: byId('orderType').value, customer_id: customerId.value || null,
             customer_name: byId('customerName').value.trim() || null,
             customer_phone: byId('customerPhone').value.trim() || null,
             address: byId('deliveryAddress').value || null,
@@ -447,21 +461,45 @@
     byId('categoryFilter').addEventListener('change', renderCatalog);
     byId('refreshCatalog').addEventListener('click', refreshCatalog);
     ['orderType', 'deliveryFee', 'paymentMethod', 'amountTendered'].forEach(id => byId(id).addEventListener('input', () => { changed = true; updateTotals(); }));
-    byId('customerType').addEventListener('change', () => {
-        byId('customerId').value = '';
-        byId('customerName').value = '';
-        byId('customerPhone').value = '';
-        if (!byId('deliveryAddress').dataset.manual) byId('deliveryAddress').value = '';
+    function setExistingCustomer(customer) {
+        customerId.value = customer?.id ?? '';
+        byId('customerName').value = customer?.name ?? '';
+        byId('customerPhone').value = customer?.phone ?? '';
+        const address = byId('deliveryAddress');
+        if (!address.value.trim() || !address.dataset.manual) address.value = customer?.address ?? '';
         byId('deliveryLandmark').value = '';
         byId('deliveryFee').value = '0.00';
         byId('deliveryFee').readOnly = false;
         updateTotals();
         changed = true;
+    }
+
+    byId('customerType').addEventListener('change', () => {
+        existingCustomerSearch.value = '';
+        clearFieldError(existingCustomerSearch);
+        setExistingCustomer();
+    });
+    existingCustomerSearch.addEventListener('input', () => {
+        const selectedName = byId('customerName').value;
+        if (selectedName && selectedName !== existingCustomerSearch.value) setExistingCustomer();
+    });
+    attachProductSuggestions(existingCustomerSearch, {
+        listLabel: 'Matching customers',
+        emptyMessage: 'No matching customers',
+        find(search) {
+            const terms = ProductSearch.terms(search);
+            return data.customers.filter(customer => ProductSearch.matches(terms, customer.name, customer.phone))
+                .map(customer => ({id: customer.id, name: customer.name, description: customer.phone}));
+        },
+        onChoose(id) {
+            clearFieldError(existingCustomerSearch);
+            if (customerId.value !== id) setExistingCustomer(data.customers.find(customer => customer.id === Number(id)));
+        },
     });
     byId('customerName').addEventListener('input', () => {
         const name = byId('customerName').value.trim().toLocaleLowerCase();
         const match = data.customers.find(customer => customer.name.toLocaleLowerCase() === name);
-        byId('customerId').value = match ? String(match.id) : '';
+        customerId.value = match?.id ?? '';
         byId('customerPhone').value = match?.phone || '';
         if (!byId('deliveryAddress').dataset.manual) {
             byId('deliveryAddress').value = match?.address || '';
@@ -469,30 +507,17 @@
         updateTotals();
         changed = true;
     });
-    byId('customerId').addEventListener('change', () => {
-        clearFieldError(byId('customerId'));
-        const customer = data.customers.find(customer => customer.id === Number(byId('customerId').value));
-        if (customer) {
-            byId('customerType').value = 'existing';
-            byId('customerName').value = customer.name;
-            byId('customerPhone').value = customer.phone || '';
-        } else if (byId('customerType').value === 'existing') {
-            byId('customerName').value = '';
-            byId('customerPhone').value = '';
-        }
-        if (!byId('deliveryAddress').value.trim() || !byId('deliveryAddress').dataset.manual) {
-            byId('deliveryAddress').value = customer?.address || '';
-        }
-        byId('deliveryLandmark').value = '';
-        byId('deliveryFee').value = '0.00';
-        byId('deliveryFee').readOnly = false;
-        updateTotals();
-        changed = true;
-    });
     byId('customerPhone').addEventListener('input', () => { changed = true; });
-    byId('deliveryAddress').addEventListener('input', () => {
-        byId('deliveryAddress').dataset.manual = 'true';
+    const deliveryAddress = byId('deliveryAddress');
+    function markDeliveryAddressEdited() {
+        deliveryAddress.dataset.manual = 'true';
         changed = true;
+    }
+    deliveryAddress.addEventListener('input', markDeliveryAddressEdited);
+    deliveryAddress.addEventListener('change', () => {
+        markDeliveryAddressEdited();
+        clearFieldError(deliveryAddress);
+        updateProgress();
     });
     byId('deliveryLandmark').addEventListener('input', () => { changed = true; });
     byId('deliveryFee').addEventListener('input', () => { changed = true; });

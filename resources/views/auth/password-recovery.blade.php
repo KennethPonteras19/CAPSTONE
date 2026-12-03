@@ -47,20 +47,11 @@
                     @if($errors->any())<div class="error" role="alert">{{ $errors->first() }}</div>@endif
                     <button type="submit" class="login-btn" @disabled(!$enabled)>Reset password</button>
                 </form>
-                <a class="master-link" href="{{ route('password.recovery.create', ['role' => $role]) }}">Request a new code</a>
+                <a class="master-link" href="{{ route('password.recovery.create') }}">Request a new code</a>
             @else
                 <p class="recovery-copy">Enter your username and recovery mobile number to receive a six-digit code by SMS.</p>
                 <form action="{{ route('password.recovery.send') }}" method="POST" class="login-form">
                     @csrf
-                    <div class="input-group">
-                        <label for="role">Account type</label>
-                        <select id="role" name="role" required>
-                            <option value="">Select account type</option>
-                            @foreach($roles as $key => $label)
-                                <option value="{{ $key }}" @selected(old('role', $role) === $key)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
                     <div class="input-group">
                         <label for="username">Username</label>
                         <div class="input-box">
@@ -81,7 +72,7 @@
                 </form>
             @endif
 
-            <a class="master-link" href="{{ route($role ? 'login.'.$role : 'login') }}">Back to sign in</a>
+            <a class="master-link" href="{{ route('login.customer') }}">Back to sign in</a>
         </section>
     </main>
 </body>

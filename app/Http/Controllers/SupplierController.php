@@ -37,7 +37,8 @@ class SupplierController extends Controller
 
         $priceHistoryAvailable = Schema::hasTable('supplier_product_prices');
         $priceHistory = $priceHistoryAvailable
-            ? SupplierProductPrice::with(['supplier', 'product'])->latest('recorded_at')->paginate(25)
+            ? SupplierProductPrice::with(['supplier', 'product'])->withPreviousPrice()
+                ->latest('recorded_at')->orderByDesc('id')->paginate(25)
             : collect();
         return view('admin.suppliers', compact('suppliers', 'priceHistory', 'priceHistoryAvailable'));
     }

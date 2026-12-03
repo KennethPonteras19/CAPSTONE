@@ -15,6 +15,7 @@ use App\Models\StockIn;
 use App\Models\SuperAdmin;
 use App\Support\ModuleAccess;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Http\UploadedFile;
@@ -98,6 +99,28 @@ class ModulePermissionsTest extends AuthenticationTestCase
             $this->actingAs($this->account($role, []), $role)->getJson(route($route, $search))->assertForbidden();
         }
         $this->getJson(route('storefront.product-suggestions', $search))->assertForbidden();
+    }
+
+    public function test_staff_delivery_address_suggestions_use_pos_permissions(): void
+    {
+        Http::fake(['*' => Http::response(['features' => [
+            ['properties' => ['name' => 'Aguinaldo Highway', 'city' => 'Silang', 'state' => 'Cavite', 'countrycode' => 'PH']],
+        ]])]);
+        $lookup = route('pos.address-suggestions');
+        $search = ['query' => 'Agui Silang'];
+
+        $this->postJson($lookup, $search)->assertUnauthorized();
+        $this->actingAs($this->account('staff', ['orders']), 'staff');
+        $this->get(route('pos'))->assertForbidden();
+        $this->postJson($lookup, $search)->assertForbidden();
+        Http::assertNothingSent();
+
+        $this->actingAs($this->account('staff', ['pos']), 'staff');
+        $this->get(route('pos'))->assertOk()->assertSee('aria-controls="deliveryAddressSuggestions"', false)->assertSee($lookup);
+        $this->postJson($lookup, ['query' => 'Ag'])->assertUnprocessable()->assertJsonValidationErrors('query');
+        $this->postJson($lookup, $search)->assertOk()
+            ->assertExactJson(['addresses' => ['Aguinaldo Highway, Silang, Cavite']]);
+        Http::assertSentCount(1);
     }
 
     public function test_dashboard_record_links_open_the_selected_product_and_receipt_with_module_access(): void

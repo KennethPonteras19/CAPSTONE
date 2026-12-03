@@ -54,10 +54,10 @@ class PasswordRecoveryTest extends AuthenticationTestCase
         return $account;
     }
 
-    private function requestCode(string $role = 'customer', array $override = []): void
+    private function requestCode(array $override = []): void
     {
         $this->from(self::RECOVERY_PATH)->postLogin(self::RECOVERY_PATH, array_replace([
-            'role' => $role, 'username' => 'recovery.user', 'recovery_phone' => '(0917) 123-4567',
+            'username' => 'recovery.user', 'recovery_phone' => '(0917) 123-4567',
         ], $override))->assertRedirect(self::RESET_PATH)->assertSessionHasNoErrors();
     }
 
@@ -76,19 +76,18 @@ class PasswordRecoveryTest extends AuthenticationTestCase
         ]);
     }
 
-    public static function roles(): array
+    public static function employeeRoles(): array
     {
-        return [['admin', Admin::class], ['staff', Staff::class], ['customer', Customer::class], ['superadmin', SuperAdmin::class]];
+        return [['admin', Admin::class], ['staff', Staff::class], ['superadmin', SuperAdmin::class]];
     }
 
-    #[DataProvider('roles')]
-    public function test_sms_code_resets_the_selected_role_once(string $role, string $model): void
+    public function test_sms_code_resets_the_customer_password_once_without_selecting_a_role(): void
     {
         config(['services.textbee.device_id' => 'registered-device']);
-        $account = $this->account($model);
-        $this->get('/login/'.$role)->assertOk()->assertSee('/forgot-password?role='.$role);
-        $this->get(self::RECOVERY_PATH.'?role='.$role)->assertOk()->assertSee('Send SMS code');
-        $this->requestCode($role);
+        $account = $this->account();
+        $this->get('/login/customer')->assertOk()->assertSee('/forgot-password');
+        $this->get(self::RECOVERY_PATH)->assertOk()->assertSee('Send SMS code')->assertDontSee('Account type');
+        $this->requestCode();
         $this->get(self::RESET_PATH)->assertOk()->assertSee('SMS verification code');
         Http::assertSent(fn (Request $request) => $request->url() === self::SEND_URL
             && $request->hasHeader('x-api-key', 'textbee-test-key')
@@ -96,15 +95,29 @@ class PasswordRecoveryTest extends AuthenticationTestCase
             && $request['deviceId'] === 'registered-device');
         $code = $this->sentCode();
 
-        $this->submitCode($code)->assertRedirect('/login/'.$role)->assertSessionHas('password_reset_status');
+        $this->submitCode($code)->assertRedirect('/login/customer')->assertSessionHas('password_reset_status');
         $this->assertTrue(Hash::check('replacement-password', $account->fresh()->password));
         $this->assertNotEmpty($account->fresh()->remember_token);
-        $this->assertGuest($role);
+        $this->assertGuest('customer');
         $this->submitCode($code, 'second-password')->assertRedirect(self::RECOVERY_PATH);
         $this->assertTrue(Hash::check('replacement-password', $account->fresh()->password));
-        $this->postLogin('/login/'.$role.'/process', ['username' => $account->username, 'password' => 'replacement-password'])
+        $this->postLogin('/login/customer/process', ['username' => $account->username, 'password' => 'replacement-password'])
             ->assertSessionHasNoErrors();
-        $this->assertAuthenticatedAs($account, $role);
+        $this->assertAuthenticatedAs($account, 'customer');
+    }
+
+    #[DataProvider('employeeRoles')]
+    public function test_employee_accounts_cannot_use_customer_sms_recovery(string $role, string $model): void
+    {
+        $account = $this->account($model);
+        $this->get('/login/'.$role)->assertOk()->assertDontSee('/forgot-password');
+        $this->get(self::RECOVERY_PATH.'?role='.$role)->assertOk()->assertDontSee('Account type');
+        $this->requestCode(['role' => $role]);
+        Http::assertNothingSent();
+        $this->withSession(['password_recovery' => ['role' => $role, 'id' => $account->id]]);
+        $this->get(self::RESET_PATH)->assertRedirect(self::RECOVERY_PATH);
+        $this->submitCode('123456')->assertRedirect(self::RECOVERY_PATH);
+        $this->assertTrue(Hash::check('original-password', $account->fresh()->password));
     }
 
     public function test_requests_require_captcha_and_a_matching_enrolled_active_account(): void
@@ -116,7 +129,7 @@ class PasswordRecoveryTest extends AuthenticationTestCase
         $this->from(self::RECOVERY_PATH)->postLogin(self::RECOVERY_PATH, [
             'role' => 'customer', 'username' => $account->username,
         ])->assertSessionHasErrors('recovery_phone');
-        $this->requestCode('customer', ['recovery_phone' => '09201234567']);
+        $this->requestCode(['recovery_phone' => '09201234567']);
         $this->get(self::RESET_PATH)->assertOk()->assertSee('If the account details match');
         $account->update(['is_active' => false]);
         $this->requestCode();

@@ -91,7 +91,7 @@
         <div class="grand-total"><span>Total</span><strong>₱{{ number_format($order->total_amount, 2) }}</strong></div>
         @if(!$order->isDraft() && $order->status !== 'Cancelled')
         <div><span>Amount Paid · {{ $order->payment_status }}</span><strong>₱{{ number_format($order->paid_amount, 2) }}</strong></div>
-        <div><span>Balance Due</span><strong>₱{{ number_format($order->balance, 2) }}</strong></div>
+        <div class="order-balance-due"><span>Balance Due</span><strong>₱{{ number_format($order->balance, 2) }}</strong></div>
         @endif
     </div>
     </div>

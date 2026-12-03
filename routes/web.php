@@ -15,6 +15,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\StaffDashboardController;
 use App\Http\Controllers\StaffWorkspaceController;
 use App\Http\Controllers\CustomerWorkspaceController;
+use App\Http\Controllers\DeliveryAddressSuggestionController;
 use App\Http\Controllers\SuperAdminController;
 use App\Http\Controllers\AdminSystemLogsController;
 use App\Http\Controllers\UserController;
@@ -486,8 +487,8 @@ Route::middleware([
     Route::post('/customer/checkout', [CustomerWorkspaceController::class, 'placeOrder'])
         ->name('customer.checkout.store');
 
-    Route::post('/customer/checkout/address-suggestions', [CustomerWorkspaceController::class, 'addressSuggestions'])
-        ->middleware('throttle:customer-address-suggestions')
+    Route::post('/customer/checkout/address-suggestions', DeliveryAddressSuggestionController::class)
+        ->middleware('throttle:delivery-address-suggestions')
         ->withoutMiddleware('activity.logger')
         ->name('customer.checkout.address-suggestions');
 
@@ -558,6 +559,11 @@ Route::middleware([
 
     Route::get('/pos/suggestions', ProductSuggestionController::class)
         ->middleware('throttle:product-suggestions')->name('pos.product-suggestions');
+
+    Route::post('/pos/address-suggestions', DeliveryAddressSuggestionController::class)
+        ->middleware('throttle:delivery-address-suggestions')
+        ->withoutMiddleware('activity.logger')
+        ->name('pos.address-suggestions');
 
     Route::get('/staff/catalog', [StaffWorkspaceController::class, 'catalog'])
         ->name('staff.catalog');

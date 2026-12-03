@@ -8,6 +8,7 @@
 
     @include('customer.partials.assets')
     <link rel="stylesheet" href="{{ asset('css/costumerkiosk_css/checkout.css') . '?v=' . filemtime(public_path('css/costumerkiosk_css/checkout.css')) }}">
+    @include('partials.delivery-address-suggestion-assets')
 </head>
 
 <body class="dashboard-theme customer-theme">
@@ -165,15 +166,15 @@
                         <h2>Delivery Address &amp; Landmarks</h2>
 
                         <div class="schedule-fields">
-                            <div class="checkout-field" id="deliveryAddressField">
+                            <div class="checkout-field" data-delivery-address-field>
                                 <label for="address">Exact delivery address</label>
                                 <textarea id="address" rows="3" maxlength="2000" minlength="8" required
                                     aria-describedby="deliveryAddressHelp" autocomplete="shipping street-address"
                                     aria-controls="deliveryAddressSuggestions">{{ $customer->address }}</textarea>
-                                <ul id="deliveryAddressSuggestions" class="checkout-address-suggestions" aria-label="Matching delivery addresses"
-                                    data-url="{{ route('customer.checkout.address-suggestions') }}" hidden></ul>
-                                <small id="deliveryAddressSearchStatus" class="address-help checkout-address-status" role="status"></small>
-                                <small id="deliveryAddressSource" class="address-help" hidden>Address data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></small>
+                                @include('partials.delivery-address-suggestions', [
+                                    'addressSuggestionsUrl' => route('customer.checkout.address-suggestions'),
+                                    'addressHelpClass' => 'address-help',
+                                ])
                                 <small class="address-help" id="deliveryAddressHelp">Type a street, barangay, or city to search. Include the house or building number in the final address.</small>
                             </div>
                             <div class="checkout-field">
@@ -356,7 +357,10 @@
                                     <option value="{{ $method }}">{{ $method }}</option>
                                 @endforeach
                             </select>
-                            <small class="payment-help" id="paymentHelp">Online orders give you {{ config('customer.payment_reference_minutes') }} minutes after checkout to submit your payment reference. Staff verify the payment.</small>
+                            <small class="payment-help" id="paymentHelp">
+                                The GCash and BDO QR codes appear in your order details after checkout for pickup and after the store confirms the date and fee for delivery.
+                                Once the codes are available, you have {{ config('customer.payment_reference_minutes') }} minutes to submit your payment reference.
+                            </small>
                         </div>
                     </div>
 
@@ -1031,85 +1035,6 @@
 
 
 
-        function initializeAddressSuggestions() {
-            const suggestions = document.getElementById('deliveryAddressSuggestions');
-            const field = document.getElementById('deliveryAddressField');
-            const address = document.getElementById('address');
-            const status = document.getElementById('deliveryAddressSearchStatus');
-            const source = document.getElementById('deliveryAddressSource');
-            let timer;
-            let search;
-
-            function dismissSuggestions() {
-                window.clearTimeout(timer);
-                search?.abort();
-                suggestions.hidden = true;
-                source.hidden = true;
-                status.textContent = '';
-            }
-
-            async function findAddresses(query) {
-                const requestSearch = new AbortController();
-                search = requestSearch;
-                status.textContent = 'Searching addresses…';
-
-                try {
-                    const result = await CustomerWorkspace.request(suggestions.dataset.url, 'POST', {query}, requestSearch.signal);
-                    if (requestSearch.signal.aborted) return;
-
-                    suggestions.replaceChildren(...result.addresses.map(label => {
-                        const item = document.createElement('li');
-                        const button = document.createElement('button');
-                        button.type = 'button';
-                        button.textContent = label;
-                        item.append(button);
-                        return item;
-                    }));
-                    suggestions.hidden = result.addresses.length === 0;
-                    source.hidden = suggestions.hidden;
-                    status.textContent = suggestions.hidden ? 'No matching addresses. You can enter your address manually.' : '';
-                } catch {
-                    if (!requestSearch.signal.aborted) status.textContent = 'Address suggestions are unavailable. You can enter your address manually.';
-                }
-            }
-
-            function queueAddressSearch(event) {
-                dismissSuggestions();
-                const query = address.value.replace(/\s+/g, ' ').trim();
-                if (event.isComposing || query.length < 3 || query.length > 200) return;
-
-                timer = window.setTimeout(() => findAddresses(query), 325);
-            }
-
-            address.addEventListener('input', queueAddressSearch);
-            address.addEventListener('compositionend', queueAddressSearch);
-            field.addEventListener('focusout', event => {
-                if (!field.contains(event.relatedTarget)) dismissSuggestions();
-            });
-            field.addEventListener('keydown', event => {
-                if (event.key === 'Escape') {
-                    event.preventDefault();
-                    address.focus();
-                    dismissSuggestions();
-                } else if (!suggestions.hidden && event.key === 'ArrowDown' && event.target === address
-                    && address.selectionEnd === address.value.length) {
-                    event.preventDefault();
-                    suggestions.querySelector('button')?.focus();
-                }
-            });
-            suggestions.addEventListener('pointerdown', event => {
-                if (event.target.closest('button')) event.preventDefault();
-            });
-            suggestions.addEventListener('click', event => {
-                const choice = event.target.closest('button');
-                if (!choice) return;
-
-                address.value = choice.textContent;
-                address.focus();
-                dismissSuggestions();
-            });
-        }
-
         /* =========================================
            PAGE LOAD
         ========================================= */
@@ -1122,7 +1047,6 @@
 
                 loadCart();
 
-                initializeAddressSuggestions();
 
                 changeFulfillment(
                     "pickup"

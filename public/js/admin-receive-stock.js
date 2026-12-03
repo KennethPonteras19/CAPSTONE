@@ -5,51 +5,34 @@
     const destination = form.elements.destination;
     const hint = document.getElementById('receiveProductHint');
     const groups = [...form.querySelectorAll('[data-supplier-products]')];
-    const selection = document.getElementById('receiveSelection');
-    const inputs = document.getElementById('receiveInputs');
-    const quantity = form.elements.quantity;
-    const quantityHelp = document.getElementById('receiveQuantityHelp');
-    const priceGroup = document.getElementById('receiveStorePriceGroup');
-    const price = form.elements.store_price;
     const submit = form.querySelector('[type="submit"]');
+    const lines = [...form.querySelectorAll('[data-receive-line]')];
 
-    function updateDestination() {
+    function updateForm() {
         const warehouse = destination.value === 'warehouse';
-        priceGroup.hidden = warehouse;
-        price.disabled = warehouse;
-    }
-
-    function selectLine(line) {
-        (line?.closest('.receive-product') ?? selection).append(inputs);
-        form.elements.purchase_order_id.value = line?.dataset.orderId ?? '';
-        form.elements.product_id.value = line?.dataset.productId ?? '';
-        inputs.hidden = inputs.disabled = submit.disabled = !line;
-        quantity.value = '';
-        price.value = '';
-        quantity.max = line?.dataset.remaining ?? '';
-        quantityHelp.textContent = line
-            ? `Up to ${line.dataset.remaining} ${line.dataset.unit} remaining on this order.`
-            : '';
-    }
-
-    function showSupplierProducts() {
         for (const group of groups) {
             const active = group.dataset.supplierProducts === supplier.value;
             group.hidden = group.disabled = !active;
-            const lines = [...group.querySelectorAll('[data-product-id]')];
-            for (const line of lines) {
-                line.checked = false;
-            }
+        }
+        let selectedCount = 0;
+        for (const line of lines) {
+            const row = line.closest('.receive-product');
+            const selected = line.checked && !line.closest('[data-supplier-products]').disabled;
+            const inputs = row.querySelector('.receive-inputs');
+            const priceGroup = row.querySelector('[data-receive-store-price]');
+            inputs.hidden = inputs.disabled = !selected;
+            priceGroup.hidden = priceGroup.querySelector('input').disabled = warehouse;
+            if (selected) selectedCount++;
         }
         hint.hidden = supplier.value !== '';
-        selectLine();
+        form.elements.selection_count.value = selectedCount;
+        submit.disabled = selectedCount === 0;
     }
 
     for (const trigger of document.querySelectorAll('[data-open-receive]')) {
         trigger.addEventListener('click', () => {
             form.reset();
-            updateDestination();
-            showSupplierProducts();
+            updateForm();
             dialog.showModal();
         });
     }
@@ -66,11 +49,18 @@
         }
     });
 
-    supplier.addEventListener('change', showSupplierProducts);
-    destination.addEventListener('change', updateDestination);
-    form.addEventListener('change', event => {
-        if (event.target.name === 'purchase_order_item_id') {
-            selectLine(event.target);
-        }
+    supplier.addEventListener('change', () => {
+        for (const line of lines) line.checked = false;
+        updateForm();
     });
+    destination.addEventListener('change', updateForm);
+    form.addEventListener('change', event => {
+        if (event.target.matches('[data-receive-line]')) updateForm();
+    });
+    form.addEventListener('submit', () => { submit.disabled = true; });
+
+    if (dialog.hasAttribute('data-receive-errors')) {
+        updateForm();
+        dialog.showModal();
+    }
 })();

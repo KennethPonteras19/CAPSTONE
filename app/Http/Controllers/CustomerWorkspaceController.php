@@ -6,12 +6,9 @@ use App\Models\Product;
 use App\Models\Consumable;
 use App\Models\Order;
 use App\Services\CustomerOrderService;
-use App\Services\DeliveryAddressLookup;
 use App\Services\StaffOrderService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -111,17 +108,6 @@ class CustomerWorkspaceController extends Controller
             'paymentMethods' => Order::PAYMENT_METHODS,
             'minimumDate' => today()->addDay()->toDateString(),
         ]);
-    }
-
-    public function addressSuggestions(Request $request, DeliveryAddressLookup $lookup)
-    {
-        $data = $request->validate(['query' => ['required', 'string', 'min:3', 'max:200']]);
-
-        try {
-            return response()->json(['addresses' => $lookup->suggest($data['query'])]);
-        } catch (ConnectionException|RequestException) {
-            return response()->json(['message' => 'Address lookup is unavailable right now.'], 503);
-        }
     }
 
     public function orders(Request $request)
