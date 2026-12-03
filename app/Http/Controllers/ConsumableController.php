@@ -39,9 +39,15 @@ class ConsumableController extends Controller
             'truck_load_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99|required_with:truck_load_quantity',
 
             'truck_load_quantity' => 'nullable|numeric|decimal:0,3|min:0.001|max:1000000|required_with:truck_load_price',
+
+            'selling_units' => 'nullable|array|max:20',
+            'selling_units.*.code' => 'required_with:selling_units|string|alpha_dash|max:50|distinct',
+            'selling_units.*.label' => 'required_with:selling_units|string|max:100',
+            'selling_units.*.price' => 'required_with:selling_units|numeric|min:0',
+            'selling_units.*.stock_multiplier' => 'required_with:selling_units|numeric|gt:0',
         ]);
 
-        Consumable::create([
+        $consumable = Consumable::create([
             'name' => $validated['name'],
 
             'category' => $validated['category'] ?? null,
@@ -68,6 +74,7 @@ class ConsumableController extends Controller
             'is_active' => true,
             'is_customizable' => (bool) ($validated['is_customizable'] ?? false),
         ]);
+        $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
 
         return redirect()
             ->route('inventory.management')
@@ -107,6 +114,12 @@ class ConsumableController extends Controller
             'truck_load_price' => 'nullable|numeric|decimal:0,2|min:0|max:99999999.99|required_with:truck_load_quantity',
 
             'truck_load_quantity' => 'nullable|numeric|decimal:0,3|min:0.001|max:1000000|required_with:truck_load_price',
+
+            'selling_units' => 'nullable|array|max:20',
+            'selling_units.*.code' => 'required_with:selling_units|string|alpha_dash|max:50|distinct',
+            'selling_units.*.label' => 'required_with:selling_units|string|max:100',
+            'selling_units.*.price' => 'required_with:selling_units|numeric|min:0',
+            'selling_units.*.stock_multiplier' => 'required_with:selling_units|numeric|gt:0',
         ]);
 
         DB::transaction(function () use ($id, $validated) {
@@ -121,9 +134,10 @@ class ConsumableController extends Controller
                 },
                 'is_customizable' => (bool) ($validated['is_customizable'] ?? false),
                 'category' => $validated['category'] ?? null,
-                'truck_load_price' => $validated['truck_load_price'] ?? null,
-                'truck_load_quantity' => $validated['truck_load_quantity'] ?? null,
+                'truck_load_price' => null,
+                'truck_load_quantity' => null,
             ]);
+            $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
         });
 
         return redirect()
@@ -184,5 +198,47 @@ class ConsumableController extends Controller
                 'success',
                 'Consumable deleted successfully.'
             );
+    }
+
+    private function syncSellingUnits(Consumable $consumable, ?array $units): void
+    {
+        $units = $units ?? [[
+            'code' => $consumable->unit,
+            'label' => $consumable->unit,
+            'price' => $consumable->price,
+            'stock_multiplier' => 1,
+        ]];
+        if ($units && count($units) === 1 && $consumable->truck_load_price !== null && $consumable->truck_load_quantity !== null) {
+            $units[] = [
+                'code' => 'truckload',
+                'label' => 'Truckload',
+                'price' => $consumable->truck_load_price,
+                'stock_multiplier' => $consumable->truck_load_quantity,
+            ];
+        }
+        $baseCode = strtolower((string) $consumable->unit);
+        $normalized = collect($units)->map(function (array $unit, int $index) use ($baseCode, $consumable): array {
+            $code = strtolower(trim((string) $unit['code']));
+            return [
+                'code' => $code,
+                'label' => trim((string) $unit['label']),
+                'price' => $code === $baseCode ? (float) $consumable->price : (float) $unit['price'],
+                'stock_multiplier' => $code === $baseCode ? 1 : (float) $unit['stock_multiplier'],
+                'is_active' => true,
+                'sort_order' => $index,
+            ];
+        })->values();
+        if (! $normalized->contains('code', $baseCode)) {
+            $normalized->prepend([
+                'code' => $baseCode,
+                'label' => $baseCode,
+                'price' => (float) $consumable->price,
+                'stock_multiplier' => 1,
+                'is_active' => true,
+                'sort_order' => 0,
+            ]);
+        }
+        $consumable->sellingUnits()->delete();
+        $consumable->sellingUnits()->createMany($normalized->all());
     }
 }

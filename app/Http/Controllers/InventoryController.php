@@ -81,7 +81,7 @@ class InventoryController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $consumables = Consumable::latest()
+        $consumables = Consumable::with('sellingUnits')->latest()
             ->get();
 
         $lossProducts = Product::whereColumn('stock', '>', 'reserved_stock')
