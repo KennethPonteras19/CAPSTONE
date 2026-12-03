@@ -830,8 +830,8 @@ function addToOrder(productId, itemType = 'product') {
     quantitySection.hidden = false;
     selectedSaleUnit = 'unit';
     saleUnitSelect.replaceChildren();
-    saleUnitSection.hidden = !hasSellingUnitOptions(selectedProduct);
-    if (hasSellingUnitOptions(selectedProduct)) {
+    saleUnitSection.hidden = selectedProduct.is_customizable || !hasSellingUnitOptions(selectedProduct);
+    if (!selectedProduct.is_customizable && hasSellingUnitOptions(selectedProduct)) {
         sellingUnits(selectedProduct).forEach(unit => {
             const option = document.createElement('option');
             option.value = unit.code;

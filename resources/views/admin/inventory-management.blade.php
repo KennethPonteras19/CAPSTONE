@@ -540,8 +540,9 @@
                 <small>Choose how the customer’s requested amount is priced.</small>
             </div>
             <label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0;">
-                <input type="checkbox" name="is_customizable" id="consumable_is_customizable" value="1" style="margin-top:3px;">
-                <span><strong>Allow customer measurements</strong><small style="display:block;color:#66756a;">Customers can enter dimensions when ordering. Leave unchecked for a fixed store-defined item.</small></span>
+                <input type="hidden" name="is_customizable" id="consumable_is_customizable_value" value="0">
+                <input type="checkbox" id="consumable_is_customizable" value="1" style="margin-top:3px;" disabled>
+                <span><strong id="consumableCustomizationLabel">Fixed store-defined quantity</strong><small id="consumableCustomizationHelp" style="display:block;color:#66756a;">Choose a calculation method to let customers enter the measurements that determine the quantity.</small></span>
             </label>
             <div class="consumable-form-group selling-units-card">
                 <div class="selling-units-heading">
@@ -615,7 +616,7 @@ function openAddConsumableForm() {
     document.getElementById('consumable_minimum_stock').value = '0';
     document.getElementById('consumable_price').value = '0';
     document.getElementById('consumable_calculation_type').value = 'manual';
-    document.getElementById('consumable_is_customizable').checked = false;
+    updateConsumableCalculationSettings();
     resetSellingUnits();
 
     modal.style.display = 'flex';
@@ -643,7 +644,7 @@ function openEditConsumableForm(consumable) {
     document.getElementById('consumable_minimum_stock').value = consumable.minimum_stock ?? '0';
     document.getElementById('consumable_price').value = consumable.price ?? '0';
     document.getElementById('consumable_calculation_type').value = consumable.calculation_type ?? 'manual';
-    document.getElementById('consumable_is_customizable').checked = Boolean(consumable.is_customizable);
+    updateConsumableCalculationSettings();
     setSellingUnits(consumable.selling_units || []);
 
     modal.style.display = 'flex';
@@ -652,6 +653,28 @@ function openEditConsumableForm(consumable) {
 function closeConsumableForm() {
     document.getElementById('consumableFormModal').style.display = 'none';
 }
+
+function updateConsumableCalculationSettings() {
+    const type = document.getElementById('consumable_calculation_type').value;
+    const customizable = type !== 'manual';
+    const descriptions = {
+        manual: 'Manual pricing keeps the customer quantity fixed.',
+        wood_board_feet: 'Customers can edit length, width, and thickness. The system calculates board feet.',
+        volume: 'Customers can edit length, width, and depth. The system calculates cubic volume.',
+        roofing_sheets: 'Customers can edit roof dimensions, sheet coverage, and waste allowance.',
+        area: 'Customers can edit length and width. The system calculates square area.',
+    };
+    document.getElementById('consumable_is_customizable').checked = customizable;
+    document.getElementById('consumable_is_customizable_value').value = customizable ? '1' : '0';
+    document.getElementById('consumableCustomizationLabel').textContent = customizable
+        ? 'Customers can edit calculated measurements'
+        : 'Fixed store-defined quantity';
+    document.getElementById('consumableCustomizationHelp').textContent = customizable
+        ? 'The customer form will show only the measurement fields required by this calculation method.'
+        : 'Choose a calculation method to let customers enter the measurements that determine the quantity.';
+}
+
+document.getElementById('consumable_calculation_type').addEventListener('change', updateConsumableCalculationSettings);
 
 function updateConsumableUnitLabels() {
     const unitSelect = document.getElementById('consumable_unit');
