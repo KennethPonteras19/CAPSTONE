@@ -13,6 +13,7 @@ class ConsumableUnit extends Model
         'label',
         'price',
         'stock_multiplier',
+        'is_bulk',
         'is_active',
         'sort_order',
     ];
@@ -20,6 +21,7 @@ class ConsumableUnit extends Model
     protected $casts = [
         'price' => 'decimal:2',
         'stock_multiplier' => 'decimal:6',
+        'is_bulk' => 'boolean',
         'is_active' => 'boolean',
         'sort_order' => 'integer',
     ];

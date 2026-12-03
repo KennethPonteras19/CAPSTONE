@@ -60,6 +60,8 @@ class CustomerOrderService
             'is_customizable' => (bool) $consumable->is_customizable,
             'calculation_type' => $consumable->calculation_type ?: 'manual',
             'calculation_output_unit' => $consumable->calculation_output_unit,
+            'calculation_fields' => $consumable->calculation_fields ?: [],
+            'calculation_defaults' => $consumable->calculation_defaults ?: [],
             'selling_units' => $units,
             'image_url' => null,
         ];
@@ -600,6 +602,7 @@ class CustomerOrderService
             'label' => $unit->label,
             'price' => (float) $unit->price,
             'stock_multiplier' => (float) $unit->stock_multiplier,
+            'is_bulk' => (bool) $unit->is_bulk,
         ])->values()->all();
         if ($units) {
             return $units;
@@ -607,7 +610,7 @@ class CustomerOrderService
 
         $units = [[
             'code' => 'unit', 'label' => $consumable->unit ?: 'unit',
-            'price' => (float) $consumable->price, 'stock_multiplier' => 1,
+            'price' => (float) $consumable->price, 'stock_multiplier' => 1, 'is_bulk' => false,
         ]];
         return $units;
     }
@@ -637,8 +640,13 @@ class CustomerOrderService
         if (! is_array($measurements)) {
             $this->fail('Enter the requested measurements for this item.');
         }
-        $number = function (string $key) use ($measurements): float {
-            $value = $measurements[$key] ?? null;
+        $definitions = $this->calculationDefinitions($stockItem->calculation_type);
+        $defaults = array_merge($definitions['defaults'], $stockItem->calculation_defaults ?: []);
+        $editable = $stockItem->calculation_fields ?: array_keys($definitions['defaults']);
+        $number = function (string $key) use ($measurements, $defaults, $editable): float {
+            $value = array_key_exists($key, $measurements)
+                ? $measurements[$key]
+                : (! in_array($key, $editable, true) ? ($defaults[$key] ?? null) : null);
             if (! is_numeric($value) || (float) $value <= 0 || (float) $value > 1000000) {
                 $this->fail('All measurements must be positive and within the allowed range.');
             }
@@ -655,6 +663,17 @@ class CustomerOrderService
             $this->fail('The requested measurements produce an invalid quantity.');
         }
         return round($quantity, 3);
+    }
+
+    private function calculationDefinitions(?string $type): array
+    {
+        return match ($type) {
+            'wood_board_feet' => ['defaults' => ['length' => 10, 'width' => 2, 'thickness' => 1]],
+            'volume' => ['defaults' => ['length' => 1, 'width' => 1, 'depth' => 1]],
+            'area' => ['defaults' => ['length' => 1, 'width' => 1]],
+            'roofing_sheets' => ['defaults' => ['roof_length' => 5, 'slope_length' => 4, 'sheet_coverage' => 1.8, 'waste_percentage' => 10]],
+            default => ['defaults' => []],
+        };
     }
 
     private function saleUnitLabel(Product|Consumable|null $stockItem, string $saleUnit): string

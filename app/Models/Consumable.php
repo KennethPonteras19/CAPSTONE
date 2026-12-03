@@ -17,6 +17,8 @@ class Consumable extends Model
         'calculation_type',
         'calculation_divisor',
         'calculation_output_unit',
+        'calculation_fields',
+        'calculation_defaults',
         'is_active',
         'is_customizable',
     ];
@@ -27,6 +29,8 @@ class Consumable extends Model
         'minimum_stock' => 'decimal:3',
         'price' => 'decimal:2',
         'calculation_divisor' => 'decimal:3',
+        'calculation_fields' => 'array',
+        'calculation_defaults' => 'array',
         'is_active' => 'boolean',
         'is_customizable' => 'boolean',
     ];
