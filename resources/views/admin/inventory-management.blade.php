@@ -519,6 +519,21 @@
                     <input type="number" name="price" id="consumable_price" min="0" step="0.01" value="0" required>
                 </div>
             </div>
+            <div class="consumable-form-group" style="border:1px solid #d7e8dc;background:#f8fcf9;border-radius:10px;padding:14px;">
+                <label for="consumable_calculation_type">Calculation Method</label>
+                <select name="calculation_type" id="consumable_calculation_type" required>
+                    <option value="manual">Manual quantity × price</option>
+                    <option value="wood_board_feet">Wood / lumber — board feet</option>
+                    <option value="volume">Sand, gravel, cement — cubic volume</option>
+                    <option value="roofing_sheets">Roofing sheets — area ÷ sheet coverage</option>
+                    <option value="area">Tiles, paint, flooring — area</option>
+                </select>
+                <small>Choose how the customer’s requested amount is priced.</small>
+            </div>
+            <label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0;">
+                <input type="checkbox" name="is_customizable" id="consumable_is_customizable" value="1" style="margin-top:3px;">
+                <span><strong>Allow customer measurements</strong><small style="display:block;color:#66756a;">Customers can enter dimensions when ordering. Leave unchecked for a fixed store-defined item.</small></span>
+            </label>
             <div class="consumable-form-group">
                 <label for="consumable_truck_load_quantity" id="consumableTruckLoadQuantityLabel">Units per Truck Load</label>
                 <input type="number" name="truck_load_quantity" id="consumable_truck_load_quantity"
@@ -591,6 +606,8 @@ function openAddConsumableForm() {
     document.getElementById('consumable_stock').value = '0';
     document.getElementById('consumable_minimum_stock').value = '0';
     document.getElementById('consumable_price').value = '0';
+    document.getElementById('consumable_calculation_type').value = 'manual';
+    document.getElementById('consumable_is_customizable').checked = false;
     document.getElementById('consumable_truck_load_price').value = '';
     document.getElementById('consumable_truck_load_quantity').value = '';
 
@@ -618,6 +635,8 @@ function openEditConsumableForm(consumable) {
     document.getElementById('consumable_stock').value = consumable.stock ?? '0';
     document.getElementById('consumable_minimum_stock').value = consumable.minimum_stock ?? '0';
     document.getElementById('consumable_price').value = consumable.price ?? '0';
+    document.getElementById('consumable_calculation_type').value = consumable.calculation_type ?? 'manual';
+    document.getElementById('consumable_is_customizable').checked = Boolean(consumable.is_customizable);
     document.getElementById('consumable_truck_load_price').value = consumable.truck_load_price ?? '';
     document.getElementById('consumable_truck_load_quantity').value = consumable.truck_load_quantity ?? '';
 

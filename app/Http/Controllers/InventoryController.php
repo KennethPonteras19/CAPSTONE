@@ -88,6 +88,7 @@ class InventoryController extends Controller
             ->orderBy('name')->get(['id', 'name', 'brand', 'stock', 'stock_unit', 'reserved_stock']);
         $lossConsumables = $consumables->filter(fn (Consumable $item) => $item->stock > $item->reserved_stock)->sortBy('name');
 
+
         /*
         |--------------------------------------------------------------------------
         | RETURN INVENTORY VIEW

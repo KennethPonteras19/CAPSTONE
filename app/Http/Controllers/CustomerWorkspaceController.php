@@ -93,6 +93,8 @@ class CustomerWorkspaceController extends Controller
             'items.*.product_id' => ['nullable', 'integer', 'min:1'],
             'items.*.sale_unit' => ['nullable', Rule::in(['unit', 'truck_load'])],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
+            'items.*.custom_measurements' => ['nullable', 'array', 'max:10'],
+            'items.*.custom_measurements.*' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
 
         $this->orderWorkflow->expireStockReservations();
@@ -305,6 +307,8 @@ class CustomerWorkspaceController extends Controller
             'items.*.sale_unit' => ['nullable', Rule::in(['unit', 'truck_load'])],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
             'items.*.expected_price' => ['required', 'numeric', 'min:0', 'max:99999999', 'decimal:0,2'],
+            'items.*.custom_measurements' => ['nullable', 'array', 'max:10'],
+            'items.*.custom_measurements.*' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ], ['privacy_acknowledged.accepted' => 'Acknowledge the privacy notice before placing your order.']);
         $order = $service->checkout($request->user('customer'), $data, $this->orderWorkflow);
 
