@@ -662,14 +662,8 @@ function updateConsumableUnitLabels() {
     document.getElementById('consumableStockLabel').textContent = `Current Stock (${unitSymbol})`;
     document.getElementById('consumableMinimumStockLabel').textContent = `Minimum Stock (${unitSymbol})`;
     document.getElementById('consumablePriceLabel').textContent = `Price per ${priceUnit}`;
-    document.getElementById('consumableTruckLoadQuantityLabel').textContent = `Units per Truck Load (${unitSymbol})`;
-    document.getElementById('consumableTruckLoadQuantityHelp').textContent =
-        `Enter how many ${priceUnit} fit in one truckload. Required when a truckload price is set.`;
     document.getElementById('consumableUnitHelp').textContent =
         `Stock and price are recorded per ${priceUnit}.`;
-    document.querySelectorAll('.selling-unit-base-label').forEach(label => {
-        label.textContent = `Base ${priceUnit}`;
-    });
 }
 
 let sellingUnitIndex = 0;
@@ -677,7 +671,7 @@ let sellingUnitIndex = 0;
 function sellingUnitRow(unit = {}, index = sellingUnitIndex++) {
     const row = document.createElement('div');
     row.className = 'selling-unit-row';
-    row.innerHTML = `<input name="selling_units[${index}][code]" value="${escapeHtml(unit.code || '')}" placeholder="Code (kg, m3, truckload)" required>
+    row.innerHTML = `<input name="selling_units[${index}][code]" value="${escapeHtml(unit.code || '')}" placeholder="Code (kg, m3, bag)" required>
         <input name="selling_units[${index}][label]" value="${escapeHtml(unit.label || '')}" placeholder="Customer label" required>
         <input name="selling_units[${index}][price]" type="number" min="0" step="0.01" value="${unit.price ?? ''}" placeholder="Price" required>
         <input name="selling_units[${index}][stock_multiplier]" type="number" min="0.000001" step="0.000001" value="${unit.stock_multiplier ?? 1}" placeholder="Base units used" required>

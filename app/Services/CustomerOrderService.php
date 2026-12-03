@@ -45,8 +45,7 @@ class CustomerOrderService
             'subcategory' => $product->category_group ? $product->category : null,
             'price' => (float) $product->price, 'stock' => $product->availableStock(),
             'price_pending' => $product->isPricePending(),
-            'unit' => $product->stock_unit ?: 'piece', 'truck_load_price' => null,
-            'truck_load_quantity' => null, 'image_url' => $imageUrl];
+            'unit' => $product->stock_unit ?: 'piece', 'image_url' => $imageUrl];
     }
 
     public function consumable(Consumable $consumable): array
@@ -58,8 +57,6 @@ class CustomerOrderService
             'name' => $consumable->name, 'category' => $consumable->category ?: 'Consumables',
             'price' => (float) $consumable->price, 'stock' => $consumable->availableStock(),
             'unit' => $consumable->unit ?: 'pcs',
-            'truck_load_price' => $consumable->truck_load_price === null ? null : (float) $consumable->truck_load_price,
-            'truck_load_quantity' => $consumable->truck_load_quantity === null ? null : (float) $consumable->truck_load_quantity,
             'is_customizable' => (bool) $consumable->is_customizable,
             'calculation_type' => $consumable->calculation_type ?: 'manual',
             'calculation_output_unit' => $consumable->calculation_output_unit,
@@ -277,7 +274,7 @@ class CustomerOrderService
                 ? ($type === 'product' ? $this->product($stockItem) : $this->consumable($stockItem))
                 : ['id' => $id, 'item_type' => $type, 'name' => 'Unavailable item', 'category' => 'Others',
                     'price' => 0, 'stock' => 0, 'unit' => $type === 'consumable' ? 'pcs' : 'piece',
-                    'truck_load_price' => null, 'truck_load_quantity' => null, 'image_url' => null];
+                    'image_url' => null];
             $saleUnit = $item['sale_unit'] ?? 'unit';
             $otherUsage = collect($cart->items)
                 ->filter(function (array $other) use ($item, $type, $id): bool {
@@ -295,7 +292,6 @@ class CustomerOrderService
                 'unit' => $unit,
                 'stock' => $this->saleQuantity($stockItem, $saleUnit, $remainingStock),
                 'sale_unit' => $saleUnit,
-                'unit_is_whole' => ($this->saleUnitDefinition($stockItem, $saleUnit)['code'] ?? '') === 'truckload',
                 'quantity' => (float) $item['quantity'],
                 'custom_measurements' => $item['custom_measurements'] ?? null,
             ]);
@@ -347,7 +343,7 @@ class CustomerOrderService
                 if (! $unitDefinition || ($type !== 'consumable' && $saleUnit !== 'unit')) {
                     $this->fail('The selected sale unit is invalid.');
                 }
-                $wholeUnits = $type === 'product' || ($unitDefinition['code'] ?? '') === 'truckload';
+                $wholeUnits = $type === 'product';
                 if ($wholeUnits && $quantity !== (float) (int) $quantity) {
                     $this->fail('Products are sold in whole units.');
                 }
@@ -365,9 +361,6 @@ class CustomerOrderService
                 }
                 $cartItem = [
                     'item_type' => $type, 'item_id' => $id, 'quantity' => $quantity, 'sale_unit' => $saleUnit,
-                    'truck_load_quantity' => $saleUnit === 'truck_load'
-                        ? (float) ($unitDefinition['stock_multiplier'] ?? $previousItem['truck_load_quantity'] ?? 0)
-                        : ($previousItem['truck_load_quantity'] ?? null),
                     'sale_unit_multiplier' => $unitDefinition['stock_multiplier'] ?? 1,
                     'custom_measurements' => $customQuantity !== null ? $item['custom_measurements'] : null,
                     'calculated_quantity' => $customQuantity,
@@ -439,7 +432,7 @@ class CustomerOrderService
                 $currentQuantity = (float) ($items->get($itemKey)['quantity'] ?? 0);
                 $requested = (float) $selection['quantity'];
                 $added = min($requested, $this->saleQuantity($stockItem, $saleUnit, $remaining), max(0, 1000000 - $currentQuantity));
-                if ($type === 'product' || ($unitDefinition['code'] ?? '') === 'truckload') {
+                if ($type === 'product') {
                     $added = floor($added);
                 }
                 $adjusted = $adjusted || $added < $requested;
@@ -501,7 +494,7 @@ class CustomerOrderService
                 $unitDefinition = $this->saleUnitDefinition($stockItem, $saleUnit);
                 if ($saleUnit !== 'unit'
                     && (! $unitDefinition
-                        || abs((float) ($item['sale_unit_multiplier'] ?? $item['truck_load_quantity'] ?? 0) - (float) $unitDefinition['stock_multiplier']) > 0.0005)) {
+                        || abs((float) ($item['sale_unit_multiplier'] ?? 0) - (float) $unitDefinition['stock_multiplier']) > 0.0005)) {
                     $this->fail('Selling unit details changed. Return to your cart, update it, and review the current order.');
                 }
                 $customQuantity = $this->customQuantity($stockItem, $item['custom_measurements'] ?? null);
@@ -514,7 +507,7 @@ class CustomerOrderService
                 if ($price < 0) {
                     $this->fail('A product price is invalid. Please contact the store.');
                 }
-                if (($type === 'product' || ($unitDefinition['code'] ?? '') === 'truckload')
+                if ($type === 'product'
                     && (float) $item['quantity'] !== (float) (int) $item['quantity']) {
                     $this->fail('Products are sold in whole units.');
                 }
@@ -587,12 +580,6 @@ class CustomerOrderService
         throw ValidationException::withMessages(['order' => $message]);
     }
 
-    private function hasTruckloadOption(mixed $stockItem): bool
-    {
-        return $stockItem instanceof Consumable
-            && collect($this->sellingUnits($stockItem))->contains(fn (array $unit): bool => $unit['code'] === 'truckload');
-    }
-
     private function salePrice(Product|Consumable $stockItem, string $saleUnit): float
     {
         return (float) ($this->saleUnitDefinition($stockItem, $saleUnit)['price'] ?? $stockItem->price);
@@ -622,21 +609,12 @@ class CustomerOrderService
             'code' => 'unit', 'label' => $consumable->unit ?: 'unit',
             'price' => (float) $consumable->price, 'stock_multiplier' => 1,
         ]];
-        if ($consumable->truck_load_price !== null && $consumable->truck_load_quantity !== null) {
-            $units[] = [
-                'code' => 'truckload', 'label' => 'Truckload',
-                'price' => (float) $consumable->truck_load_price,
-                'stock_multiplier' => (float) $consumable->truck_load_quantity,
-            ];
-        }
-
         return $units;
     }
 
     private function saleUnitDefinition(Product|Consumable|null $stockItem, string $saleUnit): ?array
     {
         if ($stockItem instanceof Consumable) {
-            $saleUnit = $saleUnit === 'truck_load' ? 'truckload' : $saleUnit;
             if ($saleUnit === 'unit') {
                 return ['code' => 'unit', 'label' => $stockItem->unit ?: 'unit', 'price' => (float) $stockItem->price, 'stock_multiplier' => 1];
             }
@@ -644,7 +622,7 @@ class CustomerOrderService
         }
 
         return $saleUnit === 'unit'
-            ? ['code' => 'unit', 'label' => 'unit', 'price' => (float) ($stockItem?->price ?? 0), 'stock_multiplier' => 1]
+            ? ['code' => 'unit', 'label' => $stockItem?->stock_unit ?: 'piece', 'price' => (float) ($stockItem?->price ?? 0), 'stock_multiplier' => 1]
             : null;
     }
 
@@ -681,10 +659,6 @@ class CustomerOrderService
 
     private function saleUnitLabel(Product|Consumable|null $stockItem, string $saleUnit): string
     {
-        if ($saleUnit === 'truck_load') {
-            return 'truck load';
-        }
-
         return $this->saleUnitDefinition($stockItem, $saleUnit)['label']
             ?? ($stockItem instanceof Consumable ? ($stockItem->unit ?: 'pcs') : ($stockItem?->stock_unit ?: 'piece'));
     }
@@ -699,7 +673,7 @@ class CustomerOrderService
         return $stockItem instanceof Product || $multiplier > 1 ? (int) floor($available) : floor($available * 1000) / 1000;
     }
 
-    private function stockUsage(array $item, Product|Consumable|null $stockItem, bool $useSavedTruckloadQuantity = false): float
+    private function stockUsage(array $item, Product|Consumable|null $stockItem, bool $useSavedUnitMultiplier = false): float
     {
         $quantity = (float) ($item['quantity'] ?? 0);
         $customQuantity = $this->customQuantity($stockItem, $item['custom_measurements'] ?? null);
@@ -707,8 +681,8 @@ class CustomerOrderService
             return round($quantity * $customQuantity, 3);
         }
         $saleUnit = $item['sale_unit'] ?? 'unit';
-        $multiplier = $useSavedTruckloadQuantity && $saleUnit === 'truck_load'
-            ? (float) ($item['truck_load_quantity'] ?? 1)
+        $multiplier = $useSavedUnitMultiplier
+            ? (float) ($item['sale_unit_multiplier'] ?? 1)
             : (float) ($this->saleUnitDefinition($stockItem, $saleUnit)['stock_multiplier'] ?? 1);
         return round($quantity * $multiplier, 3);
     }

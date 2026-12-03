@@ -37,19 +37,6 @@ return new class extends Migration
                 'updated_at' => now(),
             ]);
 
-            if ($consumable->truck_load_price !== null && $consumable->truck_load_quantity !== null) {
-                DB::table('consumable_units')->insert([
-                    'consumable_id' => $consumable->id,
-                    'code' => 'truckload',
-                    'label' => 'Truckload',
-                    'price' => $consumable->truck_load_price,
-                    'stock_multiplier' => $consumable->truck_load_quantity,
-                    'is_active' => 1,
-                    'sort_order' => 1,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
         });
     }
 
