@@ -120,9 +120,9 @@ class ConsumableController extends Controller
                     'area' => 'square meters', 'dimensions' => $validated['calculation_output_unit'] ?? null, default => null,
                 },
                 'is_customizable' => (bool) ($validated['is_customizable'] ?? false),
-                'category' => null,
-                'truck_load_price' => null,
-                'truck_load_quantity' => null,
+                'category' => $validated['category'] ?? null,
+                'truck_load_price' => $validated['truck_load_price'] ?? null,
+                'truck_load_quantity' => $validated['truck_load_quantity'] ?? null,
             ]);
         });
 

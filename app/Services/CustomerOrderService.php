@@ -58,6 +58,9 @@ class CustomerOrderService
             'unit' => $consumable->unit ?: 'pcs',
             'truck_load_price' => $consumable->truck_load_price === null ? null : (float) $consumable->truck_load_price,
             'truck_load_quantity' => $consumable->truck_load_quantity === null ? null : (float) $consumable->truck_load_quantity,
+            'truck_load_unit_price' => $consumable->truck_load_price !== null && (float) $consumable->truck_load_quantity > 0
+                ? round((float) $consumable->truck_load_price / (float) $consumable->truck_load_quantity, 2)
+                : null,
             'is_customizable' => (bool) $consumable->is_customizable,
             'calculation_type' => $consumable->calculation_type ?: 'manual',
             'calculation_output_unit' => $consumable->calculation_output_unit,
@@ -339,8 +342,8 @@ class CustomerOrderService
                 if ($customQuantity !== null && $saleUnit !== 'unit') {
                     $this->fail('Custom measurements must use the regular unit price.');
                 }
-                if (! in_array($saleUnit, ['unit', 'truck_load'], true)
-                    || ($saleUnit === 'truck_load' && $type !== 'consumable')) {
+                if (! in_array($saleUnit, ['unit', 'truck_load', 'mixed'], true)
+                    || (in_array($saleUnit, ['truck_load', 'mixed'], true) && $type !== 'consumable')) {
                     $this->fail('The selected sale unit is invalid.');
                 }
                 $wholeUnits = $type === 'product' || $saleUnit === 'truck_load';
@@ -350,8 +353,8 @@ class CustomerOrderService
                 $referenceKey = $type.':'.$id;
                 $previousItem = $previous->get($key);
                 $increasing = $quantity > (float) ($previousItem['quantity'] ?? 0);
-                $truckloadAvailable = $saleUnit === 'truck_load' && $this->hasTruckloadOption($stockItem);
-                if ($saleUnit === 'truck_load' && $increasing && ! $truckloadAvailable) {
+                $truckloadAvailable = in_array($saleUnit, ['truck_load', 'mixed'], true) && $this->hasTruckloadOption($stockItem);
+                if (in_array($saleUnit, ['truck_load', 'mixed'], true) && $increasing && ! $truckloadAvailable) {
                     $this->fail('Truckload ordering is not available for this item. Reload the catalog and review your cart.');
                 }
                 // Always allow removing/reducing stale lines. Otherwise two
@@ -421,7 +424,7 @@ class CustomerOrderService
                 $stockItem = $inventory[$type]->get($id);
                 $saleUnit = $selection['sale_unit'] ?? 'unit';
                 $itemKey = $this->cartKey($selection);
-                if (! $stockItem || ($saleUnit === 'truck_load' && ! $this->hasTruckloadOption($stockItem))
+                if (! $stockItem || (in_array($saleUnit, ['truck_load', 'mixed'], true) && ! $this->hasTruckloadOption($stockItem))
                     || (! $items->has($itemKey) && $items->count() >= 100)) {
                     $adjusted = true;
                     continue;
@@ -492,7 +495,7 @@ class CustomerOrderService
                 if (! $stockItem || ! $expectedItem) {
                     $this->fail('An item is unavailable or has insufficient stock. Return to your cart and review it.');
                 }
-                if ($saleUnit === 'truck_load'
+                if (in_array($saleUnit, ['truck_load', 'mixed'], true)
                     && (! $this->hasTruckloadOption($stockItem)
                         || abs((float) ($item['truck_load_quantity'] ?? 0) - (float) $stockItem->truck_load_quantity) > 0.0005)) {
                     $this->fail('Truckload details changed. Return to your cart, update it, and review the current order.');
@@ -599,7 +602,19 @@ class CustomerOrderService
     {
         $customQuantity = $this->customQuantity($stockItem, $item['custom_measurements'] ?? null);
 
-        return $customQuantity === null ? $this->salePrice($stockItem, $saleUnit) : $customQuantity * (float) $stockItem->price;
+        if ($customQuantity !== null) {
+            return $customQuantity * (float) $stockItem->price;
+        }
+        if ($saleUnit !== 'mixed') {
+            return $this->salePrice($stockItem, $saleUnit);
+        }
+
+        $quantity = (float) ($item['quantity'] ?? 0);
+        $perTruckload = (float) $stockItem->truck_load_quantity;
+        $fullTruckloads = floor(($quantity + 0.0000001) / $perTruckload);
+        $remainder = round($quantity - ($fullTruckloads * $perTruckload), 3);
+
+        return ($fullTruckloads * (float) $stockItem->truck_load_price) + ($remainder * (float) $stockItem->price);
     }
 
     private function customQuantity(Product|Consumable|null $stockItem, mixed $measurements): ?float
@@ -637,6 +652,9 @@ class CustomerOrderService
     {
         if ($saleUnit === 'truck_load') {
             return 'truck load';
+        }
+        if ($saleUnit === 'mixed') {
+            return $stockItem instanceof Consumable ? ($stockItem->unit ?: 'pcs').' with truckloads' : 'unit';
         }
 
         return $stockItem instanceof Consumable

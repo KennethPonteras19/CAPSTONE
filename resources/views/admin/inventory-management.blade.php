@@ -515,7 +515,7 @@
                     <input type="number" name="minimum_stock" id="consumable_minimum_stock" min="0" step="0.001" value="0" required>
                 </div>
                 <div class="consumable-form-group">
-                    <label for="consumable_price" id="consumablePriceLabel">Price per pcs</label>
+                    <label for="consumable_price" id="consumablePriceLabel">Base unit price per pcs</label>
                     <input type="number" name="price" id="consumable_price" min="0" step="0.01" value="0" required>
                 </div>
             </div>
@@ -535,17 +535,18 @@
                 <span><strong>Allow customer measurements</strong><small style="display:block;color:#66756a;">Customers can enter dimensions when ordering. Leave unchecked for a fixed store-defined item.</small></span>
             </label>
             <div class="consumable-form-group">
-                <label for="consumable_truck_load_quantity" id="consumableTruckLoadQuantityLabel">Units per Truck Load</label>
+                <label for="consumable_truck_load_quantity" id="consumableTruckLoadQuantityLabel">Base units per truckload</label>
                 <input type="number" name="truck_load_quantity" id="consumable_truck_load_quantity"
                     min="0.001" max="1000000" step="0.001" placeholder="Example: 100">
-                <small id="consumableTruckLoadQuantityHelp">Required together with a truckload price. The quantity is in the selected unit.</small>
+                <small id="consumableTruckLoadQuantityHelp">This defines how much stock one truckload consumes. Required together with a truckload price.</small>
             </div>
             <div class="consumable-form-group">
-                <label for="consumable_truck_load_price">Truck Load Price (optional)</label>
+                <label for="consumable_truck_load_price">Truckload package price (optional)</label>
                 <input type="number" name="truck_load_price" id="consumable_truck_load_price"
                     min="0" step="0.01" placeholder="Price for one truckload">
-                <small>Customers can order by truckload when both truckload fields are set.</small>
+                <small>Customers may choose a complete truckload at this package price. Partial quantities use the base unit price.</small>
             </div>
+            <p id="consumableTruckloadComparison" role="status" aria-live="polite" style="margin:0 0 15px;color:#53645a;font-size:13px;"></p>
             <p id="consumableUnitHelp" role="status" aria-live="polite" style="margin:0 0 15px;color:#666;font-size:13px;">
                 Stock and price are recorded per pcs.
             </p>
@@ -655,16 +656,40 @@ function updateConsumableUnitLabels() {
 
     document.getElementById('consumableStockLabel').textContent = `Current Stock (${unitSymbol})`;
     document.getElementById('consumableMinimumStockLabel').textContent = `Minimum Stock (${unitSymbol})`;
-    document.getElementById('consumablePriceLabel').textContent = `Price per ${priceUnit}`;
-    document.getElementById('consumableTruckLoadQuantityLabel').textContent = `Units per Truck Load (${unitSymbol})`;
+    document.getElementById('consumablePriceLabel').textContent = `Base unit price per ${priceUnit}`;
+    document.getElementById('consumableTruckLoadQuantityLabel').textContent = `Base units per truckload (${unitSymbol})`;
     document.getElementById('consumableTruckLoadQuantityHelp').textContent =
-        `Enter how many ${priceUnit} fit in one truckload. Required when a truckload price is set.`;
+        `Enter how many ${priceUnit} are included in one truckload. Required when a truckload price is set.`;
     document.getElementById('consumableUnitHelp').textContent =
-        `Stock and price are recorded per ${priceUnit}.`;
+        `Stock and the base price are recorded per ${priceUnit}. A truckload is a separate package price.`;
+    updateConsumableTruckloadComparison();
+}
+
+function updateConsumableTruckloadComparison() {
+    const basePrice = Number(document.getElementById('consumable_price').value);
+    const truckPrice = Number(document.getElementById('consumable_truck_load_price').value);
+    const truckQuantity = Number(document.getElementById('consumable_truck_load_quantity').value);
+    const unitSelect = document.getElementById('consumable_unit');
+    const selectedOption = unitSelect.options[unitSelect.selectedIndex];
+    const priceUnit = selectedOption?.dataset.priceUnit || selectedOption?.text || unitSelect.value;
+    const comparison = document.getElementById('consumableTruckloadComparison');
+    if (!(basePrice >= 0) || !(truckPrice >= 0) || !(truckQuantity > 0)) {
+        comparison.textContent = 'Enter both truckload fields to preview the effective truckload unit price.';
+        return;
+    }
+    const effectiveUnitPrice = truckPrice / truckQuantity;
+    const difference = effectiveUnitPrice - basePrice;
+    const relation = Math.abs(difference) < 0.005
+        ? 'the same as'
+        : difference < 0 ? 'lower than' : 'higher than';
+    comparison.textContent = `Preview: ₱${truckPrice.toFixed(2)} ÷ ${truckQuantity} ${priceUnit} = ₱${effectiveUnitPrice.toFixed(2)} per ${priceUnit}, ${relation} the base price.`;
 }
 
 document.getElementById('consumable_unit').addEventListener('input', updateConsumableUnitLabels);
 document.getElementById('consumable_unit').addEventListener('change', updateConsumableUnitLabels);
+document.getElementById('consumable_price').addEventListener('input', updateConsumableTruckloadComparison);
+document.getElementById('consumable_truck_load_price').addEventListener('input', updateConsumableTruckloadComparison);
+document.getElementById('consumable_truck_load_quantity').addEventListener('input', updateConsumableTruckloadComparison);
 
 function filterConsumables(value) {
     const terms = ProductSearch.terms(value);
