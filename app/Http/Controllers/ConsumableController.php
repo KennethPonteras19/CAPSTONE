@@ -64,7 +64,7 @@ class ConsumableController extends Controller
             },
 
             'is_active' => true,
-            'is_customizable' => (bool) ($validated['is_customizable'] ?? false),
+            'is_customizable' => ($validated['calculation_type'] ?? 'manual') !== 'manual',
         ]);
         $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
 
@@ -113,16 +113,16 @@ class ConsumableController extends Controller
         DB::transaction(function () use ($id, $validated) {
             $consumable = Consumable::lockForUpdate()->findOrFail($id);
             $type = $validated['calculation_type'] ?? 'manual';
-            $consumable->update($validated + [
+            $consumable->update(array_merge($validated, [
                 'calculation_type' => $type,
                 'calculation_divisor' => $type === 'wood_board_feet' ? 12 : ($type === 'dimensions' ? ($validated['calculation_divisor'] ?? null) : null),
                 'calculation_output_unit' => match ($type) {
                     'wood_board_feet' => 'board feet', 'volume' => 'cubic meters', 'roofing_sheets' => 'sheets',
                     'area' => 'square meters', 'dimensions' => $validated['calculation_output_unit'] ?? null, default => null,
                 },
-                'is_customizable' => (bool) ($validated['is_customizable'] ?? false),
+                'is_customizable' => $type !== 'manual',
                 'category' => $validated['category'] ?? null,
-            ]);
+            ]));
             $this->syncSellingUnits($consumable, $validated['selling_units'] ?? null);
         });
 
