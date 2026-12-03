@@ -71,6 +71,14 @@
         .consumable-form-group input:focus, .consumable-form-group select:focus {
             outline:none; border-color:#007bff;
         }
+        .selling-units-card { border:1px solid #d7e8dc; background:#f8fcf9; border-radius:10px; padding:14px; }
+        .selling-units-heading { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:12px; }
+        .selling-units-heading label { margin-bottom:4px; }
+        .selling-units-heading small, .selling-units-card > small { display:block; color:#66756a; font-size:12px; }
+        .add-selling-unit-btn { border:0; background:#21733a; color:#fff; border-radius:6px; padding:8px 10px; cursor:pointer; white-space:nowrap; }
+        .selling-unit-row { display:grid; grid-template-columns:1fr 1.2fr .8fr 1fr auto; gap:7px; margin-bottom:8px; align-items:center; }
+        .selling-unit-row input { min-width:0; }
+        .remove-selling-unit-btn { border:0; color:#b42318; background:#fee4e2; border-radius:6px; font-size:20px; width:34px; height:34px; cursor:pointer; }
         .consumable-form-row {
             display:grid; grid-template-columns:1fr 1fr; gap:15px;
         }
@@ -130,6 +138,7 @@
         .alert-error { background:#f8d7da; color:#721c24; }
         @media(max-width:700px) {
             .consumable-form-row { grid-template-columns:1fr; }
+            .selling-unit-row { grid-template-columns:1fr 1fr; }
             .consumable-section-header {
                 flex-direction:column; align-items:stretch;
             }
@@ -515,7 +524,7 @@
                     <input type="number" name="minimum_stock" id="consumable_minimum_stock" min="0" step="0.001" value="0" required>
                 </div>
                 <div class="consumable-form-group">
-                    <label for="consumable_price" id="consumablePriceLabel">Base unit price per pcs</label>
+                    <label for="consumable_price" id="consumablePriceLabel">Price per pcs</label>
                     <input type="number" name="price" id="consumable_price" min="0" step="0.01" value="0" required>
                 </div>
             </div>
@@ -534,19 +543,17 @@
                 <input type="checkbox" name="is_customizable" id="consumable_is_customizable" value="1" style="margin-top:3px;">
                 <span><strong>Allow customer measurements</strong><small style="display:block;color:#66756a;">Customers can enter dimensions when ordering. Leave unchecked for a fixed store-defined item.</small></span>
             </label>
-            <div class="consumable-form-group">
-                <label for="consumable_truck_load_quantity" id="consumableTruckLoadQuantityLabel">Base units per truckload</label>
-                <input type="number" name="truck_load_quantity" id="consumable_truck_load_quantity"
-                    min="0.001" max="1000000" step="0.001" placeholder="Example: 100">
-                <small id="consumableTruckLoadQuantityHelp">This defines how much stock one truckload consumes. Required together with a truckload price.</small>
+            <div class="consumable-form-group selling-units-card">
+                <div class="selling-units-heading">
+                    <div>
+                        <label>Customer selling units</label>
+                        <small>Add one or more ways customers can buy this consumable. Each unit has its own price and stock conversion.</small>
+                    </div>
+                    <button type="button" class="add-selling-unit-btn" onclick="addSellingUnitRow()"><i class="fa-solid fa-plus"></i> Add unit</button>
+                </div>
+                <div id="sellingUnitsRows"></div>
+                <small id="sellingUnitsHelp">The inventory unit is automatically included with a conversion of 1.</small>
             </div>
-            <div class="consumable-form-group">
-                <label for="consumable_truck_load_price">Truckload package price (optional)</label>
-                <input type="number" name="truck_load_price" id="consumable_truck_load_price"
-                    min="0" step="0.01" placeholder="Price for one truckload">
-                <small>Customers may choose a complete truckload at this package price. Partial quantities use the base unit price.</small>
-            </div>
-            <p id="consumableTruckloadComparison" role="status" aria-live="polite" style="margin:0 0 15px;color:#53645a;font-size:13px;"></p>
             <p id="consumableUnitHelp" role="status" aria-live="polite" style="margin:0 0 15px;color:#666;font-size:13px;">
                 Stock and price are recorded per pcs.
             </p>
@@ -609,8 +616,7 @@ function openAddConsumableForm() {
     document.getElementById('consumable_price').value = '0';
     document.getElementById('consumable_calculation_type').value = 'manual';
     document.getElementById('consumable_is_customizable').checked = false;
-    document.getElementById('consumable_truck_load_price').value = '';
-    document.getElementById('consumable_truck_load_quantity').value = '';
+    resetSellingUnits();
 
     modal.style.display = 'flex';
 }
@@ -638,8 +644,7 @@ function openEditConsumableForm(consumable) {
     document.getElementById('consumable_price').value = consumable.price ?? '0';
     document.getElementById('consumable_calculation_type').value = consumable.calculation_type ?? 'manual';
     document.getElementById('consumable_is_customizable').checked = Boolean(consumable.is_customizable);
-    document.getElementById('consumable_truck_load_price').value = consumable.truck_load_price ?? '';
-    document.getElementById('consumable_truck_load_quantity').value = consumable.truck_load_quantity ?? '';
+    setSellingUnits(consumable.selling_units || []);
 
     modal.style.display = 'flex';
 }
@@ -656,40 +661,57 @@ function updateConsumableUnitLabels() {
 
     document.getElementById('consumableStockLabel').textContent = `Current Stock (${unitSymbol})`;
     document.getElementById('consumableMinimumStockLabel').textContent = `Minimum Stock (${unitSymbol})`;
-    document.getElementById('consumablePriceLabel').textContent = `Base unit price per ${priceUnit}`;
-    document.getElementById('consumableTruckLoadQuantityLabel').textContent = `Base units per truckload (${unitSymbol})`;
+    document.getElementById('consumablePriceLabel').textContent = `Price per ${priceUnit}`;
+    document.getElementById('consumableTruckLoadQuantityLabel').textContent = `Units per Truck Load (${unitSymbol})`;
     document.getElementById('consumableTruckLoadQuantityHelp').textContent =
-        `Enter how many ${priceUnit} are included in one truckload. Required when a truckload price is set.`;
+        `Enter how many ${priceUnit} fit in one truckload. Required when a truckload price is set.`;
     document.getElementById('consumableUnitHelp').textContent =
-        `Stock and the base price are recorded per ${priceUnit}. A truckload is a separate package price.`;
-    updateConsumableTruckloadComparison();
+        `Stock and price are recorded per ${priceUnit}.`;
+    document.querySelectorAll('.selling-unit-base-label').forEach(label => {
+        label.textContent = `Base ${priceUnit}`;
+    });
 }
 
-function updateConsumableTruckloadComparison() {
-    const basePrice = Number(document.getElementById('consumable_price').value);
-    const truckPrice = Number(document.getElementById('consumable_truck_load_price').value);
-    const truckQuantity = Number(document.getElementById('consumable_truck_load_quantity').value);
-    const unitSelect = document.getElementById('consumable_unit');
-    const selectedOption = unitSelect.options[unitSelect.selectedIndex];
-    const priceUnit = selectedOption?.dataset.priceUnit || selectedOption?.text || unitSelect.value;
-    const comparison = document.getElementById('consumableTruckloadComparison');
-    if (!(basePrice >= 0) || !(truckPrice >= 0) || !(truckQuantity > 0)) {
-        comparison.textContent = 'Enter both truckload fields to preview the effective truckload unit price.';
-        return;
-    }
-    const effectiveUnitPrice = truckPrice / truckQuantity;
-    const difference = effectiveUnitPrice - basePrice;
-    const relation = Math.abs(difference) < 0.005
-        ? 'the same as'
-        : difference < 0 ? 'lower than' : 'higher than';
-    comparison.textContent = `Preview: ₱${truckPrice.toFixed(2)} ÷ ${truckQuantity} ${priceUnit} = ₱${effectiveUnitPrice.toFixed(2)} per ${priceUnit}, ${relation} the base price.`;
+let sellingUnitIndex = 0;
+
+function sellingUnitRow(unit = {}, index = sellingUnitIndex++) {
+    const row = document.createElement('div');
+    row.className = 'selling-unit-row';
+    row.innerHTML = `<input name="selling_units[${index}][code]" value="${escapeHtml(unit.code || '')}" placeholder="Code (kg, m3, truckload)" required>
+        <input name="selling_units[${index}][label]" value="${escapeHtml(unit.label || '')}" placeholder="Customer label" required>
+        <input name="selling_units[${index}][price]" type="number" min="0" step="0.01" value="${unit.price ?? ''}" placeholder="Price" required>
+        <input name="selling_units[${index}][stock_multiplier]" type="number" min="0.000001" step="0.000001" value="${unit.stock_multiplier ?? 1}" placeholder="Base units used" required>
+        <button type="button" class="remove-selling-unit-btn" title="Remove unit" aria-label="Remove unit">&times;</button>`;
+    row.querySelector('.remove-selling-unit-btn').addEventListener('click', () => {
+        if (document.querySelectorAll('.selling-unit-row').length > 1) row.remove();
+    });
+    return row;
+}
+
+function escapeHtml(value) {
+    return String(value).replace(/[&<>'"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[character]));
+}
+
+function resetSellingUnits() {
+    const rows = document.getElementById('sellingUnitsRows');
+    rows.replaceChildren();
+    sellingUnitIndex = 0;
+    addSellingUnitRow({code: document.getElementById('consumable_unit').value, label: document.getElementById('consumable_unit').value, price: document.getElementById('consumable_price').value || 0, stock_multiplier: 1});
+}
+
+function setSellingUnits(units) {
+    const rows = document.getElementById('sellingUnitsRows');
+    rows.replaceChildren();
+    sellingUnitIndex = 0;
+    (units.length ? units : [{code: document.getElementById('consumable_unit').value, label: document.getElementById('consumable_unit').value, price: document.getElementById('consumable_price').value || 0, stock_multiplier: 1}]).forEach(addSellingUnitRow);
+}
+
+function addSellingUnitRow(unit = {}) {
+    document.getElementById('sellingUnitsRows').appendChild(sellingUnitRow(unit));
 }
 
 document.getElementById('consumable_unit').addEventListener('input', updateConsumableUnitLabels);
 document.getElementById('consumable_unit').addEventListener('change', updateConsumableUnitLabels);
-document.getElementById('consumable_price').addEventListener('input', updateConsumableTruckloadComparison);
-document.getElementById('consumable_truck_load_price').addEventListener('input', updateConsumableTruckloadComparison);
-document.getElementById('consumable_truck_load_quantity').addEventListener('input', updateConsumableTruckloadComparison);
 
 function filterConsumables(value) {
     const terms = ProductSearch.terms(value);

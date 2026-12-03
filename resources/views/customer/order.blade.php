@@ -668,14 +668,30 @@ const addToCartButton = document.getElementById('addToCartButton');
 const quantityError = document.getElementById('quantityError');
 
 function hasTruckloadOption(product) {
-    return product.item_type === 'consumable'
-        && product.truck_load_price !== null
-        && product.truck_load_price !== undefined
-        && Number(product.truck_load_quantity) > 0;
+    return product.item_type === 'consumable' && sellingUnits(product).length > 1;
+}
+
+function sellingUnits(product) {
+    if (product.item_type !== 'consumable') return [{code:'unit', label:product.unit, price:Number(product.price), stock_multiplier:1}];
+    return product.selling_units?.length ? product.selling_units : [
+        {code:'unit', label:product.unit, price:Number(product.price), stock_multiplier:1},
+        ...(product.truck_load_price !== null && Number(product.truck_load_quantity) > 0
+            ? [{code:'truck_load', label:'Truck load', price:Number(product.truck_load_price), stock_multiplier:Number(product.truck_load_quantity)}] : []),
+    ];
+}
+
+function sellingUnit(product, code) {
+    return sellingUnits(product).find(unit => unit.code === code)
+        || sellingUnits(product).find(unit => unit.code === 'unit')
+        || sellingUnits(product)[0];
+}
+
+function sellingUnitIsWhole(product, saleUnit) {
+    return product.item_type !== 'consumable' || saleUnit === 'truck_load' || saleUnit === 'truckload';
 }
 
 function stockPerSaleUnit(product, saleUnit) {
-    return saleUnit === 'truck_load' ? Number(product.truck_load_quantity) : 1;
+    return Number(sellingUnit(product, saleUnit)?.stock_multiplier || 1);
 }
 
 function availableQuantityFor(product, saleUnit = 'unit') {
@@ -689,7 +705,7 @@ function availableQuantityFor(product, saleUnit = 'unit') {
 
 function quantityFromStock(product, saleUnit, remaining) {
     const perSaleUnit = stockPerSaleUnit(product, saleUnit);
-    const available = saleUnit === 'truck_load'
+    const available = sellingUnitIsWhole(product, saleUnit)
         ? Math.floor((remaining + 0.0000001) / perSaleUnit)
         : product.item_type === 'consumable'
             ? Math.floor((remaining + 0.0000001) * 1000) / 1000
@@ -703,19 +719,7 @@ function availableQuantity() {
 }
 
 function salePrice(product, saleUnit) {
-    return saleUnit === 'truck_load' ? Number(product.truck_load_price) : Number(product.price);
-}
-
-function mixedBulkPrice(product, quantity) {
-    const capacity = Number(product.truck_load_quantity);
-    if (!(capacity > 0)) return Number(product.price) * Number(quantity);
-    const fullTruckloads = Math.floor((Number(quantity) + 0.0000001) / capacity);
-    const remainder = Math.round((Number(quantity) - fullTruckloads * capacity) * 1000) / 1000;
-    return fullTruckloads * Number(product.truck_load_price) + remainder * Number(product.price);
-}
-
-function selectedSalePrice(product, saleUnit, quantity = 1) {
-    return saleUnit === 'mixed' ? mixedBulkPrice(product, quantity) : salePrice(product, saleUnit);
+    return Number(sellingUnit(product, saleUnit)?.price ?? product.price);
 }
 
 function customizationDefinition(type) {
@@ -742,7 +746,7 @@ function configureCustomization() {
 function validateQuantity(report = false) {
     const quantity = Number(quantityDisplay.value);
     const maximum = availableQuantity();
-    const wholeUnits = selectedProduct?.item_type !== 'consumable' || selectedSaleUnit === 'truck_load';
+    const wholeUnits = selectedProduct ? sellingUnitIsWhole(selectedProduct, selectedSaleUnit) : false;
     const measurementValues = selectedProduct?.is_customizable ? customMeasurements() : true;
     const valid = quantityDisplay.value.trim() !== '' && Number.isFinite(quantity)
         && quantity >= (wholeUnits ? 1 : 0.001) && quantity <= maximum
@@ -750,7 +754,7 @@ function validateQuantity(report = false) {
         && (wholeUnits || Number(quantity.toFixed(3)) === quantity)
         && Boolean(measurementValues);
     selectedQuantity = valid ? quantity : 0;
-    const unitLabel = selectedSaleUnit === 'truck_load' ? 'truck loads' : selectedProduct?.unit || 'units';
+    const unitLabel = selectedProduct ? (sellingUnit(selectedProduct, selectedSaleUnit)?.label || selectedProduct.unit) : 'units';
     const message = valid ? '' : wholeUnits ? `Enter a whole number of ${unitLabel} between 1 and ${maximum}.` : `Enter a quantity between 0.001 and ${maximum} ${unitLabel}, up to 3 decimal places.`;
     quantityDisplay.setCustomValidity(message);
     quantityDisplay.setAttribute('aria-invalid', String(!valid));
@@ -773,10 +777,10 @@ function variantSelections() {
         const raw = input.value.trim();
         const quantity = raw === '' ? 0 : Number(raw);
         const maximum = availableQuantityFor(product, saleUnit);
-        const wholeUnits = product.item_type !== 'consumable' || saleUnit === 'truck_load';
+        const wholeUnits = sellingUnitIsWhole(product, saleUnit);
         const valid = quantity >= 0 && quantity <= maximum &&
             (wholeUnits ? Number.isInteger(quantity) : Number(quantity.toFixed(3)) === quantity);
-        const unitLabel = saleUnit === 'truck_load' ? 'truck loads' : product.unit;
+        const unitLabel = sellingUnit(product, saleUnit)?.label || product.unit;
         const message = wholeUnits ? `Enter a whole number of ${unitLabel} from 0 to ${maximum}.`
             : `Enter a quantity from 0 to ${maximum} ${unitLabel}, up to 3 decimal places.`;
         input.setCustomValidity(valid ? '' : message);
@@ -829,18 +833,14 @@ function addToOrder(productId, itemType = 'product') {
     quantitySection.hidden = false;
     selectedSaleUnit = 'unit';
     saleUnitSelect.replaceChildren();
-    saleUnitSection.hidden = !hasTruckloadOption(selectedProduct) || Boolean(selectedProduct.is_customizable);
+    saleUnitSection.hidden = !hasTruckloadOption(selectedProduct);
     if (hasTruckloadOption(selectedProduct)) {
-        const unitOption = document.createElement('option');
-        unitOption.value = 'unit';
-        unitOption.textContent = `By ${selectedProduct.unit} · ₱${Number(selectedProduct.price).toFixed(2)}`;
-        const truckLoadOption = document.createElement('option');
-        truckLoadOption.value = 'truck_load';
-        truckLoadOption.textContent = `By truckload · ₱${Number(selectedProduct.truck_load_price).toFixed(2)} package (₱${Number(selectedProduct.truck_load_unit_price).toFixed(2)}/${selectedProduct.unit})`;
-        const mixedOption = document.createElement('option');
-        mixedOption.value = 'mixed';
-        mixedOption.textContent = `Bulk mix · truckloads + remainder at ₱${Number(selectedProduct.price).toFixed(2)}/${selectedProduct.unit}`;
-        saleUnitSelect.append(unitOption, truckLoadOption, mixedOption);
+        sellingUnits(selectedProduct).forEach(unit => {
+            const option = document.createElement('option');
+            option.value = unit.code;
+            option.textContent = `By ${unit.label} · ₱${Number(unit.price).toFixed(2)}`;
+            saleUnitSelect.appendChild(option);
+        });
     }
     variantOptions.hidden = true;
     variantOptions.replaceChildren();
@@ -874,25 +874,22 @@ function configureSaleUnit() {
     if (!selectedProduct) return;
     selectedSaleUnit = saleUnitSelect.value || 'unit';
     const maximum = availableQuantity();
-    const wholeUnits = selectedProduct.item_type !== 'consumable' || selectedSaleUnit === 'truck_load';
+    const wholeUnits = sellingUnitIsWhole(selectedProduct, selectedSaleUnit);
     const minimum = wholeUnits ? 1 : 0.001;
-    const unitLabel = selectedSaleUnit === 'truck_load' ? 'truck loads' : selectedProduct.unit;
+    const selectedUnit = sellingUnit(selectedProduct, selectedSaleUnit);
+    const unitLabel = selectedUnit?.label || selectedProduct.unit;
     quantityDisplay.max = String(maximum);
     quantityDisplay.step = wholeUnits ? '1' : '0.001';
     quantityDisplay.min = String(minimum);
     quantityDisplay.disabled = maximum < minimum;
-    saleUnitHint.textContent = selectedSaleUnit === 'truck_load'
-        ? `${selectedProduct.truck_load_quantity} ${selectedProduct.unit} are included in one truckload. The package price is used for complete truckloads.`
-        : selectedSaleUnit === 'mixed'
-            ? `Enter total ${selectedProduct.unit}. Complete truckloads use the package price; the remainder uses the base unit price.`
-        : `Regular price is per ${selectedProduct.unit}. Partial quantities use this base unit price.`;
+    saleUnitHint.textContent = selectedSaleUnit === 'unit'
+        ? `Inventory is tracked in ${selectedProduct.unit}.`
+        : `${selectedUnit.stock_multiplier} ${selectedProduct.unit} are consumed for each ${selectedUnit.label}.`;
     document.getElementById('quantityHint').textContent =
         `${maximum} ${unitLabel} available to add. Type a quantity or use the − and + buttons.`;
     document.getElementById('quantityLabel').textContent =
-        selectedSaleUnit === 'truck_load' ? 'Number of Truck Loads' : 'Quantity';
-    modalProductPrice.textContent = selectedSaleUnit === 'mixed'
-        ? `Mixed bulk pricing · ₱${Number(selectedProduct.truck_load_price).toFixed(2)} per truckload`
-        : `₱${salePrice(selectedProduct, selectedSaleUnit).toFixed(2)} / ${selectedSaleUnit === 'truck_load' ? 'truck load' : selectedProduct.unit}`;
+        sellingUnitIsWhole(selectedProduct, selectedSaleUnit) ? `Number of ${selectedUnit.label}` : 'Quantity';
+    modalProductPrice.textContent = `₱${salePrice(selectedProduct, selectedSaleUnit).toFixed(2)} / ${selectedUnit.label}`;
     selectedQuantity = maximum >= minimum ? Math.min(maximum, Math.max(minimum, Number(quantityDisplay.value) || 1)) : 0;
     quantityDisplay.value = selectedQuantity || '';
     validateQuantity();
@@ -981,12 +978,12 @@ function addVariantGroupToOrder(group) {
         function updateVariantOption() {
             const saleUnit = saleUnitSelect?.value || 'unit';
             const max = availableQuantityFor(product, saleUnit);
-            const unitCount = saleUnit === 'truck_load' || product.item_type !== 'consumable';
+            const unitCount = sellingUnitIsWhole(product, saleUnit);
             quantity.max = String(max);
             quantity.step = unitCount ? '1' : '0.001';
             quantity.disabled = max <= 0;
             const stockStatus = product.price_pending ? 'Price pending' : `${max} available`;
-            priceAndStock.textContent = `₱${salePrice(product, saleUnit).toFixed(2)} / ${saleUnit === 'truck_load' ? 'truck load' : product.unit} · ${stockStatus}`;
+            priceAndStock.textContent = `₱${salePrice(product, saleUnit).toFixed(2)} / ${(sellingUnit(product, saleUnit)?.label || product.unit)} · ${stockStatus}`;
         }
 
         updateVariantOption();
@@ -1025,7 +1022,7 @@ function updateSubtotal() {
 
     const subtotal = (selectedProduct.is_customizable
         ? customCalculatedQuantity(customMeasurements()) * Number(selectedProduct.price)
-        : selectedSalePrice(selectedProduct, selectedSaleUnit, selectedQuantity));
+        : salePrice(selectedProduct, selectedSaleUnit)) * selectedQuantity;
 
 
     modalSubtotal.textContent =
@@ -1053,7 +1050,7 @@ function increaseQuantity() {
 function decreaseQuantity() {
     if (!selectedProduct || savingCart) return;
     const current = Number(quantityDisplay.value);
-    const wholeUnits = selectedProduct.item_type !== 'consumable' || selectedSaleUnit === 'truck_load';
+    const wholeUnits = sellingUnitIsWhole(selectedProduct, selectedSaleUnit);
     const minimum = wholeUnits ? 1 : 0.001;
     const decrement = !wholeUnits && current <= 1 ? 0.001 : 1;
     quantityDisplay.value = Math.max(minimum, Math.min(availableQuantity(), Number.isFinite(current) ? current - decrement : 1));
@@ -1119,7 +1116,7 @@ function guestCartItems(selections) {
         remainingStock.set(product, stock - quantity * stockPerSaleUnit(product, saleUnit));
         const measurements = item.custom_measurements || null;
         const customQuantity = product.is_customizable && measurements ? customCalculatedQuantity(measurements) : null;
-        return [{...product, sale_unit: saleUnit, price: customQuantity === null ? selectedSalePrice(product, saleUnit, quantity) : customQuantity * Number(product.price), quantity, custom_measurements: measurements}];
+        return [{...product, sale_unit: saleUnit, price: customQuantity === null ? salePrice(product, saleUnit) : customQuantity * Number(product.price), quantity, custom_measurements: measurements}];
     });
 }
 

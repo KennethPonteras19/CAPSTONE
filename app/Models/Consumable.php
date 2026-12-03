@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Consumable extends Model
 {
@@ -19,6 +20,7 @@ class Consumable extends Model
         'truck_load_price',
         'truck_load_quantity',
         'is_active',
+        'is_customizable',
         'is_customizable',
     ];
 
@@ -37,5 +39,10 @@ class Consumable extends Model
     public function availableStock(): float
     {
         return max(0, (float) $this->stock);
+    }
+
+    public function sellingUnits(): HasMany
+    {
+        return $this->hasMany(ConsumableUnit::class)->orderBy('sort_order')->orderBy('id');
     }
 }
