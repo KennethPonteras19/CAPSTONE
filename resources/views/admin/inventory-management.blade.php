@@ -72,6 +72,16 @@
             outline:none; border-color:#007bff;
         }
         .selling-units-card { border:1px solid #d7e8dc; background:#f8fcf9; border-radius:10px; padding:14px; }
+        .measurement-units-card { border:1px solid #d7e8dc; background:#f8fcf9; border-radius:10px; padding:14px; margin-bottom:15px; }
+        .unit-entry-card { border:1px solid #cbd8ce; background:#fff; border-radius:9px; padding:12px; margin-top:10px; }
+        .unit-entry-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+        .unit-entry-heading strong { color:#21452c; }
+        .unit-entry-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .unit-entry-grid label { display:grid; gap:5px; font-size:12px; font-weight:600; }
+        .unit-entry-grid input, .unit-entry-grid select { width:100%; box-sizing:border-box; padding:9px; border:1px solid #cbd8ce; border-radius:7px; }
+        .unit-entry-bulk { display:flex !important; align-items:center; gap:7px; margin-top:9px; }
+        .unit-entry-bulk input { width:auto; }
+        .legacy-unit-fields { display:none !important; }
         .selling-units-heading { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:12px; }
         .selling-units-heading label { margin-bottom:4px; }
         .selling-units-heading small, .selling-units-card > small { display:block; color:#66756a; font-size:12px; }
@@ -143,6 +153,7 @@
         @media(max-width:700px) {
             .consumable-form-row { grid-template-columns:1fr; }
             .selling-unit-row { grid-template-columns:1fr 1fr; }
+            .unit-entry-grid { grid-template-columns:1fr; }
             .consumable-section-header {
                 flex-direction:column; align-items:stretch;
             }
@@ -488,6 +499,17 @@
                 <input type="text" id="consumable_custom_category" placeholder="Enter category" hidden>
             </div>
 
+            <div class="measurement-units-card">
+                <div class="selling-units-heading">
+                    <div>
+                        <label>Units of measurement</label>
+                        <small>Define what is sold, the stock for that unit, and its price. Add another unit when customers can buy the same item differently.</small>
+                    </div>
+                    <button type="button" class="add-selling-unit-btn" onclick="addUnitEntry()"><i class="fa-solid fa-plus"></i> Add a unit of measurement</button>
+                </div>
+                <div id="unitEntriesRows"></div>
+            </div>
+
             <div class="consumable-form-row">
                 <div class="consumable-form-group">
                     <label for="consumable_unit">Unit of Measure</label>
@@ -549,17 +571,6 @@
                 <div id="calculationFieldsRows"></div>
             </div>
             <input type="hidden" name="is_customizable" id="consumable_is_customizable_value" value="0">
-            <div class="consumable-form-group selling-units-card">
-                <div class="selling-units-heading">
-                    <div>
-                        <label>Additional units of measurement</label>
-                        <small>The main unit, stock, minimum stock, and base price are defined above. Add other units customers can buy.</small>
-                    </div>
-                    <button type="button" class="add-selling-unit-btn" onclick="addSellingUnitRow()"><i class="fa-solid fa-plus"></i> Add another unit</button>
-                </div>
-                <div id="sellingUnitsRows"></div>
-                <small id="sellingUnitsHelp">For example, add kg or truckload with its own price and stock conversion.</small>
-            </div>
             <p id="consumableUnitHelp" role="status" aria-live="polite" style="margin:0 0 15px;color:#666;font-size:13px;">
                 Stock and price are recorded per pcs.
             </p>
@@ -623,7 +634,7 @@ function openAddConsumableForm() {
     document.getElementById('consumable_calculation_type').value = 'manual';
     calculationFieldState = { editable: [], defaults: {} };
     updateConsumableCalculationSettings();
-    resetSellingUnits();
+    resetUnitEntries();
 
     modal.style.display = 'flex';
 }
@@ -655,7 +666,7 @@ function openEditConsumableForm(consumable) {
         defaults: consumable.calculation_defaults || {},
     };
     updateConsumableCalculationSettings();
-    setSellingUnits(consumable.selling_units || []);
+    setUnitEntries(consumable);
 
     modal.style.display = 'flex';
 }
@@ -723,7 +734,81 @@ function updateConsumableUnitLabels() {
         `Stock and price are recorded per ${priceUnit}.`;
 }
 
+document.getElementById('consumable_unit').closest('.consumable-form-row')?.classList.add('legacy-unit-fields');
+document.getElementById('consumable_minimum_stock').closest('.consumable-form-row')?.classList.add('legacy-unit-fields');
+
 let sellingUnitIndex = 0;
+let unitEntryIndex = 0;
+
+function unitEntryRow(entry = {}, index = unitEntryIndex++) {
+    const row = document.createElement('div');
+    row.className = 'unit-entry-card';
+    const unitSelect = document.getElementById('consumable_unit').cloneNode(true);
+    unitSelect.id = '';
+    unitSelect.name = 'unit_entries[' + index + '][unit]';
+    unitSelect.value = entry.unit || document.getElementById('consumable_unit').value || 'pcs';
+    row.innerHTML = '<div class="unit-entry-heading"><strong>' + (index === 0 ? 'Main inventory unit' : 'Additional selling unit') + '</strong>'
+        + '<button type="button" class="remove-selling-unit-btn" title="Remove unit" aria-label="Remove unit">&times;</button></div>'
+        + '<div class="unit-entry-grid"><label>Unit of measurement</label>'
+        + '<label>Current stock <input name="unit_entries[' + index + '][stock]" type="number" min="0" step="0.001" value="' + (entry.stock ?? 0) + '" required></label>'
+        + '<label>Minimum stock <input name="unit_entries[' + index + '][minimum_stock]" type="number" min="0" step="0.001" value="' + (entry.minimum_stock ?? 0) + '" required></label>'
+        + '<label>Price per unit <input name="unit_entries[' + index + '][price]" type="number" min="0" step="0.01" value="' + (entry.price ?? 0) + '" required></label></div>'
+        + '<label class="unit-entry-bulk"><input name="unit_entries[' + index + '][is_bulk]" type="checkbox" value="1" ' + (entry.is_bulk ? 'checked' : '') + '> Offer this unit as a bulk-buy option</label>';
+    row.querySelector('.unit-entry-grid label').appendChild(unitSelect);
+    row.querySelector('.remove-selling-unit-btn').addEventListener('click', () => {
+        if (document.querySelectorAll('#unitEntriesRows .unit-entry-card').length > 1) {
+            row.remove();
+            syncLegacyUnitFields();
+        }
+    });
+    row.querySelectorAll('input, select').forEach(input => input.addEventListener('input', syncLegacyUnitFields));
+    return row;
+}
+
+function addUnitEntry(entry = {}) {
+    document.getElementById('unitEntriesRows').appendChild(unitEntryRow(entry));
+    syncLegacyUnitFields();
+}
+
+function resetUnitEntries() {
+    const rows = document.getElementById('unitEntriesRows');
+    rows.replaceChildren();
+    unitEntryIndex = 0;
+    addUnitEntry({unit: 'pcs', stock: 0, minimum_stock: 0, price: 0});
+}
+
+function setUnitEntries(consumable) {
+    const rows = document.getElementById('unitEntriesRows');
+    rows.replaceChildren();
+    unitEntryIndex = 0;
+    const entries = [{
+        unit: consumable.unit || 'pcs',
+        stock: consumable.stock ?? 0,
+        minimum_stock: consumable.minimum_stock ?? 0,
+        price: consumable.price ?? 0,
+    }, ...(consumable.selling_units || [])
+        .filter(unit => String(unit.code || '').toLowerCase() !== String(consumable.unit || '').toLowerCase())
+        .map(unit => ({
+            unit: unit.code,
+            stock: Number(unit.stock_multiplier) > 0 ? Number(consumable.stock || 0) / Number(unit.stock_multiplier) : 0,
+            minimum_stock: Number(unit.stock_multiplier) > 0 ? Number(consumable.minimum_stock || 0) / Number(unit.stock_multiplier) : 0,
+            price: unit.price ?? 0,
+            is_bulk: unit.is_bulk,
+        }))];
+    entries.forEach(addUnitEntry);
+}
+
+function syncLegacyUnitFields() {
+    const first = document.querySelector('#unitEntriesRows .unit-entry-card');
+    if (!first) return;
+    const unit = first.querySelector('select')?.value || 'pcs';
+    const values = first.querySelectorAll('input[type="number"]');
+    document.getElementById('consumable_unit').value = unit;
+    document.getElementById('consumable_stock').value = values[0]?.value || 0;
+    document.getElementById('consumable_minimum_stock').value = values[1]?.value || 0;
+    document.getElementById('consumable_price').value = values[2]?.value || 0;
+    updateConsumableUnitLabels();
+}
 
 function sellingUnitRow(unit = {}, index = sellingUnitIndex++) {
     const row = document.createElement('div');
