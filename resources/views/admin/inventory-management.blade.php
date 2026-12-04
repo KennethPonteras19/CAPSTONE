@@ -85,9 +85,6 @@
         .unit-calculation-panel { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid #d7e8dc; }
         .unit-calculation-panel header { display:grid; gap:4px; }
         .unit-calculation-panel small { color:#536458; }
-        .board-dimensions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr)); gap:10px; }
-        .board-dimensions label { display:grid; gap:5px; font-size:13px; font-weight:600; }
-        .board-dimensions input { box-sizing:border-box; min-width:0; width:100%; padding:9px; border:1px solid #bdcabe; border-radius:7px; font:inherit; font-weight:400; }
         .board-length-permission { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer; }
         .board-length-permission input { width:16px; height:16px; margin:0; flex:none; accent-color:#21733a; }
         .unit-calculation-panel output { padding:10px 12px; border-radius:6px; background:#eef6f0; color:#204c30; font-weight:600; }
@@ -824,7 +821,7 @@ function renderUnitCalculationPanel(row, index, entry = {}) {
     panel.className = 'unit-calculation-panel';
     panel.innerHTML = '<header><strong>Board feet calculation</strong><small>Width × thickness × length ÷ 12</small></header>';
     const dimensions = document.createElement('div');
-    dimensions.className = 'board-dimensions';
+    dimensions.className = 'unit-entry-grid';
     fields.forEach(field => {
         const label = document.createElement('label');
         label.textContent = labels[field];
