@@ -115,7 +115,9 @@ return [
             'newsales',
             'staff.catalog',
             'staff.orders.show',
-            'staff.receipts.*',
+            'staff.receipts.legacy',
+            'staff.receipts.print',
+            'staff.receipts.show',
             ],
         ],
 
@@ -126,7 +128,9 @@ return [
             'transactions',
             'staff.receipt',
             'staff.orders.show',
-            'staff.receipts.*',
+            'staff.receipts.legacy',
+            'staff.receipts.print',
+            'staff.receipts.show',
             ],
         ],
         
@@ -145,7 +149,9 @@ return [
             'routes' => [
                 'orders',
                 'staff.orders.*',
-                'staff.receipts.*',
+                'staff.receipts.legacy',
+                'staff.receipts.print',
+                'staff.receipts.show',
             ],
         ],
 

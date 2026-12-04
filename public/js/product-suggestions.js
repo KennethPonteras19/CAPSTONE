@@ -1,13 +1,15 @@
 let productSuggestionCount = 0;
 
-function attachProductSuggestions(input, {container = document.body, find, onChoose} = {}) {
+function attachProductSuggestions(input, {
+    container = document.body, find, onChoose, listLabel = 'Matching products', emptyMessage = 'No matching products',
+} = {}) {
     const listeners = new AbortController();
     const options = {signal: listeners.signal};
     const list = document.createElement('ul');
     list.id = `product-suggestions-${productSuggestionCount++}`;
     list.className = 'product-suggestions';
     list.setAttribute('role', 'listbox');
-    list.setAttribute('aria-label', 'Matching products');
+    list.setAttribute('aria-label', listLabel);
     list.hidden = true;
     container.append(list);
 
@@ -48,10 +50,11 @@ function attachProductSuggestions(input, {container = document.body, find, onCho
             option.setAttribute('role', 'option');
             option.setAttribute('aria-selected', 'false');
             option.textContent = item.name;
-            if (item.category) {
-                const category = document.createElement('small');
-                category.textContent = item.category;
-                option.append(category);
+            const description = item.description ?? item.category;
+            if (description) {
+                const detail = document.createElement('small');
+                detail.textContent = description;
+                option.append(detail);
             }
             return option;
         });
@@ -61,7 +64,7 @@ function attachProductSuggestions(input, {container = document.body, find, onCho
             if (!find) return;
             const message = document.createElement('li');
             message.setAttribute('role', 'status');
-            message.textContent = 'No matching products';
+            message.textContent = emptyMessage;
             list.append(message);
         }
         const rect = input.getBoundingClientRect();

@@ -30,6 +30,8 @@
         .cancel-modal-btn { background:#777; }
         .search-container.admin-page-toolbar { margin-bottom:20px;align-items:flex-end; }
         .search-container form { display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;min-width:0; }
+        .po-filter-actions { display:flex;gap:10px;flex-wrap:wrap; }
+        .admin-page .search-container :is(input, .search-btn, .admin-page-action) { height:46px;box-sizing:border-box;margin:0; }
         .po-filter-field { display:grid;gap:6px;min-width:0;font-weight:600; }
         .search-container input,.form-group input,.form-group select {
             box-sizing:border-box;padding:11px;border:1px solid #ccc;border-radius:7px;
@@ -153,13 +155,15 @@
                 <label for="poDateTo">Order Date To</label>
                 <input type="date" id="poDateTo" name="date_to" value="{{ request('date_to') }}">
             </div>
-            <button type="submit" class="search-btn">
-                <i class="fa-solid fa-search"></i> Search
-            </button>
+            <div class="po-filter-actions">
+                <button type="submit" class="search-btn">
+                    <i class="fa-solid fa-search" aria-hidden="true"></i> Search
+                </button>
+                <button type="button" class="admin-page-action" data-open-purchase-order>
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> New Purchase Order
+                </button>
+            </div>
         </form>
-        <button type="button" class="admin-page-action" data-open-purchase-order>
-            <i class="fa-solid fa-plus" aria-hidden="true"></i> New Purchase Order
-        </button>
     </div>
 
     <div class="table-container">

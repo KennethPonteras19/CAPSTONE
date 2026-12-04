@@ -136,6 +136,7 @@ class StaffWorkspaceController extends Controller
                 'max:99999999',
                 'decimal:0,2',
             ],
+            'items.*.discount_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
             'items.*.discount_percent' => [
                 'nullable',
                 'numeric',

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\Consumable;
 use App\Models\Customer;
 use App\Models\CustomerCart;
 use App\Models\Product;
@@ -60,7 +61,10 @@ class RoleLoginTest extends TestCase
             'items' => [['item_type' => 'product', 'item_id' => $product->id, 'quantity' => 2]]]);
         $draftId = (string) Str::uuid();
         $credentials = ['username' => $customer->username, 'password' => 'password123', 'guest_cart' => json_encode([
-            'id' => $draftId, 'items' => [['item_type' => 'product', 'item_id' => $product->id, 'quantity' => 4]],
+            'id' => $draftId, 'items' => [[
+                'item_type' => 'product', 'item_id' => $product->id, 'quantity' => 4,
+                'sale_unit' => 'unit', 'custom_measurements' => null,
+            ]],
         ])];
 
         $this->get(route('login'))->assertSee('You have items in your cart.')->assertSee('data-guest-cart-field', false);
@@ -73,6 +77,44 @@ class RoleLoginTest extends TestCase
         $product->update(['stock' => 10]);
         $this->postLogin('/login/customer/process', $credentials)->assertRedirect(route('customer.cart'));
         $this->assertEquals(5, $cart->fresh()->items[0]['quantity']);
+    }
+
+    public function test_customer_login_imports_custom_guest_measurements_within_stock(): void
+    {
+        $customer = $this->createAccount('customer');
+        $settings = [
+            'category' => 'Consumables', 'unit' => 'm2', 'price' => 20, 'stock' => 10,
+            'is_active' => true, 'is_customizable' => true, 'calculation_type' => 'area',
+            'calculation_fields' => ['length'], 'calculation_defaults' => ['width' => 2],
+        ];
+        $panel = Consumable::create(['name' => 'Custom Panel'] + $settings);
+        $screen = Consumable::create(['name' => 'Custom Screen'] + $settings);
+        $panelLine = ['item_type' => 'consumable', 'item_id' => $panel->id, 'sale_unit' => 'unit', 'custom_measurements' => ['length' => 2]];
+        $screenLine = ['item_type' => 'consumable', 'item_id' => $screen->id, 'sale_unit' => 'unit', 'custom_measurements' => ['length' => 1]];
+        $cart = CustomerCart::create([
+            'customer_id' => $customer->id, 'version' => 1, 'checkout_key' => (string) Str::uuid(),
+            'items' => [$panelLine + ['quantity' => 1], $screenLine + ['quantity' => 1]],
+        ]);
+        $draftId = (string) Str::uuid();
+
+        $this->postLogin('/login/customer/process', [
+            'username' => $customer->username, 'password' => 'password123',
+            'guest_cart' => json_encode(['id' => $draftId, 'items' => [
+                $panelLine + ['quantity' => 3],
+                array_replace($panelLine, ['quantity' => 1, 'custom_measurements' => ['width' => 3]]),
+            ]]),
+        ])->assertRedirect(route('customer.cart'))->assertSessionHas('guest_cart_imported', $draftId);
+
+        $items = $cart->fresh()->items;
+        $this->assertCount(2, $items);
+        $this->assertEquals(2.5, $items[0]['quantity']);
+        $this->assertSame(['length' => 2], $items[0]['custom_measurements']);
+        $this->assertEquals(4, $items[0]['calculated_quantity']);
+        $this->assertEquals(1, $items[1]['quantity']);
+        $response = $this->get(route('customer.cart'))->assertOk()->assertSee('Some guest quantities were reduced');
+        $offer = $response->viewData('customerCart')['items'][0];
+        $this->assertEquals(80, $offer['price']);
+        $this->assertEquals(2.5, $offer['stock']);
     }
 
     #[DataProvider('loginCases')]

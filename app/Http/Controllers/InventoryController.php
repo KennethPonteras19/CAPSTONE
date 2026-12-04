@@ -248,236 +248,103 @@ class InventoryController extends Controller
 
     public function receiveStock(Request $request)
     {
-        $validated = $request->validate([
-
-            'product_id' => [
-                'required',
-                'exists:products,id'
-            ],
-
-            'quantity' => [
-                'required',
-                'integer',
-                'min:1'
-            ],
-
+        $batch = $request->has('items');
+        $prefix = $batch ? 'items.*.' : '';
+        $rules = [
             'destination' => ['nullable', 'in:store,warehouse'],
-            'store_price' => ['exclude_if:destination,warehouse', 'nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
+            $prefix.'product_id' => ['required', 'integer', 'exists:products,id'],
+            $prefix.'purchase_order_id' => ['required', 'integer', 'exists:purchase_orders,id'],
+            $prefix.'quantity' => ['required', 'integer', 'min:1'],
+            $prefix.'store_price' => ['exclude_if:destination,warehouse', 'nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
+        ];
+        if ($batch) {
+            $rules['items'] = ['required', 'array', 'min:1'];
+            $rules['selection_count'] = ['nullable', 'integer', 'min:1'];
+            $rules['items.*.purchase_order_item_id'] = ['required', 'integer', 'distinct'];
+            $rules['items.*.expected_received'] = ['required', 'integer', 'min:0'];
+        } else {
+            $rules['purchase_order_item_id'] = ['nullable', 'integer'];
+        }
 
-            'purchase_order_id' => [
-                'required',
-                'exists:purchase_orders,id'
-            ],
-            'purchase_order_item_id' => ['nullable', 'integer'],
+        $validated = $request->validateWithBag('receiveStock', $rules);
+        $lines = collect($batch ? $validated['items'] : [$validated]);
+        if (isset($validated['selection_count']) && (int) $validated['selection_count'] !== $lines->count()) {
+            $this->invalidReceipt('Some selected purchase order lines were missing from the request. Review the selection and try again.');
+        }
+        $warehouse = ($validated['destination'] ?? 'store') === 'warehouse';
+        abort_if($warehouse && ! Schema::hasTable('product_warehouse_stocks'), 503,
+            'Apply the inventory migrations before receiving stock into a warehouse.');
 
-        ]);
+        DB::transaction(function () use ($lines, $warehouse) {
+            // Keep the same lock order across batches and single-line receipts.
+            $products = Product::whereKey($lines->pluck('product_id')->all())
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $orders = PurchaseOrder::whereKey($lines->pluck('purchase_order_id')->all())
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
-
-        DB::transaction(function () use ($validated) {
-
-            /*
-            |--------------------------------------------------------------------------
-            | GET PRODUCT
-            |--------------------------------------------------------------------------
-            */
-
-            $product = Product::lockForUpdate()
-                ->findOrFail(
-                    $validated['product_id']
-                );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | GET PURCHASE ORDER
-            |--------------------------------------------------------------------------
-            */
-
-            $purchaseOrder = PurchaseOrder::with('items')
-                ->lockForUpdate()
-                ->findOrFail(
-                    $validated['purchase_order_id']
-                );
-
-            abort_unless(in_array($purchaseOrder->status, ['Ordered', 'Partially Received'], true), 422, 'This purchase order is no longer open for receiving.');
-
-            /*
-            |--------------------------------------------------------------------------
-            | FIND PRODUCT INSIDE PO
-            |--------------------------------------------------------------------------
-            */
-
-            $item = $purchaseOrder
-                ->items()
-                ->where(
-                    'product_id',
-                    $product->id
-                )
-                ->when(isset($validated['purchase_order_item_id']), fn ($items) => $items->whereKey($validated['purchase_order_item_id']))
-                ->lockForUpdate()
-                ->first();
-
-
-            if (!$item) {
-
-                abort(
-                    422,
-                    'This product is not included in the selected Purchase Order.'
-                );
+            if ($orders->pluck('supplier')->uniqueStrict()->count() > 1) {
+                $this->invalidReceipt('Select purchase order lines from the same supplier.');
             }
 
-
-            /*
-            |--------------------------------------------------------------------------
-            | REMAINING QUANTITY
-            |--------------------------------------------------------------------------
-            */
-
-            $remaining =
-                $item->quantity
-                - $item->received_quantity;
-
-
-            if ($validated['quantity'] > $remaining) {
-
-                abort(
-                    422,
-                    'Received quantity cannot be greater than the remaining quantity in the Purchase Order.'
-                );
-            }
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | UPDATE RECEIVED QUANTITY
-            |--------------------------------------------------------------------------
-            */
-
-            $item->received_quantity +=
-                $validated['quantity'];
-
-            $item->save();
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | UPDATE PRODUCT STOCK
-            |--------------------------------------------------------------------------
-            */
-
-            if (($validated['destination'] ?? 'store') === 'warehouse') {
-                abort_unless(Schema::hasTable('product_warehouse_stocks'), 503, 'Apply the inventory migrations before receiving stock into a warehouse.');
-                $warehouse = ProductWarehouseStock::firstOrCreate(
-                    ['product_id' => $product->id],
-                    ['quantity' => 0]
-                );
-                $warehouse->increment('quantity', $validated['quantity']);
-            } else {
-                $product->stock += $validated['quantity'];
-
-                if (isset($validated['store_price'])) {
-                    $product->price = $validated['store_price'];
-                    $product->price_pending = false;
+            $prices = [];
+            foreach ($lines as $line) {
+                $product = $products->get($line['product_id']);
+                $order = $orders->get($line['purchase_order_id']);
+                if (! $product || ! $order || ! in_array($order->status, ['Ordered', 'Partially Received'], true)) {
+                    $this->invalidReceipt('A selected purchase order or product is no longer open for receiving.');
                 }
+
+                $item = $order->items()->where('product_id', $product->id)
+                    ->when(isset($line['purchase_order_item_id']), fn ($items) => $items->whereKey($line['purchase_order_item_id']))
+                    ->orderBy('id')->lockForUpdate()->first();
+                if (! $item) {
+                    $this->invalidReceipt('A selected product is not part of its purchase order.');
+                }
+                if (isset($line['expected_received']) && (int) $line['expected_received'] !== (int) $item->received_quantity) {
+                    $this->invalidReceipt("The received quantity for {$product->name} on {$order->po_number} changed. Review the remaining quantity and try again.");
+                }
+                $quantity = (int) $line['quantity'];
+                if ($quantity > $item->quantity - $item->received_quantity) {
+                    $this->invalidReceipt("The quantity for {$product->name} exceeds the remaining stock on {$order->po_number}.");
+                }
+
+                $item->increment('received_quantity', $quantity);
+                if ($warehouse) {
+                    ProductWarehouseStock::firstOrCreate(['product_id' => $product->id], ['quantity' => 0])
+                        ->increment('quantity', $quantity);
+                } else {
+                    $product->stock += $quantity;
+                    if (isset($line['store_price'])) {
+                        $price = (int) round($line['store_price'] * 100);
+                        if (isset($prices[$product->id]) && $prices[$product->id] !== $price) {
+                            $this->invalidReceipt("Use the same new store price for each selected line of {$product->name}.");
+                        }
+                        $prices[$product->id] = $price;
+                        $product->price = $line['store_price'];
+                        $product->price_pending = false;
+                    }
+                    $product->status = $product->stock <= $product->reorder_threshold ? 'Low Stock' : 'Available';
+                    $product->save();
+                }
+
+                StockIn::create([
+                    'product_id' => $product->id, 'quantity' => $quantity, 'supplier' => $order->supplier,
+                    'po_number' => $order->po_number, 'received_at' => now(),
+                ]);
             }
 
-
-            /*
-            |--------------------------------------------------------------------------
-            | UPDATE PRODUCT STATUS
-            |--------------------------------------------------------------------------
-            */
-
-            if ($product->stock <= $product->reorder_threshold) {
-
-                $product->status = 'Low Stock';
-
-            } else {
-
-                $product->status = 'Available';
+            foreach ($orders as $order) {
+                $hasRemaining = $order->items()->whereColumn('received_quantity', '<', 'quantity')->exists();
+                $order->update(['status' => $hasRemaining ? 'Partially Received' : 'Received']);
             }
+        }, 3);
 
+        return back()->with('success', 'Stock received successfully. Purchase orders updated.');
+    }
 
-            if (($validated['destination'] ?? 'store') !== 'warehouse') {
-                $product->save();
-            }
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | CHECK PURCHASE ORDER STATUS
-            |--------------------------------------------------------------------------
-            */
-
-            $allReceived = $purchaseOrder
-                ->items()
-                ->whereColumn(
-                    'received_quantity',
-                    '<',
-                    'quantity'
-                )
-                ->doesntExist();
-
-
-            $anyReceived = $purchaseOrder
-                ->items()
-                ->where(
-                    'received_quantity',
-                    '>',
-                    0
-                )
-                ->exists();
-
-
-            if ($allReceived) {
-
-                $purchaseOrder->status = 'Received';
-
-            } elseif ($anyReceived) {
-
-                $purchaseOrder->status =
-                    'Partially Received';
-
-            } else {
-
-                $purchaseOrder->status = 'Ordered';
-            }
-
-
-            $purchaseOrder->save();
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | STOCK-IN HISTORY
-            |--------------------------------------------------------------------------
-            */
-
-            StockIn::create([
-
-                'product_id' =>
-                    $product->id,
-
-                'quantity' =>
-                    $validated['quantity'],
-
-                'supplier' =>
-                    $purchaseOrder->supplier,
-
-                'po_number' =>
-                    $purchaseOrder->po_number,
-
-                'received_at' =>
-                    now(),
-
-            ]);
-        });
-
-
-        return back()->with(
-            'success',
-            'Stock received successfully. Purchase Order updated.'
-        );
+    private function invalidReceipt(string $message): never
+    {
+        throw ValidationException::withMessages(['items' => $message])->errorBag('receiveStock');
     }
 
     public function transferToStore(Request $request)

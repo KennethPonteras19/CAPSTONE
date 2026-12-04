@@ -1,6 +1,5 @@
 @extends('staff.layout')
 @section('title', 'Payment History')
-@section('actions')@moduleRoute('staff', 'staff.receipts.index')<a class="button secondary" href="{{ route('staff.receipts.index') }}">Receipt Templates</a>@endmoduleRoute @endsection
 @section('subtitle', 'Receipts, payments, and outstanding balances across the store.')
 @section('content')
 <div data-auto-refresh>

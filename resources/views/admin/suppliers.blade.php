@@ -16,6 +16,12 @@
     <style>
         .supplier-price-history { margin-top: 24px; padding: 20px; }
         .supplier-price-history .table-scroll { overflow-x: auto; }
+        .supplier-price-history table { width: 100%; border-collapse: collapse; }
+        .supplier-price-change { font-weight: 700; white-space: nowrap; }
+        .supplier-price-change.increase { color: #a82634; }
+        .supplier-price-change.decrease { color: #14743b; }
+        html[data-theme="dark"] .supplier-price-change.increase { color: #ffa2ac; }
+        html[data-theme="dark"] .supplier-price-change.decrease { color: #78de9f; }
 
         /* BUTTONS */
         .add-btn {
@@ -465,18 +471,35 @@
 
         <section class="supplier-price-history panel">
             <h2>Supplier price history</h2>
-            <p>Prices are recorded when a purchase order is created.</p>
+            <p>Prices are recorded when a purchase order is created. Changes compare with the previous price for the same product and supplier.</p>
             @unless($priceHistoryAvailable)
                 <p>Apply the pending database migrations to enable supplier price history.</p>
             @endunless
             <div class="table-scroll" tabindex="0" role="region" aria-label="Supplier price history table">
                 <table>
-                    <thead><tr><th>Recorded</th><th>Supplier</th><th>Product</th><th>Unit price</th><th>Reference</th></tr></thead>
+                    <thead><tr><th>Recorded</th><th>Supplier</th><th>Product</th><th>Unit price</th><th>Price change</th><th>Reference</th></tr></thead>
                     <tbody>
                         @forelse($priceHistory as $price)
-                            <tr><td>{{ $price->recorded_at->format('M d, Y h:i A') }}</td><td>{{ $price->supplier->name }}</td><td>{{ $price->product->name }}</td><td>₱{{ number_format($price->unit_price, 2) }}</td><td>{{ $price->reference }}</td></tr>
+                            @php($change = $price->priceChangeInCents())
+                            <tr>
+                                <td>{{ $price->recorded_at->format('M d, Y h:i A') }}</td><td>{{ $price->supplier->name }}</td><td>{{ $price->product->name }}</td>
+                                <td>₱{{ number_format($price->unit_price, 2) }}</td>
+                                <td>
+                                    @if($change === null)
+                                        <span title="No previous price">—</span>
+                                    @elseif($change === 0)
+                                        ₱0.00
+                                    @else
+                                        <span @class(['supplier-price-change', 'increase' => $change > 0, 'decrease' => $change < 0])>
+                                            <span aria-hidden="true">{{ $change > 0 ? '↑' : '↓' }}</span>
+                                            {{ $change > 0 ? '+' : '−' }}₱{{ number_format(abs($change) / 100, 2) }}
+                                        </span>
+                                    @endif
+                                </td>
+                                <td>{{ $price->reference }}</td>
+                            </tr>
                         @empty
-                            <tr><td colspan="5">No supplier price changes recorded yet. Create purchase orders to build price history.</td></tr>
+                            <tr><td colspan="6">No supplier prices recorded yet. Create purchase orders to build price history.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

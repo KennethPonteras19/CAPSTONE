@@ -5,7 +5,6 @@
 @section('subtitle', $draft ? 'Resuming '.$draft->display_number : 'Select items and create an order.')
 
 @section('actions')
-    @moduleRoute('staff', 'staff.receipts.index')<a class="button secondary" href="{{ route('staff.receipts.index') }}">Receipt Templates</a>@endmoduleRoute
     @moduleRoute('staff', 'orders')
         <a class="button secondary" href="{{ route('orders', ['status' => 'Held']) }}">Held Orders</a>
     @endmoduleRoute
@@ -13,6 +12,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/staff/pos-workflow.css') }}?v={{ filemtime(public_path('css/staff/pos-workflow.css')) }}">
+@include('partials.delivery-address-suggestion-assets')
 @endpush
 
 @section('content')
@@ -74,20 +74,13 @@
             </select>
         </label>
 
-        <label class="full" for="customerId" id="existingCustomerField" @if(!$draft?->customer_id) hidden @endif>
+        @php($selectedCustomer = $customers->firstWhere('id', $draft?->customer_id))
+        <label class="full" for="existingCustomerSearch" id="existingCustomerField" @if(!$draft?->customer_id) hidden @endif>
             Select Existing Customer
-            <select id="customerId">
-                <option value="">Select a customer</option>
-                @foreach($customers as $customer)
-                    <option
-                        value="{{ $customer->id }}"
-                        @selected($draft?->customer_id === $customer->id)
-                    >
-                        {{ $customer->name }}
-                    </option>
-                @endforeach
-            </select>
+            <input id="existingCustomerSearch" type="text" autocomplete="off" maxlength="255"
+                placeholder="Search by name or contact number" value="{{ $selectedCustomer?->name }}">
         </label>
+        <input type="hidden" id="customerId" value="{{ $selectedCustomer?->id }}">
 
         <label for="customerName">
             Customer Name
@@ -133,10 +126,17 @@
 
             <!-- DELIVERY LOCATION -->
             <div class="full delivery-location" id="deliveryDetails" hidden>
-                <label for="deliveryAddress">Exact Delivery Address
-                    <textarea id="deliveryAddress" maxlength="2000" minlength="8" rows="3" aria-describedby="deliveryAddressHelp">{{ $draft?->address }}</textarea>
-                </label>
-                <p id="deliveryAddressHelp" class="delivery-address-help">Include the house or building number, street, barangay, and city or municipality.</p>
+                <div data-delivery-address-field>
+                    <label for="deliveryAddress">Exact Delivery Address
+                        <textarea id="deliveryAddress" maxlength="2000" minlength="8" rows="3" autocomplete="off"
+                            aria-describedby="deliveryAddressHelp" aria-controls="deliveryAddressSuggestions">{{ $draft?->address }}</textarea>
+                    </label>
+                    @include('partials.delivery-address-suggestions', [
+                        'addressSuggestionsUrl' => route('pos.address-suggestions'),
+                        'addressHelpClass' => 'delivery-address-help',
+                    ])
+                    <p id="deliveryAddressHelp" class="delivery-address-help">Type a street, barangay, or city to search. Include the house or building number in the final address.</p>
+                </div>
                 <label for="deliveryLandmark">Landmarks and Directions (optional)
                     <textarea id="deliveryLandmark" maxlength="1000" rows="3" placeholder="Nearby landmark, gate color, or other helpful directions">{{ $draft?->delivery_landmark }}</textarea>
                 </label>

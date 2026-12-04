@@ -24,12 +24,12 @@ class GuestCartLogin
             'id' => ['required', 'uuid'],
             'items' => ['required', 'array', 'list', 'min:1', 'max:100'],
             'items.*' => ['required', 'array:item_type,item_id,sale_unit,quantity,custom_measurements'],
-            'items.*.custom_measurements' => ['nullable', 'array:length,width,depth'],
-            'items.*.custom_measurements.*' => ['numeric', 'gt:0', 'max:1000000'],
             'items.*.item_type' => ['required', Rule::in(['product', 'consumable'])],
             'items.*.item_id' => ['required', 'integer', 'min:1'],
             'items.*.sale_unit' => ['sometimes', 'string', 'alpha_dash', 'max:50'],
             'items.*.quantity' => ['required', 'numeric', 'decimal:0,3', 'min:0.001', 'max:1000000'],
+            'items.*.custom_measurements' => ['nullable', 'array', 'max:10'],
+            'items.*.custom_measurements.*' => ['numeric', 'gt:0', 'max:1000000'],
         ]);
         if ($validator->fails()) {
             return redirect()->route('customer.cart')->with('guest_cart_notice', 'Your guest selections could not be read. Your account cart is ready to use.');

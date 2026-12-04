@@ -23,6 +23,9 @@
     @if($delivery && $order->delivery_details_pending && $order->status !== 'Cancelled')
         <p class="customer-delivery-contact">
             The store will confirm your delivery date and fee. Your total will update once the details are saved.
+            @if($order->payment_method === 'Online')
+                The GCash and BDO payment QR codes will be available after confirmation.
+            @endif
             @moduleRoute('customer', 'customer.more')
                 <a href="{{ route('customer.more') }}#contact">Contact the store</a>
             @endmoduleRoute

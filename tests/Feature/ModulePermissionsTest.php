@@ -15,6 +15,7 @@ use App\Models\StockIn;
 use App\Models\SuperAdmin;
 use App\Support\ModuleAccess;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Http\UploadedFile;
@@ -98,6 +99,28 @@ class ModulePermissionsTest extends AuthenticationTestCase
             $this->actingAs($this->account($role, []), $role)->getJson(route($route, $search))->assertForbidden();
         }
         $this->getJson(route('storefront.product-suggestions', $search))->assertForbidden();
+    }
+
+    public function test_staff_delivery_address_suggestions_use_pos_permissions(): void
+    {
+        Http::fake(['*' => Http::response(['features' => [
+            ['properties' => ['name' => 'Aguinaldo Highway', 'city' => 'Silang', 'state' => 'Cavite', 'countrycode' => 'PH']],
+        ]])]);
+        $lookup = route('pos.address-suggestions');
+        $search = ['query' => 'Agui Silang'];
+
+        $this->postJson($lookup, $search)->assertUnauthorized();
+        $this->actingAs($this->account('staff', ['orders']), 'staff');
+        $this->get(route('pos'))->assertForbidden();
+        $this->postJson($lookup, $search)->assertForbidden();
+        Http::assertNothingSent();
+
+        $this->actingAs($this->account('staff', ['pos']), 'staff');
+        $this->get(route('pos'))->assertOk()->assertSee('aria-controls="deliveryAddressSuggestions"', false)->assertSee($lookup);
+        $this->postJson($lookup, ['query' => 'Ag'])->assertUnprocessable()->assertJsonValidationErrors('query');
+        $this->postJson($lookup, $search)->assertOk()
+            ->assertExactJson(['addresses' => ['Aguinaldo Highway, Silang, Cavite']]);
+        Http::assertSentCount(1);
     }
 
     public function test_dashboard_record_links_open_the_selected_product_and_receipt_with_module_access(): void
@@ -223,24 +246,25 @@ class ModulePermissionsTest extends AuthenticationTestCase
         $this->assertSame(array_keys(ModuleAccess::catalog('admin')), Admin::where('username', 'full.child')->sole()->permissions);
     }
 
-    public function test_receipt_templates_use_existing_permissions_for_library_samples_and_documents(): void
+    public function test_receipt_documents_still_use_existing_permissions_after_removing_the_library(): void
     {
         $order = Order::create(['number' => 'RECEIPT-PERM-1', 'request_key' => (string) Str::uuid(),
             'staff_name' => 'Cashier', 'type' => 'Walk-in', 'status' => 'Pending', 'subtotal' => 100, 'total_amount' => 100]);
         $sale = Sale::create(['receipt_no' => 'LEGACY-PERM', 'staff_name' => 'Cashier', 'item_name' => 'Item', 'qty' => 1,
             'total_amount' => 100, 'paid_amount' => 100, 'status' => 'Completed']);
         foreach (['staff.receipts', 'sales.receipts'] as $prefix) {
-            $this->getJson(route($prefix.'.index'))->assertUnauthorized();
             $this->getJson(route($prefix.'.print', $order))->assertUnauthorized();
             $this->getJson(route($prefix.'.legacy', ['receipt' => $sale->receipt_no]))->assertUnauthorized();
-            $this->getJson(route($prefix.'.sample', 'cash-sale'))->assertUnauthorized();
             $this->getJson(route($prefix.'.show', ['order' => $order, 'template' => 'invoice-preview']))->assertUnauthorized();
         }
         foreach ([['staff', ['pos']], ['staff', ['orders']], ['staff', ['transactions']], ['admin', ['sales']]] as [$role, $permissions]) {
             $account = $this->account($role, $permissions);
             $prefix = $role === 'admin' ? 'sales.receipts' : 'staff.receipts';
-            $this->actingAs($account, $role)->get(route($prefix.'.index'))->assertOk()->assertSee('Receipt Templates');
-            $this->get(route($prefix.'.sample', 'cash-sale'))->assertOk();
+            $page = $permissions[0];
+            $this->actingAs($account, $role)->get(route($page))->assertOk()->assertDontSee('Receipt Templates');
+            $library = $role === 'admin' ? '/sales/receipts' : '/staff/receipts';
+            $this->get($library)->assertStatus($role === 'admin' ? 405 : 404);
+            $this->get($library.'/samples/cash-sale')->assertNotFound();
             $this->get(route($prefix.'.print', $order))->assertRedirect(route($prefix.'.show', ['order' => $order, 'template' => 'charge-sale', 'print' => 1]));
             $this->get(route($prefix.'.legacy', ['receipt' => $sale->receipt_no]))->assertOk();
             $this->get(route($prefix.'.show', ['order' => $order, 'template' => 'invoice-preview']))->assertOk();
@@ -255,9 +279,7 @@ class ModulePermissionsTest extends AuthenticationTestCase
         foreach (['staff', 'admin'] as $role) {
             $account = $this->account($role, ['dashboard']);
             $prefix = $role === 'admin' ? 'sales.receipts' : 'staff.receipts';
-            $this->actingAs($account, $role)->get(route($prefix.'.index'))->assertForbidden();
-            $this->get(route($prefix.'.sample', 'cash-sale'))->assertForbidden();
-            $this->get(route($prefix.'.print', $order))->assertForbidden();
+            $this->actingAs($account, $role)->get(route($prefix.'.print', $order))->assertForbidden();
             $this->get(route($prefix.'.legacy', ['receipt' => $sale->receipt_no]))->assertForbidden();
             $this->get(route($prefix.'.show', ['order' => $order, 'template' => 'invoice-preview']))->assertForbidden();
             $this->assertSame(['dashboard'], $account->fresh()->permissions);

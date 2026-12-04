@@ -94,8 +94,11 @@ class StaffWorkflowTest extends TestCase
         $data = $this->payload($product);
         $data['items'][0]['price'] = '0.01';
         $data['total_amount'] = '0.01';
-        $this->postJson('/pos/checkout', $data)->assertOk()->assertJsonStructure(['redirect', 'number']);
+        $checkout = $this->postJson('/pos/checkout', $data)->assertOk()
+            ->assertJsonStructure(['redirect', 'number', 'receipt' => ['url', 'label', 'choices']]);
         $order = Order::firstOrFail();
+        $checkout->assertJsonPath('receipt.url', route('staff.receipts.show', ['order' => $order, 'template' => 'cash-sale']));
+        $this->get($checkout->json('receipt.url'))->assertOk()->assertSee('CASH SALES TRANSACTION SLIP');
         $this->assertEquals('200.50', $order->total_amount);
         $this->assertEquals('200.50', $order->paid_amount);
         $this->assertSame('Test Cashier', $order->staff_name);
@@ -237,8 +240,13 @@ class StaffWorkflowTest extends TestCase
         $this->assertSame(2, $product->fresh()->reserved_stock);
         $this->assertDatabaseCount('orders', 1);
         $this->postJson('/pos/checkout', $this->payload($product, ['order_id' => $order->id, 'version' => 1]))->assertUnprocessable();
-        $this->postJson('/pos/checkout', $this->payload($product, ['action' => 'quote']))->assertOk();
+        $customer = $this->customer();
+        $this->postJson('/pos/checkout', $this->payload($product, ['action' => 'quote', 'customer_id' => $customer->id]))->assertOk();
         $this->assertDatabaseHas('orders', ['status' => 'Quotation', 'paid_amount' => 0]);
+        $quotation = Order::where('status', 'Quotation')->sole();
+        $this->get('/pos?order='.$quotation->id)->assertOk()
+            ->assertSee('id="customerId" value="'.$customer->id.'"', false)
+            ->assertSee('placeholder="Search by name or contact number" value="'.e($customer->name).'"', false);
         $this->assertSame(10, $product->fresh()->stock);
         $this->assertSame(2, $product->fresh()->reserved_stock);
     }
@@ -249,7 +257,7 @@ class StaffWorkflowTest extends TestCase
         $second = $this->product(['name' => 'Steel', 'price' => 50]);
         $customer = $this->customer();
         $data = $this->payload($product, ['type' => 'Delivery', 'customer_id' => $customer->id, 'address' => 'Silang, Cavite', 'delivery_fee' => 30, 'amount_tendered' => 100,
-            'items' => [['product_id' => $product->id, 'quantity' => 2, 'discount_percent' => 10], ['product_id' => $second->id, 'quantity' => 1]]]);
+            'items' => [['product_id' => $product->id, 'quantity' => 2, 'discount_amount' => 20], ['product_id' => $second->id, 'quantity' => 1]]]);
         $this->postJson('/pos/checkout', $data)->assertOk();
         $order = Order::firstOrFail();
         $this->assertEquals('30.00', $order->delivery_fee);
@@ -272,6 +280,30 @@ class StaffWorkflowTest extends TestCase
         $this->get(route('orders', ['customer' => $customer->id]))->assertOk()->assertSee($order->number);
         $this->get('/transactions?payment_status=Paid')->assertOk()->assertSee($order->number);
         $this->get('/transactions?payment_status=Partial')->assertOk()->assertDontSee($order->number);
+    }
+
+    public function test_pos_discount_in_pesos_cannot_exceed_the_line_and_stays_fixed_when_resuming_a_draft(): void
+    {
+        $product = $this->product(['price' => 100]);
+        $item = ['product_id' => $product->id, 'quantity' => 2, 'discount_amount' => 200.01];
+        $payload = $this->payload($product, ['action' => 'hold', 'items' => [$item]]);
+
+        $this->postJson(route('pos.checkout'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('items.0.discount_amount');
+        $this->assertDatabaseCount('orders', 0);
+
+        $payload['items'][0]['discount_amount'] = 19.37;
+        $this->postJson(route('pos.checkout'), $payload)->assertOk();
+        $order = Order::sole();
+        $this->get(route('pos', ['order' => $order->id]))->assertOk()
+            ->assertViewHas('draft', fn (Order $draft) => (float) $draft->items->sole()->discount_amount === 19.37);
+
+        $payload['items'][0]['quantity'] = 3;
+        $this->postJson(route('pos.checkout'), array_replace($payload, [
+            'request_key' => (string) Str::uuid(), 'action' => 'checkout', 'order_id' => $order->id, 'version' => $order->version,
+        ]))->assertOk();
+        $this->assertSame('19.37', $order->fresh()->discount_amount);
+        $this->assertSame('280.63', $order->fresh()->total_amount);
     }
 
     public function test_staff_can_save_item_discounts_on_an_order_with_a_partial_payment(): void

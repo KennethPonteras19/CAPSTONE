@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Services\AccountCredentials;
 use App\Services\TextBee;
 use App\Support\RecoveryPhone;
@@ -15,25 +16,17 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class PasswordRecoveryController extends Controller
 {
-    private const ROLES = ['admin' => 'Admin', 'staff' => 'Staff', 'customer' => 'Customer', 'superadmin' => 'Super Admin'];
-
     private const SESSION_KEY = 'password_recovery';
 
     private const CODE_LIFETIME = 300;
 
-    public function create(Request $request): View
+    public function create(): View
     {
-        $role = $request->query('role');
-
-        return view('auth.password-recovery', [
-            'roles' => self::ROLES,
-            'role' => is_string($role) && isset(self::ROLES[$role]) ? $role : null,
-        ]);
+        return view('auth.password-recovery');
     }
 
     public function send(Request $request, TextBee $textBee): RedirectResponse
@@ -41,7 +34,6 @@ class PasswordRecoveryController extends Controller
         abort_if(blank(config('services.textbee.api_key')), 503, 'SMS password recovery is temporarily unavailable.');
 
         $input = $request->validate([
-            'role' => ['required', 'string', Rule::in(array_keys(self::ROLES))],
             'username' => ['required', 'string', 'max:255'],
             'recovery_phone' => ['required', 'string', 'max:40'],
         ]);
@@ -50,18 +42,17 @@ class PasswordRecoveryController extends Controller
             throw ValidationException::withMessages(['recovery_phone' => 'Enter a valid mobile number.']);
         }
 
-        $role = $input['role'];
-        $selection = $this->digest(serialize([$role, $input['username'], $phone]));
+        $selection = $this->digest(serialize(['customer', $input['username'], $phone]));
         $pending = $request->session()->get(self::SESSION_KEY);
         if (($pending['selection'] ?? null) !== $selection) {
-            $pending = ['role' => $role, 'selection' => $selection];
+            $pending = ['role' => 'customer', 'selection' => $selection];
         }
 
-        $account = $this->accounts($role)->where('username', $input['username'])
+        $account = $this->accounts()->where('username', $input['username'])
             ->where('recovery_phone', $phone)->first();
 
         if ($account) {
-            $key = 'password-recovery:'.$role.':'.$account->getKey();
+            $key = 'password-recovery:customer:'.$account->getKey();
             $nonce = Cache::lock($key.':lock', 20)->get(function () use ($account, $phone, $key, $textBee) {
                 $limitKey = 'password-recovery:sms:'.$this->digest($phone);
                 if (RateLimiter::tooManyAttempts($limitKey, 3) || ! Cache::add($limitKey.':cooldown', true, 60)) {
@@ -102,8 +93,8 @@ class PasswordRecoveryController extends Controller
     {
         $pending = $request->session()->get(self::SESSION_KEY);
 
-        return $pending
-            ? view('auth.password-recovery', ['verify' => true, 'role' => $pending['role']])
+        return ($pending['role'] ?? null) === 'customer'
+            ? view('auth.password-recovery', ['verify' => true])
             : redirect()->route('password.recovery.create');
     }
 
@@ -116,7 +107,7 @@ class PasswordRecoveryController extends Controller
             'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
         ]);
         $pending = $request->session()->get(self::SESSION_KEY);
-        if (! $pending) {
+        if (($pending['role'] ?? null) !== 'customer') {
             return redirect()->route('password.recovery.create');
         }
 
@@ -138,7 +129,7 @@ class PasswordRecoveryController extends Controller
             }
 
             $changed = DB::transaction(function () use ($pending, $challenge, $credentials, $input) {
-                $account = $this->accounts($pending['role'])->lockForUpdate()->find($pending['id']);
+                $account = $this->accounts()->lockForUpdate()->find($pending['id']);
                 if (! $account || ! hash_equals($challenge['account'], $this->accountVersion($account))) {
                     return false;
                 }
@@ -160,15 +151,12 @@ class PasswordRecoveryController extends Controller
 
         $request->session()->forget(self::SESSION_KEY);
 
-        return redirect()->route('login.'.$pending['role'])->with('password_reset_status', 'Password reset. Sign in with your new password.');
+        return redirect()->route('login.customer')->with('password_reset_status', 'Password reset. Sign in with your new password.');
     }
 
-    private function accounts(string $role): Builder
+    private function accounts(): Builder
     {
-        $provider = config("auth.guards.{$role}.provider");
-        $model = config("auth.providers.{$provider}.model");
-
-        return $model::where('is_active', true)->whereNull('archived_at');
+        return Customer::where('is_active', true)->whereNull('archived_at');
     }
 
     private function accountVersion(Model $account): string

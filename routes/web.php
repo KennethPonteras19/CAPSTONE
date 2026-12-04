@@ -15,6 +15,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\StaffDashboardController;
 use App\Http\Controllers\StaffWorkspaceController;
 use App\Http\Controllers\CustomerWorkspaceController;
+use App\Http\Controllers\DeliveryAddressSuggestionController;
 use App\Http\Controllers\SuperAdminController;
 use App\Http\Controllers\AdminSystemLogsController;
 use App\Http\Controllers\UserController;
@@ -260,9 +261,7 @@ Route::middleware([
         Route::get('/sales', [SalesController::class, 'index'])
             ->name('sales');
 
-        Route::get('/sales/receipts', [ReceiptController::class, 'index'])->name('sales.receipts.index');
         Route::get('/sales/receipts/legacy/print', [ReceiptController::class, 'printLegacy'])->name('sales.receipts.legacy');
-        Route::get('/sales/receipts/samples/{template}', [ReceiptController::class, 'sample'])->name('sales.receipts.sample');
         Route::get('/sales/receipts/orders/{order}/print', [ReceiptController::class, 'printOrder'])->name('sales.receipts.print');
         Route::get('/sales/receipts/orders/{order}/{template}', [ReceiptController::class, 'show'])->name('sales.receipts.show');
 
@@ -487,8 +486,8 @@ Route::middleware([
     Route::post('/customer/checkout', [CustomerWorkspaceController::class, 'placeOrder'])
         ->name('customer.checkout.store');
 
-    Route::post('/customer/checkout/address-suggestions', [CustomerWorkspaceController::class, 'addressSuggestions'])
-        ->middleware('throttle:customer-address-suggestions')
+    Route::post('/customer/checkout/address-suggestions', DeliveryAddressSuggestionController::class)
+        ->middleware('throttle:delivery-address-suggestions')
         ->withoutMiddleware('activity.logger')
         ->name('customer.checkout.address-suggestions');
 
@@ -560,6 +559,11 @@ Route::middleware([
     Route::get('/pos/suggestions', ProductSuggestionController::class)
         ->middleware('throttle:product-suggestions')->name('pos.product-suggestions');
 
+    Route::post('/pos/address-suggestions', DeliveryAddressSuggestionController::class)
+        ->middleware('throttle:delivery-address-suggestions')
+        ->withoutMiddleware('activity.logger')
+        ->name('pos.address-suggestions');
+
     Route::get('/staff/catalog', [StaffWorkspaceController::class, 'catalog'])
         ->name('staff.catalog');
 
@@ -584,9 +588,7 @@ Route::middleware([
     Route::get('/staff/receipt', [StaffWorkspaceController::class, 'legacyReceipt'])
         ->name('staff.receipt');
 
-    Route::get('/staff/receipts', [ReceiptController::class, 'index'])->name('staff.receipts.index');
     Route::get('/staff/receipts/legacy/print', [ReceiptController::class, 'printLegacy'])->name('staff.receipts.legacy');
-    Route::get('/staff/receipts/samples/{template}', [ReceiptController::class, 'sample'])->name('staff.receipts.sample');
     Route::get('/staff/receipts/orders/{order}/print', [ReceiptController::class, 'printOrder'])->name('staff.receipts.print');
     Route::get('/staff/receipts/orders/{order}/{template}', [ReceiptController::class, 'show'])->name('staff.receipts.show');
 

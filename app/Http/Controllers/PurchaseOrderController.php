@@ -331,30 +331,20 @@ class PurchaseOrderController extends Controller
 
     public function cancel($id)
     {
-        $purchaseOrder =
-            PurchaseOrder::findOrFail($id);
+        $cancelled = DB::transaction(function () use ($id) {
+            $purchaseOrder = PurchaseOrder::lockForUpdate()->findOrFail($id);
+            if ($purchaseOrder->status === 'Received') {
+                return false;
+            }
 
-        if (
-            $purchaseOrder->status === 'Received'
-        ) {
+            $purchaseOrder->update(['status' => 'Cancelled']);
 
-            return back()->with(
-                'error',
-                'Received purchase orders cannot be cancelled.'
-            );
-        }
+            return true;
+        });
 
-        $purchaseOrder->update([
-
-            'status' =>
-                'Cancelled'
-
-        ]);
-
-        return back()->with(
-            'success',
-            'Purchase Order cancelled.'
-        );
+        return $cancelled
+            ? back()->with('success', 'Purchase Order cancelled.')
+            : back()->with('error', 'Received purchase orders cannot be cancelled.');
     }
 
 
