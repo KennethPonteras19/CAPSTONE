@@ -718,11 +718,20 @@ function salePrice(product, saleUnit) {
     return Number(sellingUnit(product, saleUnit)?.price ?? product.price);
 }
 
+function selectedUnitDefinition(product = selectedProduct, saleUnit = selectedSaleUnit) {
+    return product ? sellingUnit(product, saleUnit) : null;
+}
+
+function selectedUnitIsCustomizable(product = selectedProduct, saleUnit = selectedSaleUnit) {
+    return product?.item_type === 'consumable'
+        && selectedUnitDefinition(product, saleUnit)?.calculation_type === 'board_feet';
+}
+
 function legacyCustomizationDefinition(type) {
     return { wood_board_feet: [['length','Length (ft)',10],['width','Width (in)',2],['thickness','Thickness (in)',1]], volume: [['length','Length (m)',1],['width','Width (m)',1],['depth','Depth (m)',1]], area: [['length','Length (m)',1],['width','Width (m)',1]], roofing_sheets: [['roof_length','Roof length (m)',5],['slope_length','Slope length (m)',4],['sheet_coverage','Sheet coverage (m²)',1.8],['waste_percentage','Waste allowance (%)',10]] }[type] || [];
 }
 function customMeasurements() {
-    if (!selectedProduct?.is_customizable) return null;
+    if (!selectedUnitIsCustomizable()) return null;
     const values = {}; let valid = true;
     customizationFields.querySelectorAll('input[data-measurement]').forEach(input => { const value = Number(input.value); const okay = Number.isFinite(value) && value > 0 && value <= 1000000; input.setCustomValidity(okay ? '' : 'Enter a positive measurement.'); valid = valid && okay; values[input.dataset.measurement] = value; });
     return valid ? values : null;
@@ -732,43 +741,35 @@ function legacyCustomCalculatedQuantity(values) {
     switch (selectedProduct.calculation_type) { case 'wood_board_feet': return values.length * values.width * values.thickness / 12; case 'volume': return values.length * values.width * values.depth; case 'area': return values.length * values.width; case 'roofing_sheets': return Math.ceil((values.roof_length * values.slope_length * (1 + Math.min(100, values.waste_percentage) / 100)) / values.sheet_coverage); default: return 0; }
 }
 function customizationDefinition(type) {
-    const definitions = {
-        wood_board_feet: [['length','Length (ft)',10],['width','Width (in)',2],['thickness','Thickness (in)',1]],
-        volume: [['length','Length (m)',1],['width','Width (m)',1],['depth','Depth (m)',1]],
-        area: [['length','Length (m)',1],['width','Width (m)',1]],
-        roofing_sheets: [['roof_length','Roof length (m)',5],['slope_length','Slope length (m)',4],['sheet_coverage','Sheet coverage',1.8],['waste_percentage','Waste allowance (%)',10]],
-    }[type] || [];
-    const editable = selectedProduct?.calculation_fields?.length ? selectedProduct.calculation_fields : definitions.map(([key]) => key);
-    const defaults = selectedProduct?.calculation_defaults || {};
-    return definitions
-        .filter(([key]) => editable.includes(key))
+    const unit = selectedUnitDefinition();
+    if (unit?.calculation_type !== 'board_feet') return [];
+    const fields = [['length','Length (ft)',1],['width','Width (in)',1],['depth','Depth (in)',1]];
+    const editable = unit.calculation_fields?.length ? unit.calculation_fields : fields.map(([key]) => key);
+    const defaults = unit.calculation_defaults || {};
+    return fields.filter(([key]) => editable.includes(key))
         .map(([key, label, fallback]) => [key, label, defaults[key] ?? fallback]);
 }
 
-function customCalculatedQuantity(values) {
-    const valuesWithDefaults = {...(selectedProduct?.calculation_defaults || {}), ...(values || {})};
-    switch (selectedProduct?.calculation_type) {
-        case 'wood_board_feet': return valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.thickness / 12;
-        case 'volume': return valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.depth;
-        case 'area': return valuesWithDefaults.length * valuesWithDefaults.width;
-        case 'roofing_sheets': return Math.ceil((valuesWithDefaults.roof_length * valuesWithDefaults.slope_length * (1 + Math.min(100, valuesWithDefaults.waste_percentage) / 100)) / valuesWithDefaults.sheet_coverage);
-        default: return 0;
-    }
+function customCalculatedQuantity(values, product = selectedProduct, saleUnit = selectedSaleUnit) {
+    const unit = selectedUnitDefinition(product, saleUnit);
+    if (unit?.calculation_type !== 'board_feet') return 0;
+    const valuesWithDefaults = {...(unit.calculation_defaults || {}), ...(values || {})};
+    return valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.depth / 12;
 }
 
 function configureCustomization() {
-    const active = Boolean(selectedProduct?.item_type === 'consumable' && selectedProduct.is_customizable);
+    const active = selectedUnitIsCustomizable();
     customizationPanel.hidden = !active; customizationFields.replaceChildren(); customizationPreview.textContent = '';
     if (!active) return;
-    customizationDefinition(selectedProduct.calculation_type).forEach(([key, label, value]) => { const wrapper = document.createElement('label'); wrapper.textContent = label; const input = document.createElement('input'); input.type = 'number'; input.min = '0.001'; input.step = '0.001'; input.value = value; input.dataset.measurement = key; input.addEventListener('input', () => { validateQuantity(); updateSubtotal(); }); wrapper.appendChild(input); customizationFields.appendChild(wrapper); });
-    document.getElementById('customizationHint').textContent = `This item is customer-configurable. Price is calculated per ${selectedProduct.calculation_output_unit || selectedProduct.unit}.`;
+    customizationDefinition().forEach(([key, label, value]) => { const wrapper = document.createElement('label'); wrapper.textContent = label; const input = document.createElement('input'); input.type = 'number'; input.min = '0.001'; input.step = '0.001'; input.value = value; input.dataset.measurement = key; input.addEventListener('input', () => { validateQuantity(); updateSubtotal(); }); wrapper.appendChild(input); customizationFields.appendChild(wrapper); });
+    document.getElementById('customizationHint').textContent = 'Enter the permitted dimensions. Board feet = length × width × depth ÷ 12, then multiplied by the unit price.';
 }
 
 function validateQuantity(report = false) {
     const quantity = Number(quantityDisplay.value);
     const maximum = availableQuantity();
     const wholeUnits = selectedProduct ? sellingUnitIsWhole(selectedProduct, selectedSaleUnit) : false;
-    const measurementValues = selectedProduct?.is_customizable ? customMeasurements() : true;
+    const measurementValues = selectedUnitIsCustomizable() ? customMeasurements() : true;
     const valid = quantityDisplay.value.trim() !== '' && Number.isFinite(quantity)
         && quantity >= (wholeUnits ? 1 : 0.001) && quantity <= maximum
         && (!wholeUnits || Number.isInteger(quantity))
@@ -854,8 +855,8 @@ function addToOrder(productId, itemType = 'product') {
     quantitySection.hidden = false;
     selectedSaleUnit = 'unit';
     saleUnitSelect.replaceChildren();
-    saleUnitSection.hidden = selectedProduct.is_customizable || !hasSellingUnitOptions(selectedProduct);
-    if (!selectedProduct.is_customizable && hasSellingUnitOptions(selectedProduct)) {
+    saleUnitSection.hidden = !hasSellingUnitOptions(selectedProduct);
+    if (hasSellingUnitOptions(selectedProduct)) {
         sellingUnits(selectedProduct).forEach(unit => {
             const option = document.createElement('option');
             option.value = unit.code;
@@ -912,6 +913,7 @@ function configureSaleUnit() {
     modalProductPrice.textContent = `₱${salePrice(selectedProduct, selectedSaleUnit).toFixed(2)} / ${selectedUnit.label}`;
     selectedQuantity = maximum >= minimum ? Math.min(maximum, Math.max(minimum, Number(quantityDisplay.value) || 1)) : 0;
     quantityDisplay.value = selectedQuantity || '';
+    configureCustomization();
     validateQuantity();
 }
 
@@ -1045,8 +1047,8 @@ function updateSubtotal() {
     }
 
 
-    const subtotal = (selectedProduct.is_customizable
-        ? customCalculatedQuantity(customMeasurements()) * Number(selectedProduct.price)
+    const subtotal = (selectedUnitIsCustomizable()
+        ? customCalculatedQuantity(customMeasurements()) * salePrice(selectedProduct, selectedSaleUnit)
         : salePrice(selectedProduct, selectedSaleUnit)) * selectedQuantity;
 
 
@@ -1140,8 +1142,9 @@ function guestCartItems(selections) {
 
         remainingStock.set(product, stock - quantity * stockPerSaleUnit(product, saleUnit));
         const measurements = item.custom_measurements || null;
-        const customQuantity = product.is_customizable && measurements ? customCalculatedQuantity(measurements) : null;
-        return [{...product, sale_unit: saleUnit, price: customQuantity === null ? salePrice(product, saleUnit) : customQuantity * Number(product.price), quantity, custom_measurements: measurements}];
+        const customUnit = sellingUnit(product, saleUnit);
+        const customQuantity = customUnit?.calculation_type === 'board_feet' && measurements ? customCalculatedQuantity(measurements, product, saleUnit) : null;
+        return [{...product, sale_unit: saleUnit, price: customQuantity === null ? salePrice(product, saleUnit) : customQuantity * Number(customUnit.price), quantity, custom_measurements: measurements}];
     });
 }
 
@@ -1170,7 +1173,7 @@ async function addSelectedToCart() {
     } else {
         if (!selectedProduct || !validateQuantity(true)) return;
         additions = [{product: selectedProduct, quantity: selectedQuantity, saleUnit: selectedSaleUnit,
-            customMeasurements: selectedProduct.is_customizable ? customMeasurements() : null}];
+            customMeasurements: selectedUnitIsCustomizable() ? customMeasurements() : null}];
     }
     document.getElementById('cartError').textContent = '';
     const items = cart.map(item => ({

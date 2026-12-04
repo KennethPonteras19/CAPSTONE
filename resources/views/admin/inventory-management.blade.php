@@ -82,6 +82,8 @@
         .unit-entry-bulk { display:flex !important; align-items:center; gap:7px; margin-top:9px; }
         .unit-entry-bulk input { width:auto; }
         .legacy-unit-fields { display:none !important; }
+        .legacy-calculation-method { display:none !important; }
+        .legacy-calculation-fields { display:none !important; }
         .selling-units-heading { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:12px; }
         .selling-units-heading label { margin-bottom:4px; }
         .selling-units-heading small, .selling-units-card > small { display:block; color:#66756a; font-size:12px; }
@@ -534,6 +536,7 @@
                         <option value="pack">Packs</option>
                         <option value="roll">Rolls</option>
                         <option value="sheet">Sheets</option>
+                        <option value="board_feet">Board feet (bf)</option>
                         <option value="pair">Pairs</option>
                         <option value="set">Sets</option>
                     </select>
@@ -554,7 +557,7 @@
                     <input type="number" name="price" id="consumable_price" min="0" step="0.01" value="0" required>
                 </div>
             </div>
-            <div class="consumable-form-group" style="border:1px solid #d7e8dc;background:#f8fcf9;border-radius:10px;padding:14px;">
+            <div class="consumable-form-group legacy-calculation-method" style="border:1px solid #d7e8dc;background:#f8fcf9;border-radius:10px;padding:14px;">
                 <label for="consumable_calculation_type">Calculation Method</label>
                 <select name="calculation_type" id="consumable_calculation_type" required>
                     <option value="manual">Manual quantity × price</option>
@@ -565,7 +568,7 @@
                 </select>
                 <small>Choose how the customer’s requested amount is priced.</small>
             </div>
-            <div id="calculationFieldsConfiguration" class="calculation-fields-configuration" hidden>
+            <div id="calculationFieldsConfiguration" class="calculation-fields-configuration legacy-calculation-fields" hidden>
                 <strong>Customer-editable values</strong>
                 <small>Select one or more values customers may change. Unselected values use the fixed default.</small>
                 <div id="calculationFieldsRows"></div>
@@ -747,15 +750,24 @@ function unitEntryRow(entry = {}, index = unitEntryIndex++) {
     unitSelect.id = '';
     unitSelect.name = 'unit_entries[' + index + '][unit]';
     unitSelect.value = entry.unit || document.getElementById('consumable_unit').value || 'pcs';
-    row.innerHTML = '<div class="unit-entry-heading"><strong>' + (index === 0 ? 'Main inventory unit' : 'Additional selling unit') + '</strong>'
-        + '<button type="button" class="remove-selling-unit-btn" title="Remove unit" aria-label="Remove unit">&times;</button></div>'
+    const isMain = index === 0;
+    row.innerHTML = '<div class="unit-entry-heading"><strong>' + (isMain ? 'Main inventory unit' : 'Additional inventory unit') + '</strong>'
+        + (isMain ? '' : '<button type="button" class="remove-selling-unit-btn" title="Remove unit" aria-label="Remove unit">&times;</button>') + '</div>'
         + '<div class="unit-entry-grid"><label>Unit of measurement</label>'
-        + '<label>Current stock <input name="unit_entries[' + index + '][stock]" type="number" min="0" step="0.001" value="' + (entry.stock ?? 0) + '" required></label>'
-        + '<label>Minimum stock <input name="unit_entries[' + index + '][minimum_stock]" type="number" min="0" step="0.001" value="' + (entry.minimum_stock ?? 0) + '" required></label>'
-        + '<label>Price per unit <input name="unit_entries[' + index + '][price]" type="number" min="0" step="0.01" value="' + (entry.price ?? 0) + '" required></label></div>'
-        + '<label class="unit-entry-bulk"><input name="unit_entries[' + index + '][is_bulk]" type="checkbox" value="1" ' + (entry.is_bulk ? 'checked' : '') + '> Offer this unit as a bulk-buy option</label>';
+        + (isMain
+            ? '<label>Current stock <input name="unit_entries[' + index + '][stock]" type="number" min="0" step="0.001" value="' + (entry.stock ?? 0) + '" required></label>'
+                + '<label>Minimum stock <input name="unit_entries[' + index + '][minimum_stock]" type="number" min="0" step="0.001" value="' + (entry.minimum_stock ?? 0) + '" required></label>'
+                + '<label>Price per unit <input name="unit_entries[' + index + '][price]" type="number" min="0" step="0.01" value="' + (entry.price ?? 0) + '" required></label>'
+            : '<label>Price per unit <input name="unit_entries[' + index + '][price]" type="number" min="0" step="0.01" value="' + (entry.price ?? 0) + '" required></label>'
+                + '<label>Reduces main stock by <input name="unit_entries[' + index + '][stock_multiplier]" type="number" min="0.000001" step="0.000001" value="' + (entry.stock_multiplier ?? 1) + '" required></label>') + '</div>'
+        + (isMain ? '' : '<label class="unit-entry-bulk"><input name="unit_entries[' + index + '][is_bulk]" type="checkbox" value="1" ' + (entry.is_bulk ? 'checked' : '') + '> Offer this unit as a bulk-buy option</label>');
     row.querySelector('.unit-entry-grid label').appendChild(unitSelect);
-    row.querySelector('.remove-selling-unit-btn').addEventListener('click', () => {
+    renderUnitCalculationPanel(row, index, entry);
+    unitSelect.addEventListener('change', () => {
+        renderUnitCalculationPanel(row, index, {});
+        syncLegacyUnitFields();
+    });
+    row.querySelector('.remove-selling-unit-btn')?.addEventListener('click', () => {
         if (document.querySelectorAll('#unitEntriesRows .unit-entry-card').length > 1) {
             row.remove();
             syncLegacyUnitFields();
@@ -763,6 +775,29 @@ function unitEntryRow(entry = {}, index = unitEntryIndex++) {
     });
     row.querySelectorAll('input, select').forEach(input => input.addEventListener('input', syncLegacyUnitFields));
     return row;
+}
+
+function renderUnitCalculationPanel(row, index, entry = {}) {
+    row.querySelector('.unit-calculation-panel')?.remove();
+    const unit = row.querySelector('select')?.value;
+    if (unit !== 'board_feet') return;
+    const fields = ['length', 'width', 'depth'];
+    const defaults = entry.calculation_defaults || {};
+    const editable = entry.calculation_fields || fields;
+    const panel = document.createElement('div');
+    panel.className = 'unit-calculation-panel';
+    panel.innerHTML = '<strong>Board feet calculation</strong><small>Formula: length × width × depth ÷ 12. Select which values customers may edit.</small>';
+    fields.forEach(field => {
+        const row = document.createElement('label');
+        row.className = 'unit-calculation-row';
+        row.innerHTML = '<span><input type="checkbox" name="unit_entries[' + index + '][editable_fields][]" value="' + field + '" ' + (editable.includes(field) ? 'checked' : '') + '> Customer can edit ' + field + '</span>'
+            + '<input name="unit_entries[' + index + '][calculation_defaults][' + field + ']" type="number" min="0.001" step="0.001" value="' + (defaults[field] ?? 1) + '" aria-label="Default ' + field + '">';
+        panel.appendChild(row);
+    });
+    const type = document.createElement('input');
+    type.type = 'hidden'; type.name = 'unit_entries[' + index + '][calculation_type]'; type.value = 'board_feet';
+    panel.appendChild(type);
+    row.appendChild(panel);
 }
 
 function addUnitEntry(entry = {}) {
@@ -786,14 +821,19 @@ function setUnitEntries(consumable) {
         stock: consumable.stock ?? 0,
         minimum_stock: consumable.minimum_stock ?? 0,
         price: consumable.price ?? 0,
+        calculation_type: consumable.calculation_type === 'wood_board_feet' ? 'board_feet' : consumable.calculation_type,
+        calculation_fields: consumable.calculation_fields || [],
+        calculation_defaults: consumable.calculation_defaults || {},
     }, ...(consumable.selling_units || [])
         .filter(unit => String(unit.code || '').toLowerCase() !== String(consumable.unit || '').toLowerCase())
         .map(unit => ({
             unit: unit.code,
-            stock: Number(unit.stock_multiplier) > 0 ? Number(consumable.stock || 0) / Number(unit.stock_multiplier) : 0,
-            minimum_stock: Number(unit.stock_multiplier) > 0 ? Number(consumable.minimum_stock || 0) / Number(unit.stock_multiplier) : 0,
             price: unit.price ?? 0,
+            stock_multiplier: unit.stock_multiplier ?? 1,
             is_bulk: unit.is_bulk,
+            calculation_type: unit.calculation_type,
+            calculation_fields: unit.calculation_fields || [],
+            calculation_defaults: unit.calculation_defaults || {},
         }))];
     entries.forEach(addUnitEntry);
 }
