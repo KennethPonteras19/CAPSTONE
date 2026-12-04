@@ -35,9 +35,9 @@ class Consumable extends Model
         'is_customizable' => 'boolean',
     ];
 
-    public function availableStock(): float
+    public function availableStock(): ?float
     {
-        return max(0, (float) $this->stock);
+        return $this->stock === null ? null : max(0, (float) $this->stock);
     }
 
     public function sellingUnits(): HasMany

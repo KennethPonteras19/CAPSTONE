@@ -158,6 +158,22 @@ class ProductManagementTest extends AuthenticationTestCase
             ->assertDontSee('id="entry_type"', false);
     }
 
+    public function test_admin_can_leave_consumable_stock_blank_and_later_enter_zero(): void
+    {
+        $this->actingAs(Admin::create([
+            'name' => 'Inventory Admin', 'username' => 'stock.admin',
+            'email' => 'stock@example.test', 'password' => 'password123',
+            'is_active' => true, 'permissions' => ['inventory'],
+        ]), 'admin');
+        $data = ['name' => 'Loose sand', 'unit_entries' => [['unit' => 'm3', 'price' => 2166]]];
+        $this->post(route('consumables.store'), $data)->assertSessionHasNoErrors();
+        $item = \App\Models\Consumable::where('name', 'Loose sand')->firstOrFail();
+        $this->assertNull($item->stock);
+        $data['unit_entries'][0]['stock'] = '0';
+        $this->put(route('consumables.update', $item), $data)->assertSessionHasNoErrors();
+        $this->assertSame('0.000', $item->fresh()->stock);
+    }
+
     public function test_product_form_consumable_unit_data_uses_the_inventory_endpoint(): void
     {
         $this->actingAs(Admin::create([

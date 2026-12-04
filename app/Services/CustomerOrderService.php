@@ -292,8 +292,9 @@ class CustomerOrderService
             return array_merge($summary, [
                 'price' => $price,
                 'unit' => $unit,
-                'stock' => $this->saleQuantity($stockItem, $saleUnit, $remainingStock),
+                'stock' => $summary['stock'] === null ? null : $this->saleQuantity($stockItem, $saleUnit, $remainingStock),
                 'sale_unit' => $saleUnit,
+                'is_bulk' => (bool) ($this->saleUnitDefinition($stockItem, $saleUnit)['is_bulk'] ?? false),
                 'quantity' => (float) $item['quantity'],
                 'custom_measurements' => $item['custom_measurements'] ?? null,
             ]);
@@ -345,9 +346,9 @@ class CustomerOrderService
                 if (! $unitDefinition || ($type !== 'consumable' && $saleUnit !== 'unit')) {
                     $this->fail('The selected sale unit is invalid.');
                 }
-                $wholeUnits = $type === 'product';
+                $wholeUnits = $type === 'product' || ($unitDefinition['is_bulk'] ?? false);
                 if ($wholeUnits && $quantity !== (float) (int) $quantity) {
-                    $this->fail('Products are sold in whole units.');
+                    $this->fail(($unitDefinition['is_bulk'] ?? false) ? 'Enter a whole number of bulk packs.' : 'Products are sold in whole units.');
                 }
                 $referenceKey = $type.':'.$id;
                 $previousItem = $previous->get($key);
@@ -433,8 +434,8 @@ class CustomerOrderService
                 $remaining = max(0, $stockItem->availableStock() - $priorStock);
                 $currentQuantity = (float) ($items->get($itemKey)['quantity'] ?? 0);
                 $requested = (float) $selection['quantity'];
-                $added = min($requested, $this->saleQuantity($stockItem, $saleUnit, $remaining), max(0, 1000000 - $currentQuantity));
-                if ($type === 'product') {
+                $added = min($requested, $stockItem->availableStock() === null ? $requested : $this->saleQuantity($stockItem, $saleUnit, $remaining), max(0, 1000000 - $currentQuantity));
+                if ($type === 'product' || ($unitDefinition['is_bulk'] ?? false)) {
                     $added = floor($added);
                 }
                 $adjusted = $adjusted || $added < $requested;
@@ -687,13 +688,17 @@ class CustomerOrderService
         if (! $stockItem) {
             return 0;
         }
-        $multiplier = (float) ($this->saleUnitDefinition($stockItem, $saleUnit)['stock_multiplier'] ?? 1);
+        $unit = $this->saleUnitDefinition($stockItem, $saleUnit);
+        $multiplier = (float) ($unit['stock_multiplier'] ?? 1);
         $available = $multiplier > 0 ? ($stock + 0.0000001) / $multiplier : 0;
-        return $stockItem instanceof Product || $multiplier > 1 ? (int) floor($available) : floor($available * 1000) / 1000;
+        return $stockItem instanceof Product || ($unit['is_bulk'] ?? false) || $multiplier > 1 ? (int) floor($available) : floor($available * 1000) / 1000;
     }
 
     private function stockUsage(array $item, Product|Consumable|null $stockItem, bool $useSavedUnitMultiplier = false): float
     {
+        if ($stockItem instanceof Consumable && $stockItem->stock === null) {
+            return 0;
+        }
         $quantity = (float) ($item['quantity'] ?? 0);
         $saleUnit = $item['sale_unit'] ?? 'unit';
         $customQuantity = $this->customQuantity($stockItem, $saleUnit, $item['custom_measurements'] ?? null);

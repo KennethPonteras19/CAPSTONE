@@ -18,6 +18,19 @@ class ConsumableController extends Controller
 
     public function store(Request $request)
     {
+        // Product Management submits a single consumable unit as flat fields.
+        if (! $request->has('unit_entries') && $request->filled('unit')) {
+            $bulk = $request->validate([
+                'truck_load_price' => 'nullable|required_with:truck_load_quantity|numeric|min:0',
+                'truck_load_quantity' => 'nullable|required_with:truck_load_price|numeric|gt:0',
+            ]);
+            $entries = [$request->only('unit', 'price', 'stock', 'minimum_stock')];
+            if (isset($bulk['truck_load_price'], $bulk['truck_load_quantity'])) {
+                $entries[] = ['unit' => 'truckload', 'price' => $bulk['truck_load_price'],
+                    'stock_multiplier' => $bulk['truck_load_quantity'], 'is_bulk' => true];
+            }
+            $request->merge(['unit_entries' => $entries]);
+        }
         $validated = $request->validate([
             'name' => 'required|string|max:255',
 
@@ -76,14 +89,14 @@ class ConsumableController extends Controller
 
             'price' => $unitSettings['base']['price'],
 
-            'calculation_type' => $calculation['type'],
-            'calculation_divisor' => $calculation['type'] === 'board_feet' ? 12 : null,
-            'calculation_output_unit' => $calculation['type'] === 'board_feet' ? 'board feet' : null,
-            'calculation_fields' => $calculation['fields'],
-            'calculation_defaults' => $calculation['defaults'],
+            'calculation_type' => $calculation['calculation_type'],
+            'calculation_divisor' => $calculation['calculation_type'] === 'board_feet' ? 12 : null,
+            'calculation_output_unit' => $calculation['calculation_type'] === 'board_feet' ? 'board feet' : null,
+            'calculation_fields' => $calculation['calculation_fields'],
+            'calculation_defaults' => $calculation['calculation_defaults'],
 
             'is_active' => true,
-            'is_customizable' => $calculation['fields'] !== [],
+            'is_customizable' => $calculation['calculation_fields'] !== [],
         ]);
         $this->syncSellingUnits($consumable, $unitSettings['additional']);
 
@@ -156,12 +169,12 @@ class ConsumableController extends Controller
                 'stock' => $unitSettings['base']['stock'],
                 'minimum_stock' => $unitSettings['base']['minimum_stock'],
                 'price' => $unitSettings['base']['price'],
-                'calculation_type' => $calculation['type'],
-                'calculation_divisor' => $calculation['type'] === 'board_feet' ? 12 : null,
-                'calculation_output_unit' => $calculation['type'] === 'board_feet' ? 'board feet' : null,
-                'calculation_fields' => $calculation['fields'],
-                'calculation_defaults' => $calculation['defaults'],
-                'is_customizable' => $calculation['fields'] !== [],
+                'calculation_type' => $calculation['calculation_type'],
+                'calculation_divisor' => $calculation['calculation_type'] === 'board_feet' ? 12 : null,
+                'calculation_output_unit' => $calculation['calculation_type'] === 'board_feet' ? 'board feet' : null,
+                'calculation_fields' => $calculation['calculation_fields'],
+                'calculation_defaults' => $calculation['calculation_defaults'],
+                'is_customizable' => $calculation['calculation_fields'] !== [],
                 'category' => $validated['category'] ?? null,
             ]));
             $this->syncSellingUnits($consumable, $unitSettings['additional']);
@@ -230,7 +243,7 @@ class ConsumableController extends Controller
     private function normalizeUnitEntries(array $entries): array
     {
         $base = $entries[0];
-        $baseStock = (float) ($base['stock'] ?? 0);
+        $baseStock = isset($base['stock']) ? (float) $base['stock'] : null;
         $base['calculation'] = $this->normalizeUnitCalculation($base);
         $additional = collect(array_slice($entries, 1))->map(function (array $entry) use ($baseStock): array {
             $stock = (float) ($entry['stock'] ?? 0);
