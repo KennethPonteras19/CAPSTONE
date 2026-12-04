@@ -66,6 +66,22 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             ], $cart['items'])], $overrides);
     }
 
+    public function test_uncounted_consumable_can_be_ordered_without_reserving_numeric_stock(): void
+    {
+        $cart = app(CustomerOrderService::class)->cart($this->customer);
+        $sand = $this->consumable(['stock' => 0]);
+        $selection = ['version' => $cart->version, 'items' => [
+            ['item_type' => 'consumable', 'item_id' => $sand->id, 'quantity' => 3.5],
+        ]];
+        $this->putJson('/customer/order/cart', $selection)->assertUnprocessable();
+        $sand->update(['stock' => null]);
+        $saved = $this->putJson('/customer/order/cart', $selection)->assertOk()->json();
+        $this->assertNull($saved['items'][0]['stock']);
+        $this->postJson('/customer/checkout', $this->checkoutData($saved))->assertOk();
+        $this->assertDatabaseHas('order_items', ['consumable_id' => $sand->id, 'quantity' => 3.5, 'stock_quantity' => 0]);
+        $this->assertNull($sand->fresh()->stock);
+    }
+
     public function test_catalog_uses_database_products_and_cart_survives_navigation(): void
     {
         $product = $this->product(['name' => 'Builder\'s <script>alert(1)</script> Cement']);
@@ -259,6 +275,31 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertSame(['1L', '4L'], array_column($options, 'variant_label'));
         $this->assertSame([1.25, 1.25], array_column($options, 'stock'));
         $this->assertSame(['consumable', 'consumable'], array_column($options, 'item_type'));
+    }
+
+    public function test_configured_pack_and_piece_can_be_purchased_together(): void
+    {
+        $admin = \App\Models\Admin::create(['name' => 'Inventory', 'username' => 'inventory',
+            'email' => 'inventory@example.test', 'password' => 'password123', 'is_active' => true,
+            'permissions' => ['inventory']]);
+        $this->actingAs($admin, 'admin')->post(route('consumables.store'), [
+            'name' => 'Fasteners', 'unit_entries' => [
+                ['unit' => 'pcs', 'stock' => 21, 'price' => 5],
+                ['unit' => 'pack', 'stock_multiplier' => 10, 'price' => 45, 'is_bulk' => true],
+            ],
+        ])->assertSessionHasNoErrors();
+        $item = Consumable::where('name', 'Fasteners')->firstOrFail();
+        $this->actingAs($this->customer, 'customer');
+        $base = ['item_type' => 'consumable', 'item_id' => $item->id];
+        $this->putJson('/customer/cart', ['version' => 1, 'items' => [
+            $base + ['sale_unit' => 'pack', 'quantity' => 1.5],
+        ]])->assertUnprocessable();
+        $cart = $this->putJson('/customer/cart', ['version' => 1, 'items' => [
+            $base + ['sale_unit' => 'pack', 'quantity' => 2],
+            $base + ['sale_unit' => 'unit', 'quantity' => 1],
+        ]])->assertOk()->json();
+        $this->postJson('/customer/checkout', $this->checkoutData($cart))->assertOk()->assertJsonPath('total', '95.00');
+        $this->assertEquals(21, $item->fresh()->reserved_stock);
     }
 
     public function test_customer_can_order_truckloads_at_the_configured_price_and_stock_conversion(): void

@@ -397,7 +397,7 @@ function displayProducts() {
     const searchTerms = ProductSearch.terms(searchInput.value);
 
     const catalog = inStockOnly ? products.map(product => ({
-        ...product, variants: product.variants.filter(variant => variant.stock > 0),
+        ...product, variants: product.variants.filter(variant => variant.stock === null || variant.stock > 0),
     })) : products;
 
     const filteredProducts =
@@ -468,8 +468,8 @@ function displayProducts() {
     filteredProducts.slice(start, start + productsPerPage).forEach(product => {
         const variants = product.variants;
         const isVariantGroup = variants.length > 1;
-        const firstAvailable = variants.find(variant => variant.stock > 0) || variants[0];
-        const availableVariants = variants.filter(variant => variant.stock > 0).length;
+        const firstAvailable = variants.find(variant => variant.stock === null || variant.stock > 0) || variants[0];
+        const availableVariants = variants.filter(variant => variant.stock === null || variant.stock > 0).length;
         const canOrder = availableVariants > 0;
         const pendingCount = variants.filter(variant => variant.price_pending).length;
         const allPricesPending = product.lowestPrice === null;
@@ -513,14 +513,14 @@ function displayProducts() {
                     ${isVariantGroup && !allPricesPending ? 'From ' : ''}₱${(product.lowestPrice ?? 0).toFixed(2)}
                     ${commonUnit ? `/ ${CustomerWorkspace.escape(commonUnit)}` : ''}
                 </p>
-                ${lowestTruckLoadPrice !== null ? `<p class="truck-load-price">Truck load from ₱${lowestTruckLoadPrice.toFixed(2)} / load</p>` : ''}
+                ${lowestTruckLoadPrice !== null ? `<p class="truck-load-price">Bulk options from ₱${lowestTruckLoadPrice.toFixed(2)}</p>` : ''}
 
                 <p class="product-stock">
                     ${allPricesPending ? 'Price pending' : isVariantGroup
                         ? (sortBy === 'stock'
                             ? `${totalStock(product)} in stock across options`
                             : `${availableVariants} of ${variants.length} options available`)
-                        : `${firstAvailable.stock} ${CustomerWorkspace.escape(firstAvailable.unit)} in stock`}
+                        : firstAvailable.stock === null ? 'Stock checked visually' : `${firstAvailable.stock} ${CustomerWorkspace.escape(firstAvailable.unit)} in stock`}
                     ${!allPricesPending && pendingCount ? ` · ${pendingCount} awaiting price` : ''}
                 </p>
 
@@ -683,7 +683,12 @@ function sellingUnit(product, code) {
 }
 
 function sellingUnitIsWhole(product, saleUnit) {
-    return product.item_type !== 'consumable';
+    return product.item_type !== 'consumable' || Boolean(sellingUnit(product, saleUnit)?.is_bulk);
+}
+
+function sellingOptionLabel(product, unit) {
+    const label = unit.is_bulk ? `Bulk: ${unit.label} (${unit.stock_multiplier} ${product.unit})` : `Per ${unit.label}`;
+    return `${label} · ₱${Number(unit.price).toFixed(2)}`;
 }
 
 function stockPerSaleUnit(product, saleUnit) {
@@ -704,8 +709,8 @@ function availableQuantityFor(product, saleUnit = 'unit', customQuantity = null)
 }
 
 function quantityFromStock(product, saleUnit, remaining, customQuantity = null) {
-    const multiplier = stockPerSaleUnit(product, saleUnit);
-    const perSaleUnit = (customQuantity ?? 1) * multiplier;
+    if (product.stock === null) return 1000000; // Per-line order limit, not a stock count.
+    const perSaleUnit = (customQuantity ?? 1) * stockPerSaleUnit(product, saleUnit);
     const count = (remaining + 0.0000001) / perSaleUnit;
     const available = sellingUnitIsWhole(product, saleUnit)
         ? Math.floor(count)
@@ -871,7 +876,7 @@ function addToOrder(productId, itemType = 'product') {
         );
 
 
-    if (!selectedProduct || selectedProduct.stock <= 0) {
+    if (!selectedProduct || (selectedProduct.stock !== null && selectedProduct.stock <= 0)) {
         return;
     }
     selectedVariantGroup = null;
@@ -883,7 +888,7 @@ function addToOrder(productId, itemType = 'product') {
         sellingUnits(selectedProduct).forEach(unit => {
             const option = document.createElement('option');
             option.value = unit.code;
-            option.textContent = `By ${unit.label} · ₱${Number(unit.price).toFixed(2)}`;
+            option.textContent = sellingOptionLabel(selectedProduct, unit);
             saleUnitSelect.appendChild(option);
         });
     }
@@ -926,11 +931,11 @@ function configureSaleUnit() {
     quantityDisplay.step = wholeUnits ? '1' : '0.001';
     quantityDisplay.min = String(minimum);
     quantityDisplay.disabled = maximum < minimum;
-    saleUnitHint.textContent = selectedSaleUnit === 'unit'
+    saleUnitHint.textContent = selectedProduct.stock === null ? 'Stock is not counted.' : selectedSaleUnit === 'unit'
         ? `Inventory is tracked in ${selectedProduct.unit}.`
         : `${selectedUnit.stock_multiplier} ${selectedProduct.unit} are consumed for each ${selectedUnit.label}.`;
     document.getElementById('quantityHint').textContent =
-        `${maximum} ${unitLabel} available to add. Type a quantity or use the − and + buttons.`;
+        selectedProduct.stock === null ? 'Stock checked visually. Enter the requested quantity.' : `${maximum} ${unitLabel} available to add. Type a quantity or use the − and + buttons.`;
     document.getElementById('quantityLabel').textContent =
         sellingUnitIsWhole(selectedProduct, selectedSaleUnit) ? `Number of ${selectedUnit.label}` : 'Quantity';
     modalProductPrice.textContent = `₱${salePrice(selectedProduct, selectedSaleUnit).toFixed(2)} / ${selectedUnit.label}`;
@@ -951,7 +956,7 @@ function addVariantGroupToOrder(group) {
     document.getElementById('cartError').textContent = '';
     modalProductName.textContent = group.name;
 
-    const firstAvailable = group.variants.find(variant => variant.stock > 0) || group.variants[0];
+    const firstAvailable = group.variants.find(variant => variant.stock === null || variant.stock > 0) || group.variants[0];
     CustomerWorkspace.setProductImage(document.querySelector('.modal-product-image'), firstAvailable);
     const hasAvailableOptions = group.variants.some(variant =>
         availableQuantityFor(variant) > 0
@@ -995,7 +1000,7 @@ function addVariantGroupToOrder(group) {
             saleUnitSelect.replaceChildren(...sellingUnits(product).map(unit => {
                 const option = document.createElement('option');
                 option.value = unit.code;
-                option.textContent = `By ${unit.label}`;
+                option.textContent = sellingOptionLabel(product, unit);
                 return option;
             }));
             saleUnitSelect.addEventListener('change', () => {
@@ -1031,7 +1036,7 @@ function addVariantGroupToOrder(group) {
             quantity.max = String(max);
             quantity.step = unitCount ? '1' : '0.001';
             quantity.disabled = max <= 0;
-            const stockStatus = product.price_pending ? 'Price pending' : `${max} available`;
+            const stockStatus = product.price_pending ? 'Price pending' : product.stock === null ? 'Stock checked visually' : `${max} available`;
             priceAndStock.textContent = `₱${salePrice(product, saleUnit).toFixed(2)} / ${(sellingUnit(product, saleUnit)?.label || product.unit)} · ${stockStatus}`;
         }
 
@@ -1064,7 +1069,7 @@ function updateSubtotal() {
         return;
     }
 
-    if (!selectedProduct || selectedProduct.stock <= 0) {
+    if (!selectedProduct || (selectedProduct.stock !== null && selectedProduct.stock <= 0)) {
         return;
     }
 

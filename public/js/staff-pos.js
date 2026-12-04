@@ -141,7 +141,7 @@
         for (const item of cart) {
             const product = productFor(item);
             if (!product) return invalid(byId('cartItems'), 'Remove unavailable products from the order.');
-            if (stock && item.quantity > product.stock) return invalid(byId('cartItems'), `${product.name}: only ${product.stock} available. Adjust the quantity.`);
+            if (stock && item.quantity > (product.stock ?? 1000000)) return invalid(byId('cartItems'), `${product.name}: only ${product.stock} available. Adjust the quantity.`);
         }
         return true;
     }
@@ -178,7 +178,7 @@
 
     function updateProgress() {
         const delivery = byId('orderType').value === 'Delivery';
-        tabs[0].querySelector('.step-check').hidden = !cart.length || cart.some(item => !productFor(item) || item.quantity > productFor(item).stock) || ![...panels[0].querySelectorAll('input'), ...cartPanel.querySelectorAll('input')].every(input => input.checkValidity());
+        tabs[0].querySelector('.step-check').hidden = !cart.length || cart.some(item => !productFor(item) || item.quantity > (productFor(item).stock ?? 1000000)) || ![...panels[0].querySelectorAll('input'), ...cartPanel.querySelectorAll('input')].every(input => input.checkValidity());
         tabs[1].querySelector('.step-check').hidden = !cart.length || ![...panels[1].querySelectorAll('input, textarea, select')].every(input => input.disabled || input.checkValidity()) || (delivery && (!hasCustomerIdentity() || !byId('deliveryAddress').value.trim() || !byId('deliveryFee').checkValidity()));
     }
 
@@ -225,24 +225,24 @@
         filtered.forEach(product => {
             const card = element('button', undefined, 'catalog-card');
             card.type = 'button';
-            card.disabled = saving || product.stock <= 0;
+            card.disabled = saving || (product.stock !== null && product.stock <= 0);
             const picture = productPicture(product, 'product-symbol', 'catalog-product-photo');
             const unit = product.unit || product.stock_unit || 'units';
             const boxes = product.stock_boxes;
             const availability = boxes == null ? `${product.stock} ${unit}` : `${boxes} ${boxes === 1 ? 'box' : 'boxes'}`;
-            const inStock = product.stock > 0;
-            const stockText = inStock ? `${availability} in stock` : `Out of stock (${boxes == null ? '0' : availability})`;
+            const inStock = product.stock === null || product.stock > 0;
+            const stockText = product.stock === null ? 'Stock checked visually' : inStock ? `${availability} in stock` : `Out of stock (${boxes == null ? '0' : availability})`;
             const stock = element('small', stockText, inStock ? 'stock-badge in-stock' : 'stock-badge out-of-stock');
-            stock.title = `${availability} available`;
-            card.classList.toggle('is-unavailable', product.stock <= 0);
+            stock.title = stockText;
+            card.classList.toggle('is-unavailable', (product.stock !== null && product.stock <= 0));
             card.append(picture, element('strong', product.name), element('small', product.category),
                 element('span', `${money(cents(product.price))} / ${unit}`, 'price'), stock);
             card.addEventListener('click', () => {
                 const existing = cart.find(item => itemKey(item) === itemKey(product));
-                const addition = Math.min(1, product.stock - (existing?.quantity || 0));
+                const addition = Math.min(1, (product.stock ?? 1000000) - (existing?.quantity || 0));
                 if (existing && addition <= 0) { showError(`Only ${product.stock} ${unit} of ${product.name} available.`); return; }
                 if (existing) existing.quantity = Math.round((existing.quantity + addition) * 1000) / 1000;
-                else cart.push({item_type: product.item_type, item_id: product.id, quantity: Math.min(1, product.stock), discount_amount: 0, name: product.name});
+                else cart.push({item_type: product.item_type, item_id: product.id, quantity: addition, discount_amount: 0, name: product.name});
                 changed = true;
                 showError('');
                 renderCart();

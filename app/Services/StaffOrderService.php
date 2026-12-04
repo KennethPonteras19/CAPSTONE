@@ -205,7 +205,7 @@ class StaffOrderService
                 }
 
                 $available = $stockItem->availableStock();
-                if (! $draft && $quantity > $available) {
+                if (! $draft && $available !== null && $quantity > $available) {
                     $unit = $stockItem instanceof Consumable ? $stockItem->unit : $stockItem->stock_unit;
                     $this->fail("{$stockItem->name}: only {$available} {$unit} available. Refresh the catalog and adjust the quantity.");
                 }
@@ -250,7 +250,7 @@ class StaffOrderService
                     'name' => $stockItem->name,
                     'unit' => $item['item_type'] === 'consumable' ? $stockItem->unit : $stockItem->stock_unit,
                     'quantity' => $quantity,
-                    'stock_quantity' => $quantity,
+                    'stock_quantity' => $available === null ? 0 : $quantity,
                     'unit_price' => $price / 100,
                     'discount_percent' => $percent,
                     'discount_amount' => $lineDiscount / 100,
@@ -809,12 +809,12 @@ class StaffOrderService
                 $this->fail("The pending stock quantity for {$stockItem->name} is inconsistent. Ask an administrator to reconcile the order.");
             }
             $available = $stockItem->availableStock();
-            if ($deduct && $available < $quantity) {
+            if ($deduct && $available !== null && $available < $quantity) {
                 $this->fail("{$stockItem->name} has {$available} in stock and this order needs {$quantity}. Review stock before moving this order forward.");
             }
 
             $stockItem->reserved_stock = round((float) $stockItem->reserved_stock - $quantity, 3);
-            if ($deduct) {
+            if ($deduct && $available !== null) {
                 $stockItem->stock = round((float) $stockItem->stock - $quantity, 3);
             }
 
@@ -845,6 +845,9 @@ class StaffOrderService
 
             $quantity = (float) ($item->stock_quantity ?? $item->quantity);
             if ($stockItem instanceof Consumable) {
+                if ($stockItem->stock === null || $quantity == 0) {
+                    continue;
+                }
                 $stockItem->stock = (float) $stockItem->stock + $quantity;
                 $stockItem->save();
             } else {
