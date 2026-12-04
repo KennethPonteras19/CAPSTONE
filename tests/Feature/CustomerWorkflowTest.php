@@ -277,6 +277,29 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertSame(['consumable', 'consumable'], array_column($options, 'item_type'));
     }
 
+    public function test_only_length_can_be_enabled_for_board_foot_main_stock(): void
+    {
+        $wood = $this->consumable(['unit' => 'board_feet', 'stock' => 10]);
+        $unit = $wood->sellingUnits()->create(['code' => 'board_feet', 'label' => 'Board feet',
+            'price' => 35, 'stock_multiplier' => 1, 'calculation_type' => 'board_feet',
+            'calculation_fields' => ['length', 'width'], 'calculation_defaults' => ['length' => 8, 'width' => 6, 'depth' => 1]]);
+        $line = ['item_type' => 'consumable', 'item_id' => $wood->id, 'sale_unit' => 'unit', 'quantity' => 2];
+        $send = fn ($measurements) => $this->putJson('/customer/cart', ['version' => 1,
+            'items' => [$line + ['custom_measurements' => $measurements]]]);
+        $send(['length' => 10, 'width' => 3])->assertUnprocessable();
+        $send(['length' => 12])->assertUnprocessable(); // Two boards would use twelve board feet.
+        $unit->update(['calculation_fields' => []]);
+        $send(['length' => 10])->assertUnprocessable();
+        $unit->update(['calculation_fields' => ['length']]);
+        $cart = $send(['length' => 10])->assertOk()->json();
+        $this->assertEquals(175, $cart['items'][0]['price']);
+        $data = $this->checkoutData($cart);
+        $data['items'][0]['custom_measurements'] = ['length' => 10];
+        $this->postJson('/customer/checkout', $data)->assertOk()->assertJsonPath('total', '350.00');
+        $this->assertEquals(10, $wood->fresh()->reserved_stock);
+        $this->assertDatabaseHas('order_items', ['consumable_id' => $wood->id, 'stock_quantity' => 10]);
+    }
+
     public function test_configured_pack_and_piece_can_be_purchased_together(): void
     {
         $admin = \App\Models\Admin::create(['name' => 'Inventory', 'username' => 'inventory',
@@ -302,12 +325,24 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertEquals(21, $item->fresh()->reserved_stock);
     }
 
+    private function sandWithTruckload(): Consumable
+    {
+        $sand = $this->consumable();
+        $sand->sellingUnits()->create([
+            'code' => 'truck_load', 'label' => 'truck load', 'is_bulk' => true,
+            'price' => 8500, 'stock_multiplier' => 100,
+        ]);
+
+        return $sand;
+    }
+
     public function test_customer_can_order_truckloads_at_the_configured_price_and_stock_conversion(): void
     {
-        $sand = $this->consumable(['truck_load_price' => 8500, 'truck_load_quantity' => 100]);
+        $sand = $this->sandWithTruckload();
         $catalog = app(CustomerOrderService::class)->catalog(collect(), collect([$sand]));
-        $this->assertSame(8500.0, $catalog[0]['variants'][0]['truck_load_price']);
-        $this->assertSame(100.0, $catalog[0]['variants'][0]['truck_load_quantity']);
+        $truckload = collect($catalog[0]['variants'][0]['selling_units'])->firstWhere('code', 'truck_load');
+        $this->assertSame(8500.0, $truckload['price']);
+        $this->assertSame(100.0, $truckload['stock_multiplier']);
 
         $cart = $this->putJson('/customer/cart', ['version' => 1, 'items' => [[
             'item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 2,
@@ -325,7 +360,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertSame(250.0, (float) $sand->fresh()->stock);
         $this->assertSame(200.0, (float) $sand->fresh()->reserved_stock);
 
-        $sand->update(['truck_load_quantity' => 50]);
+        $sand->sellingUnits()->where('code', 'truck_load')->update(['stock_multiplier' => 50]);
         $workflow = app(StaffOrderService::class);
         $workflow->changeStatus($order, 'Processing', 1);
         $workflow->changeStatus($order, 'Ready', 2);
@@ -337,7 +372,7 @@ class CustomerWorkflowTest extends AuthenticationTestCase
 
     public function test_truckload_and_unit_lines_share_one_stock_limit(): void
     {
-        $sand = $this->consumable(['truck_load_price' => 8500, 'truck_load_quantity' => 100]);
+        $sand = $this->sandWithTruckload();
         $this->putJson('/customer/cart', ['version' => 1, 'items' => [
             ['item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 1],
             ['item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'unit', 'quantity' => 151],
@@ -362,18 +397,18 @@ class CustomerWorkflowTest extends AuthenticationTestCase
 
     public function test_truckload_price_or_capacity_changes_require_a_cart_review(): void
     {
-        $sand = $this->consumable(['truck_load_price' => 8500, 'truck_load_quantity' => 100]);
+        $sand = $this->sandWithTruckload();
         $cart = $this->putJson('/customer/cart', ['version' => 1, 'items' => [[
             'item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 1,
         ]]])->assertOk()->json();
         $data = $this->checkoutData($cart);
-        $sand->update(['truck_load_price' => 9000]);
+        $sand->sellingUnits()->where('code', 'truck_load')->update(['price' => 9000]);
         $this->postJson('/customer/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('order');
 
         $cart = $this->putJson('/customer/cart', ['version' => $cart['version'], 'items' => [[
             'item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 1,
         ]]])->assertOk()->json();
-        $sand->update(['truck_load_quantity' => 90]);
+        $sand->sellingUnits()->where('code', 'truck_load')->update(['stock_multiplier' => 90]);
         $this->postJson('/customer/checkout', $this->checkoutData($cart))
             ->assertUnprocessable()->assertJsonValidationErrors('order');
         $this->assertDatabaseCount('orders', 0);

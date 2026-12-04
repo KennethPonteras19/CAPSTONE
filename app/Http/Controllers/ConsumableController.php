@@ -254,7 +254,6 @@ class ConsumableController extends Controller
                 'price' => (float) $entry['price'],
                 'stock_multiplier' => $stockMultiplier > 0 ? $stockMultiplier : ($stock > 0 && $baseStock > 0 ? $baseStock / $stock : 1),
                 'is_bulk' => (bool) ($entry['is_bulk'] ?? false),
-                ...$this->normalizeUnitCalculation($entry),
             ];
         })->all();
 
@@ -272,7 +271,7 @@ class ConsumableController extends Controller
 
     private function normalizeUnitCalculation(array $entry): array
     {
-        $type = $entry['calculation_type'] ?? 'manual';
+        $type = strtolower($entry['unit']) === 'board_feet' ? 'board_feet' : 'manual';
         if ($type !== 'board_feet') {
             return [
                 'calculation_type' => 'manual',
@@ -285,7 +284,7 @@ class ConsumableController extends Controller
         return [
             'calculation_type' => 'board_feet',
             'calculation_fields' => array_values(array_intersect(
-                ['length', 'width', 'depth'],
+                ['length'],
                 array_values($entry['editable_fields'] ?? [])
             )),
             'calculation_defaults' => [

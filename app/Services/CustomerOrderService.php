@@ -363,7 +363,7 @@ class CustomerOrderService
                 $cartItem = [
                     'item_type' => $type, 'item_id' => $id, 'quantity' => $quantity, 'sale_unit' => $saleUnit,
                     'sale_unit_multiplier' => $unitDefinition['stock_multiplier'] ?? 1,
-                    'custom_measurements' => $customQuantity !== null ? $item['custom_measurements'] : null,
+                    'custom_measurements' => $customQuantity !== null ? ($item['custom_measurements'] ?? null) : null,
                     'calculated_quantity' => $customQuantity,
                 ];
                 $items[] = $cartItem;
@@ -540,7 +540,7 @@ class CustomerOrderService
                     'quantity' => (float) $item['quantity'], 'stock_quantity' => $stockQuantity,
                     'unit_price' => $price / 100, 'total_amount' => $total / 100,
                     'customization' => $customQuantity !== null ? [
-                        'measurements' => $item['custom_measurements'],
+                        'measurements' => array_replace($unitDefinition['calculation_defaults'], $item['custom_measurements'] ?? []),
                         'calculated_quantity' => $customQuantity,
                         'output_unit' => ($unitDefinition['calculation_type'] ?? null) === 'board_feet'
                             ? 'board feet' : $stockItem->calculation_output_unit,
@@ -612,8 +612,9 @@ class CustomerOrderService
         $baseUnit = [
             'code' => 'unit', 'label' => $consumable->unit ?: 'unit',
             'price' => (float) $consumable->price, 'stock_multiplier' => 1, 'is_bulk' => false,
-            'calculation_type' => $consumable->is_customizable ? ($consumable->calculation_type ?: 'manual') : 'manual',
-            'calculation_fields' => $consumable->calculation_fields ?: [],
+            'calculation_type' => $consumable->unit === 'board_feet' ? 'board_feet' : ($consumable->is_customizable ? ($consumable->calculation_type ?: 'manual') : 'manual'),
+            'calculation_fields' => $consumable->unit === 'board_feet'
+                ? array_values(array_intersect(['length'], $consumable->calculation_fields ?: [])) : ($consumable->calculation_fields ?: []),
             'calculation_defaults' => $consumable->calculation_defaults ?: [],
         ];
 
@@ -624,6 +625,13 @@ class CustomerOrderService
                 'calculation_fields' => $unit->calculation_fields ?: [],
                 'calculation_defaults' => $unit->calculation_defaults ?: [],
             ];
+            if ($isBase && $consumable->unit === 'board_feet') {
+                $calculation['calculation_type'] = 'board_feet';
+                $calculation['calculation_fields'] = array_values(array_intersect(['length'], $calculation['calculation_fields']));
+            } elseif ($calculation['calculation_type'] === 'board_feet') {
+                $calculation['calculation_type'] = 'manual';
+                $calculation['calculation_fields'] = [];
+            }
 
             return [
                 'code' => $isBase ? 'unit' : $unit->code,
@@ -660,11 +668,12 @@ class CustomerOrderService
             }
             return null;
         }
-        if (! is_array($measurements)) {
-            $this->fail('Enter the requested measurements for this item.');
-        }
         $defaults = array_replace($fieldDefaults, $unitDefinition['calculation_defaults'] ?? []);
         $editable = $unitDefinition['calculation_fields'] ?: ($type === 'board_feet' ? [] : array_keys($fieldDefaults));
+        $measurements ??= [];
+        if (! is_array($measurements) || array_diff(array_keys($measurements), $editable)) {
+            $this->fail('Only measurements enabled by the store may be changed.');
+        }
         $number = function (string $key) use ($measurements, $defaults, $editable): float {
             $value = array_key_exists($key, $measurements)
                 ? $measurements[$key]
@@ -681,10 +690,11 @@ class CustomerOrderService
             'area' => $number('length') * $number('width'),
             'roofing_sheets' => ceil(($number('roof_length') * $number('slope_length') * (1 + min(100, $number('waste_percentage')) / 100)) / $number('sheet_coverage')),
         };
+        $quantity = round($quantity, 3);
         if (! is_finite($quantity) || $quantity <= 0 || $quantity > 100000000) {
             $this->fail('The requested measurements produce an invalid quantity.');
         }
-        return round($quantity, 3);
+        return $quantity;
     }
 
     private function calculationDefaults(string $type): array

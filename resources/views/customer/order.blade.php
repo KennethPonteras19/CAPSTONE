@@ -700,7 +700,7 @@ function availableQuantityFor(product, saleUnit = 'unit', customQuantity = null)
         .filter(item => item.item_type === product.item_type && item.id === product.id)
         .reduce((total, item) => {
             const unit = item.sale_unit || 'unit';
-            const measured = item.custom_measurements ? customCalculatedQuantity(item.custom_measurements, product, unit) : 1;
+            const measured = selectedUnitIsCustomizable(product, unit) ? customCalculatedQuantity(item.custom_measurements, product, unit) : 1;
             return total + Number(item.quantity) * measured * stockPerSaleUnit(product, unit);
         }, 0);
     const remaining = Math.max(0, Number(product.stock) - reserved);
@@ -786,16 +786,26 @@ function configureCustomization() {
     customizationPanel.hidden = !active; customizationFields.replaceChildren(); customizationPreview.textContent = '';
     if (!active) return;
     customizationDefinition().forEach(([key, label, value]) => { const wrapper = document.createElement('label'); wrapper.textContent = label; const input = document.createElement('input'); input.type = 'number'; input.min = '0.001'; input.step = '0.001'; input.value = value; input.dataset.measurement = key; input.addEventListener('input', () => { validateQuantity(); updateSubtotal(); }); wrapper.appendChild(input); customizationFields.appendChild(wrapper); });
-    const type = selectedUnitDefinition()?.calculation_type;
-    document.getElementById('customizationHint').textContent = ['board_feet', 'wood_board_feet'].includes(type)
-        ? 'Enter the permitted dimensions. The price is calculated from the requested board feet.'
-        : 'Enter the permitted dimensions to calculate the price.';
+    const board = selectedUnitDefinition();
+    if (board.calculation_type !== 'board_feet') {
+        document.getElementById('customizationHint').textContent = 'Enter the permitted dimensions to calculate the price.';
+        return;
+    }
+    const defaults = board.calculation_defaults;
+    const lengthHint = board.calculation_fields.includes('length') ? 'Choose your length in feet.' : `Length: ${defaults.length} feet (fixed).`;
+    document.getElementById('customizationHint').textContent = `Width: ${defaults.width} inches · Thickness: ${defaults.depth} inches. ${lengthHint}`;
 }
 
 function validateQuantity(report = false) {
     const quantity = Number(quantityDisplay.value);
     const maximum = availableQuantity();
     quantityDisplay.max = String(maximum);
+    if (selectedUnitDefinition()?.calculation_type === 'board_feet') {
+        quantityDisplay.disabled = false;
+        const bf = customCalculatedQuantity(customMeasurements());
+        customizationPreview.textContent = bf + ' bf per board · ' + Number((bf * stockPerSaleUnit(selectedProduct, selectedSaleUnit)).toFixed(3)) + ' ' + selectedProduct.unit + ' of main inventory per board';
+        document.getElementById('quantityHint').textContent = selectedProduct.stock === null ? 'Stock checked visually.' : 'Maximum quantity at these dimensions: ' + maximum;
+    }
     const wholeUnits = selectedProduct ? sellingUnitIsWhole(selectedProduct, selectedSaleUnit) : false;
     const measurementValues = selectedUnitIsCustomizable() ? customMeasurements() : true;
     const valid = quantityDisplay.value.trim() !== '' && Number.isFinite(quantity)

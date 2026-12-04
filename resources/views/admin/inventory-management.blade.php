@@ -82,6 +82,9 @@
         .unit-entry-bulk { display:flex !important; align-items:center; gap:7px; margin-top:9px; }
         .unit-entry-bulk input { width:auto; }
         .legacy-unit-fields { display:none !important; }
+        .unit-calculation-panel { display:grid; gap:10px; margin-top:14px; }
+        .unit-calculation-row { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); align-items:center; }
+        .unit-calculation-row input[type=checkbox] { width:auto; }
         .legacy-calculation-method { display:none !important; }
         .legacy-calculation-fields { display:none !important; }
         .selling-units-heading { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:12px; }
@@ -567,7 +570,7 @@
             </div>
             <div class="consumable-form-group legacy-calculation-method" style="border:1px solid #d7e8dc;background:#f8fcf9;border-radius:10px;padding:14px;">
                 <label for="consumable_calculation_type">Calculation Method</label>
-                <select name="calculation_type" id="consumable_calculation_type" required>
+                <select id="consumable_calculation_type" disabled>
                     <option value="manual">Manual quantity × price</option>
                     <option value="wood_board_feet">Wood / lumber — board feet</option>
                     <option value="volume">Sand, gravel, cement — cubic volume</option>
@@ -759,6 +762,7 @@ function unitEntryRow(entry = {}, index = unitEntryIndex++) {
     unitSelect.name = 'unit_entries[' + index + '][unit]';
     unitSelect.value = entry.unit || document.getElementById('consumable_unit').value || 'pcs';
     const isMain = index === 0;
+    if (!isMain && entry.unit !== 'board_feet') unitSelect.querySelector('[value="board_feet"]').remove();
     row.innerHTML = '<div class="unit-entry-heading"><strong>' + (isMain ? 'Main inventory unit' : 'Additional inventory unit') + '</strong>'
         + (isMain ? '' : '<button type="button" class="remove-selling-unit-btn" title="Remove unit" aria-label="Remove unit">&times;</button>') + '</div>'
         + '<div class="unit-entry-grid"><label>Unit of measurement</label>'
@@ -799,23 +803,30 @@ function unitEntryRow(entry = {}, index = unitEntryIndex++) {
 function renderUnitCalculationPanel(row, index, entry = {}) {
     row.querySelector('.unit-calculation-panel')?.remove();
     const unit = row.querySelector('select')?.value;
-    if (unit !== 'board_feet') return;
-    const fields = ['length', 'width', 'depth'];
+    const priceLabel = row.querySelector('[name$="[price]"]').parentElement;
+    if (index !== 0 || unit !== 'board_feet') {
+        priceLabel.firstChild.textContent = row.querySelector('.unit-entry-bulk input')?.checked ? 'Price per bulk pack ' : 'Price per unit ';
+        return;
+    }
+    priceLabel.firstChild.textContent = 'Price per board foot ';
+    const fields = ['width', 'depth', 'length'];
     const defaults = entry.calculation_defaults || {};
-    const editable = entry.calculation_fields || fields;
+    const editable = entry.calculation_fields ?? [];
+    const labels = { width: 'Width (inches)', depth: 'Thickness (inches)', length: 'Length (feet)' };
     const panel = document.createElement('div');
     panel.className = 'unit-calculation-panel';
-    panel.innerHTML = '<strong>Board feet calculation</strong><small>Formula: length × width × depth ÷ 12. Select which values customers may edit.</small>';
+    panel.innerHTML = '<strong>Board feet calculation</strong><small>Width (inches) × thickness (inches) × length (feet) ÷ 12</small>';
     fields.forEach(field => {
-        const row = document.createElement('label');
+        const row = document.createElement('div');
         row.className = 'unit-calculation-row';
-        row.innerHTML = '<span><input type="checkbox" name="unit_entries[' + index + '][editable_fields][]" value="' + field + '" ' + (editable.includes(field) ? 'checked' : '') + '> Customer can edit ' + field + '</span>'
-            + '<input name="unit_entries[' + index + '][calculation_defaults][' + field + ']" type="number" min="0.001" step="0.001" value="' + (defaults[field] ?? 1) + '" aria-label="Default ' + field + '">';
+        row.innerHTML = '<span>' + labels[field] + '</span><input data-board-dimension name="unit_entries[' + index + '][calculation_defaults][' + field + ']" type="number" min="0.001" max="1000000" step="0.001" required value="' + (defaults[field] ?? 1) + '" aria-label="Default ' + labels[field] + '">'
+            + (field === 'length' ? '<label><input type="checkbox" name="unit_entries[' + index + '][editable_fields][]" value="length" ' + (editable.includes('length') ? 'checked' : '') + '> Allow customer to change length (feet)</label>' : '');
         panel.appendChild(row);
     });
     const type = document.createElement('input');
     type.type = 'hidden'; type.name = 'unit_entries[' + index + '][calculation_type]'; type.value = 'board_feet';
     panel.appendChild(type);
+    panel.appendChild(document.createElement('output'));
     row.appendChild(panel);
 }
 
@@ -827,7 +838,7 @@ function addUnitEntry(entry = {}) {
 document.getElementById('addMeasurementUnit').addEventListener('click', () => {
     const rows = document.getElementById('unitEntriesRows');
     const used = new Set([...rows.querySelectorAll('select')].map(select => select.value));
-    const options = [...document.getElementById('consumable_unit').options];
+    const options = [...document.getElementById('consumable_unit').options].filter(option => option.value !== 'board_feet');
     const next = options.find(option => option.value === 'pack' && !used.has(option.value))
         || options.find(option => !used.has(option.value));
     if (!next || used.size >= 20 || rows.children.length >= 20) {
@@ -880,8 +891,23 @@ function syncLegacyUnitFields() {
     document.getElementById('consumable_stock').value = values[0]?.value ?? '';
     document.getElementById('consumable_minimum_stock').value = values[1]?.value || 0;
     document.getElementById('consumable_price').value = values[2]?.value || 0;
+    document.querySelectorAll('#unitEntriesRows .unit-entry-card').forEach(row => {
+        const saleUnit = row.querySelector('select').value;
+        const factor = row.querySelector('[name$="[stock_multiplier]"]');
+        if (factor) factor.parentElement.firstChild.textContent = unit + ' per ' + (saleUnit === 'board_feet' ? 'board foot' : saleUnit) + ' ';
+        const output = row.querySelector('.unit-calculation-panel output');
+        if (!output) return;
+        const dims = [...row.querySelectorAll('[data-board-dimension]')].map(input => input.valueAsNumber);
+        const feet = Math.round(dims.reduce((a, b) => a * b, 1) / 12 * 1000) / 1000;
+        const rate = row.querySelector('[name$="[price]"]').valueAsNumber;
+        output.textContent = Number.isFinite(feet * rate)
+            ? feet + ' bf per board · ₱' + (feet * rate).toFixed(2) + ' · uses ' + Number((feet * (factor?.valueAsNumber ?? 1)).toFixed(3)) + ' ' + unit
+            : 'Enter all dimensions and a price to see the result.';
+    });
     updateConsumableUnitLabels();
 }
+
+document.getElementById('unitEntriesRows').addEventListener('input', syncLegacyUnitFields);
 
 function sellingUnitRow(unit = {}, index = sellingUnitIndex++) {
     const row = document.createElement('div');
