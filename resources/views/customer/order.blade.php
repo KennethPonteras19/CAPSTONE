@@ -695,29 +695,34 @@ function stockPerSaleUnit(product, saleUnit) {
     return Number(sellingUnit(product, saleUnit)?.stock_multiplier || 1);
 }
 
-function availableQuantityFor(product, saleUnit = 'unit') {
+function availableQuantityFor(product, saleUnit = 'unit', measurements = null) {
     const reserved = cart
         .filter(item => item.item_type === product.item_type && item.id === product.id)
-        .reduce((total, item) => total + Number(item.quantity) * stockPerSaleUnit(product, item.sale_unit || 'unit'), 0);
+        .reduce((total, item) => total + Number(item.quantity) * stockForBoardOrUnit(product, item.sale_unit || 'unit', item.custom_measurements), 0);
     const remaining = Math.max(0, Number(product.stock) - reserved);
 
-    return quantityFromStock(product, saleUnit, remaining);
+    return quantityFromStock(product, saleUnit, remaining, measurements);
 }
 
-function quantityFromStock(product, saleUnit, remaining) {
+function stockForBoardOrUnit(product, saleUnit, measurements) {
+    const measured = selectedUnitIsCustomizable(product, saleUnit) ? customCalculatedQuantity(measurements, product, saleUnit) : 1;
+    return stockPerSaleUnit(product, saleUnit) * measured;
+}
+
+function quantityFromStock(product, saleUnit, remaining, measurements = null) {
     if (product.stock === null) return 1000000; // Per-line order limit, not a stock count.
-    const perSaleUnit = stockPerSaleUnit(product, saleUnit);
+    const perSaleUnit = stockForBoardOrUnit(product, saleUnit, measurements);
     const available = sellingUnitIsWhole(product, saleUnit)
         ? Math.floor((remaining + 0.0000001) / perSaleUnit)
         : product.item_type === 'consumable'
-            ? Math.floor((remaining + 0.0000001) * 1000) / 1000
+            ? Math.floor((remaining + 0.0000001) / perSaleUnit * 1000) / 1000
             : Math.floor(remaining);
 
     return Number.isFinite(available) ? available : 0;
 }
 
 function availableQuantity() {
-    return selectedProduct ? availableQuantityFor(selectedProduct, selectedSaleUnit) : 0;
+    return selectedProduct ? availableQuantityFor(selectedProduct, selectedSaleUnit, customMeasurements()) : 0;
 }
 
 function salePrice(product, saleUnit) {
@@ -750,7 +755,7 @@ function customizationDefinition(type) {
     const unit = selectedUnitDefinition();
     if (unit?.calculation_type !== 'board_feet') return [];
     const fields = [['length','Length (ft)',1],['width','Width (in)',1],['depth','Depth (in)',1]];
-    const editable = unit.calculation_fields?.length ? unit.calculation_fields : fields.map(([key]) => key);
+    const editable = unit.calculation_fields ?? [];
     const defaults = unit.calculation_defaults || {};
     return fields.filter(([key]) => editable.includes(key))
         .map(([key, label, fallback]) => [key, label, defaults[key] ?? fallback]);
@@ -760,7 +765,7 @@ function customCalculatedQuantity(values, product = selectedProduct, saleUnit = 
     const unit = selectedUnitDefinition(product, saleUnit);
     if (unit?.calculation_type !== 'board_feet') return 0;
     const valuesWithDefaults = {...(unit.calculation_defaults || {}), ...(values || {})};
-    return valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.depth / 12;
+    return Math.round(valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.depth / 12 * 1000) / 1000;
 }
 
 function configureCustomization() {
@@ -768,12 +773,22 @@ function configureCustomization() {
     customizationPanel.hidden = !active; customizationFields.replaceChildren(); customizationPreview.textContent = '';
     if (!active) return;
     customizationDefinition().forEach(([key, label, value]) => { const wrapper = document.createElement('label'); wrapper.textContent = label; const input = document.createElement('input'); input.type = 'number'; input.min = '0.001'; input.step = '0.001'; input.value = value; input.dataset.measurement = key; input.addEventListener('input', () => { validateQuantity(); updateSubtotal(); }); wrapper.appendChild(input); customizationFields.appendChild(wrapper); });
-    document.getElementById('customizationHint').textContent = 'Enter the permitted dimensions. Board feet = length × width × depth ÷ 12, then multiplied by the unit price.';
+    const board = selectedUnitDefinition();
+    const defaults = board.calculation_defaults;
+    const lengthHint = board.calculation_fields.includes('length') ? 'Choose your length in feet.' : `Length: ${defaults.length} feet (fixed).`;
+    document.getElementById('customizationHint').textContent = `Width: ${defaults.width} inches · Thickness: ${defaults.depth} inches. ${lengthHint}`;
 }
 
 function validateQuantity(report = false) {
     const quantity = Number(quantityDisplay.value);
     const maximum = availableQuantity();
+    quantityDisplay.max = String(maximum);
+    if (selectedUnitIsCustomizable()) {
+        quantityDisplay.disabled = false;
+        const bf = customCalculatedQuantity(customMeasurements());
+        customizationPreview.textContent = bf + ' bf per board · ' + Number((bf * stockPerSaleUnit(selectedProduct, selectedSaleUnit)).toFixed(3)) + ' ' + selectedProduct.unit + ' of main inventory per board';
+        document.getElementById('quantityHint').textContent = selectedProduct.stock === null ? 'Stock checked visually.' : 'Maximum quantity at these dimensions: ' + maximum;
+    }
     const wholeUnits = selectedProduct ? sellingUnitIsWhole(selectedProduct, selectedSaleUnit) : false;
     const measurementValues = selectedUnitIsCustomizable() ? customMeasurements() : true;
     const valid = quantityDisplay.value.trim() !== '' && Number.isFinite(quantity)
@@ -1143,13 +1158,13 @@ function guestCartItems(selections) {
         if (!product || !sellingUnit(product, saleUnit)) return [];
 
         const stock = remainingStock.get(product) ?? Number(product.stock);
-        const quantity = Math.min(Number(item.quantity), quantityFromStock(product, saleUnit, stock));
+        const quantity = Math.min(Number(item.quantity), quantityFromStock(product, saleUnit, stock, item.custom_measurements));
         if (!(quantity > 0)) return [];
 
-        remainingStock.set(product, stock - quantity * stockPerSaleUnit(product, saleUnit));
+        remainingStock.set(product, stock - quantity * stockForBoardOrUnit(product, saleUnit, item.custom_measurements));
         const measurements = item.custom_measurements || null;
         const customUnit = sellingUnit(product, saleUnit);
-        const customQuantity = customUnit?.calculation_type === 'board_feet' && measurements ? customCalculatedQuantity(measurements, product, saleUnit) : null;
+        const customQuantity = customUnit?.calculation_type === 'board_feet' ? customCalculatedQuantity(measurements, product, saleUnit) : null;
         return [{...product, sale_unit: saleUnit, price: customQuantity === null ? salePrice(product, saleUnit) : customQuantity * Number(customUnit.price), quantity, custom_measurements: measurements}];
     });
 }

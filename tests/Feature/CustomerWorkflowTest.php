@@ -277,6 +277,29 @@ class CustomerWorkflowTest extends AuthenticationTestCase
         $this->assertSame(['consumable', 'consumable'], array_column($options, 'item_type'));
     }
 
+    public function test_only_length_can_be_enabled_for_board_foot_main_stock(): void
+    {
+        $wood = $this->consumable(['unit' => 'board_feet', 'stock' => 10]);
+        $unit = $wood->sellingUnits()->create(['code' => 'board_feet', 'label' => 'Board feet',
+            'price' => 35, 'stock_multiplier' => 1, 'calculation_type' => 'board_feet',
+            'calculation_fields' => ['length', 'width'], 'calculation_defaults' => ['length' => 8, 'width' => 6, 'depth' => 1]]);
+        $line = ['item_type' => 'consumable', 'item_id' => $wood->id, 'sale_unit' => 'unit', 'quantity' => 2];
+        $send = fn ($measurements) => $this->putJson('/customer/cart', ['version' => 1,
+            'items' => [$line + ['custom_measurements' => $measurements]]]);
+        $send(['length' => 10, 'width' => 3])->assertUnprocessable();
+        $send(['length' => 12])->assertUnprocessable(); // Two boards would use twelve board feet.
+        $unit->update(['calculation_fields' => []]);
+        $send(['length' => 10])->assertUnprocessable();
+        $unit->update(['calculation_fields' => ['length']]);
+        $cart = $send(['length' => 10])->assertOk()->json();
+        $this->assertEquals(175, $cart['items'][0]['price']);
+        $data = $this->checkoutData($cart);
+        $data['items'][0]['custom_measurements'] = ['length' => 10];
+        $this->postJson('/customer/checkout', $data)->assertOk()->assertJsonPath('total', '350.00');
+        $this->assertEquals(10, $wood->fresh()->reserved_stock);
+        $this->assertDatabaseHas('order_items', ['consumable_id' => $wood->id, 'stock_quantity' => 10]);
+    }
+
     public function test_configured_pack_and_piece_can_be_purchased_together(): void
     {
         $admin = \App\Models\Admin::create(['name' => 'Inventory', 'username' => 'inventory',
