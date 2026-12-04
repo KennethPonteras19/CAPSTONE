@@ -847,7 +847,8 @@ function setInventoryEntryType(isConsumable) {
     threshold.disabled = isConsumable;
     threshold.required = !isConsumable;
     minimumStock.disabled = !isConsumable;
-    minimumStock.required = isConsumable;
+    minimumStock.required = false;
+    stock.required = !isConsumable;
     truckLoadPrice.disabled = !isConsumable;
     truckLoadQuantity.disabled = !isConsumable;
     stockUnit.name = isConsumable ? 'unit' : 'stock_unit';
@@ -883,7 +884,7 @@ function updateUnitLabels() {
     const isConsumable = productForm.dataset.entryType === 'consumable';
 
     if (isConsumable) {
-        document.getElementById('stockQuantityLabel').textContent = `Current Stock (${symbol})`;
+        document.getElementById('stockQuantityLabel').textContent = `Current Stock (${symbol}, optional — blank for visual checks)`;
         document.getElementById('minimumStockLabel').textContent = `Minimum Stock (${symbol})`;
         document.getElementById('priceLabel').textContent = `Price per ${priceUnit}`;
         document.getElementById('truckLoadQuantityLabel').textContent = `Units per Truck Load (${symbol})`;

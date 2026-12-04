@@ -270,7 +270,7 @@ function displayCart() {
                 </p>
 
                 <span class="cart-stock">
-                    ${item.stock} ${CustomerWorkspace.escape(item.unit)} available
+                    ${item.stock === null ? 'Stock checked visually' : `${item.stock} ${CustomerWorkspace.escape(item.unit)} available`}
                 </span>
 
             </div>
@@ -344,10 +344,11 @@ function displayCart() {
 ===================================== */
 
 function isWholeCartUnit(item) {
-    return item.item_type !== 'consumable';
+    return item.item_type !== 'consumable' || Boolean(item.is_bulk);
 }
 
 function cartStockMessage(item) {
+    if (item.stock === null) return 'Maximum order quantity: 1000000.';
     return `Maximum available stock: ${item.stock}.`;
 }
 
@@ -362,7 +363,7 @@ function enterCartQuantity(index, input) {
     if (!Number.isFinite(value) || value < (whole ? 1 : 0.001) || (whole ? !Number.isInteger(value) : Number(value.toFixed(3)) !== value)) {
         input.value = item.quantity;
         quantityFeedback(index, whole ? 'Enter a whole quantity of at least 1.' : 'Enter a quantity with up to 3 decimal places.');
-    } else if (value > item.quantity && value > item.stock) {
+    } else if (value > item.quantity && value > (item.stock ?? 1000000)) {
         input.value = item.quantity;
         quantityFeedback(index, cartStockMessage(item));
     } else if (value !== item.quantity) {
@@ -372,7 +373,7 @@ function enterCartQuantity(index, input) {
 
 function increaseCartQuantity(index) {
     const item = cart[index];
-    if (item.quantity < item.stock) saveQuantity(index, Math.min(item.stock, Number((item.quantity + 1).toFixed(3))));
+    if (item.quantity < (item.stock ?? 1000000)) saveQuantity(index, Math.min(item.stock ?? 1000000, Number((item.quantity + 1).toFixed(3))));
     else quantityFeedback(index, cartStockMessage(item));
 }
 

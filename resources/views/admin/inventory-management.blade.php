@@ -305,7 +305,10 @@
             <tbody>
                 @forelse($consumables as $consumable)
                     @php
-                        if ($consumable->stock <= 0) {
+                        if ($consumable->stock === null) {
+                            $consumableStatus = 'Visual check';
+                            $consumableClass = '';
+                        } elseif ($consumable->stock <= 0) {
                             $consumableStatus = 'Out of Stock';
                             $consumableClass = 'consumable-stock-out';
                         } elseif ($consumable->stock <= $consumable->minimum_stock) {
@@ -319,7 +322,7 @@
                     <tr>
                         <td><strong>{{ $consumable->name }}</strong></td>
                         <td>{{ $consumable->category ?: '-' }}</td>
-                        <td><strong class="{{ $consumableClass }}">{{ number_format((float)$consumable->stock, 3) }}</strong></td>
+                        <td><strong class="{{ $consumableClass }}">{{ $consumable->stock === null ? 'Not counted' : number_format((float)$consumable->stock, 3) }}</strong></td>
                         <td>{{ $consumable->unit }}</td>
                         <td>
                             @if($consumable->is_active)
@@ -507,7 +510,7 @@
                         <label>Units of measurement</label>
                         <small>Define what is sold, the stock for that unit, and its price. Add another unit when customers can buy the same item differently.</small>
                     </div>
-                    <button type="button" class="add-selling-unit-btn" onclick="addUnitEntry()"><i class="fa-solid fa-plus"></i> Add a unit of measurement</button>
+                    <button type="button" class="add-selling-unit-btn" id="addMeasurementUnit"><i class="fa-solid fa-plus"></i> Add a unit of measurement</button>
                 </div>
                 <div id="unitEntriesRows"></div>
             </div>
@@ -534,6 +537,7 @@
                         <option value="bag">Bags</option>
                         <option value="box">Boxes</option>
                         <option value="pack">Packs</option>
+                        <option value="truckload">Truckload</option>
                         <option value="roll">Rolls</option>
                         <option value="sheet">Sheets</option>
                         <option value="board_feet">Board feet (bf)</option>
@@ -543,7 +547,7 @@
                 </div>
                 <div class="consumable-form-group">
                     <label for="consumable_stock" id="consumableStockLabel">Current Stock (pcs)</label>
-                    <input type="number" name="stock" id="consumable_stock" min="0" step="0.001" value="0" required>
+                    <input type="number" name="stock" id="consumable_stock" min="0" step="0.001">
                 </div>
             </div>
 
@@ -755,13 +759,24 @@ function unitEntryRow(entry = {}, index = unitEntryIndex++) {
         + (isMain ? '' : '<button type="button" class="remove-selling-unit-btn" title="Remove unit" aria-label="Remove unit">&times;</button>') + '</div>'
         + '<div class="unit-entry-grid"><label>Unit of measurement</label>'
         + (isMain
-            ? '<label>Current stock <input name="unit_entries[' + index + '][stock]" type="number" min="0" step="0.001" value="' + (entry.stock ?? 0) + '" required></label>'
-                + '<label>Minimum stock <input name="unit_entries[' + index + '][minimum_stock]" type="number" min="0" step="0.001" value="' + (entry.minimum_stock ?? 0) + '" required></label>'
+            ? '<label>Current stock (optional) <input name="unit_entries[' + index + '][stock]" type="number" min="0" step="0.001" value="' + (entry.stock ?? '') + '" placeholder="Leave blank for visual checks"></label>'
+                + '<label>Minimum stock <input name="unit_entries[' + index + '][minimum_stock]" type="number" min="0" step="0.001" value="' + (entry.minimum_stock ?? 0) + '"></label>'
                 + '<label>Price per unit <input name="unit_entries[' + index + '][price]" type="number" min="0" step="0.01" value="' + (entry.price ?? 0) + '" required></label>'
             : '<label>Price per unit <input name="unit_entries[' + index + '][price]" type="number" min="0" step="0.01" value="' + (entry.price ?? 0) + '" required></label>'
                 + '<label>Reduces main stock by <input name="unit_entries[' + index + '][stock_multiplier]" type="number" min="0.000001" step="0.000001" value="' + (entry.stock_multiplier ?? 1) + '" required></label>') + '</div>'
         + (isMain ? '' : '<label class="unit-entry-bulk"><input name="unit_entries[' + index + '][is_bulk]" type="checkbox" value="1" ' + (entry.is_bulk ? 'checked' : '') + '> Offer this unit as a bulk-buy option</label>');
     row.querySelector('.unit-entry-grid label').appendChild(unitSelect);
+    if (!isMain) {
+        const bulk = row.querySelector('.unit-entry-bulk input');
+        const price = row.querySelector('[name$="[price]"]').parentElement;
+        const size = row.querySelector('[name$="[stock_multiplier]"]').parentElement;
+        const updateBulkLabels = () => {
+            price.firstChild.textContent = bulk.checked ? 'Price per bulk pack ' : 'Price per unit ';
+            size.firstChild.textContent = bulk.checked ? 'Bulk size (main inventory units per pack) ' : 'Reduces main stock by ';
+        };
+        bulk.addEventListener('change', updateBulkLabels);
+        updateBulkLabels();
+    }
     renderUnitCalculationPanel(row, index, entry);
     unitSelect.addEventListener('change', () => {
         renderUnitCalculationPanel(row, index, {});
@@ -805,11 +820,25 @@ function addUnitEntry(entry = {}) {
     syncLegacyUnitFields();
 }
 
+document.getElementById('addMeasurementUnit').addEventListener('click', () => {
+    const rows = document.getElementById('unitEntriesRows');
+    const used = new Set([...rows.querySelectorAll('select')].map(select => select.value));
+    const options = [...document.getElementById('consumable_unit').options];
+    const next = options.find(option => option.value === 'pack' && !used.has(option.value))
+        || options.find(option => !used.has(option.value));
+    if (!next || used.size >= 20 || rows.children.length >= 20) {
+        alert('A consumable can have up to 20 different units.');
+        return;
+    }
+    addUnitEntry({unit: next.value});
+    rows.lastElementChild.querySelector('select').focus();
+});
+
 function resetUnitEntries() {
     const rows = document.getElementById('unitEntriesRows');
     rows.replaceChildren();
     unitEntryIndex = 0;
-    addUnitEntry({unit: 'pcs', stock: 0, minimum_stock: 0, price: 0});
+    addUnitEntry({unit: 'pcs', stock: '', minimum_stock: 0, price: 0});
 }
 
 function setUnitEntries(consumable) {
@@ -818,7 +847,7 @@ function setUnitEntries(consumable) {
     unitEntryIndex = 0;
     const entries = [{
         unit: consumable.unit || 'pcs',
-        stock: consumable.stock ?? 0,
+        stock: consumable.stock ?? '',
         minimum_stock: consumable.minimum_stock ?? 0,
         price: consumable.price ?? 0,
         calculation_type: consumable.calculation_type === 'wood_board_feet' ? 'board_feet' : consumable.calculation_type,
@@ -844,7 +873,7 @@ function syncLegacyUnitFields() {
     const unit = first.querySelector('select')?.value || 'pcs';
     const values = first.querySelectorAll('input[type="number"]');
     document.getElementById('consumable_unit').value = unit;
-    document.getElementById('consumable_stock').value = values[0]?.value || 0;
+    document.getElementById('consumable_stock').value = values[0]?.value ?? '';
     document.getElementById('consumable_minimum_stock').value = values[1]?.value || 0;
     document.getElementById('consumable_price').value = values[2]?.value || 0;
     updateConsumableUnitLabels();
