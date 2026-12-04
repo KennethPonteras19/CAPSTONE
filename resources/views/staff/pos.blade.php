@@ -5,7 +5,6 @@
 @section('subtitle', $draft ? 'Resuming '.$draft->display_number : 'Select items and create an order.')
 
 @section('actions')
-    @moduleRoute('staff', 'staff.receipts.index')<a class="button secondary" href="{{ route('staff.receipts.index') }}">Receipt Templates</a>@endmoduleRoute
     @moduleRoute('staff', 'orders')
         <a class="button secondary" href="{{ route('orders', ['status' => 'Held']) }}">Held Orders</a>
     @endmoduleRoute

@@ -137,21 +137,8 @@ class ReceiptTemplatesTest extends AuthenticationTestCase
         $this->actingAs($admin, 'admin')->get(route('sales', ['search' => 'ORD-20261128-01']))->assertOk()
             ->assertSee('#ORD-20261128-01</button>', false)->assertSee('>₱900.00</span>', false)
             ->assertSee('>₱920.00</td>', false)->assertDontSee('>4.000</span>', false)->assertDontSee('ORD-20261128-02');
-        $this->get(route('sales.receipts.index', ['order' => $first->id]))->assertOk()
+        $this->get(route('sales.receipts.show', ['order' => $first, 'template' => 'invoice-preview']))->assertOk()
             ->assertSee('ORD-20261128-01')->assertDontSee($original);
-    }
-
-    public function test_available_sample_pdfs_exclude_the_return_slip(): void
-    {
-        $this->assertCount(6, ReceiptTemplates::all());
-        $library = $this->get(route('staff.receipts.index'))->assertOk();
-        foreach (ReceiptTemplates::all() as $key => $definition) {
-            $library->assertSee($definition['label']);
-            $response = $this->get(route('staff.receipts.sample', $key))->assertOk()->assertHeader('Content-Type', 'application/pdf');
-            $this->assertSame(realpath(resource_path('receipts/'.$definition['file'])), $response->baseResponse->getFile()->getRealPath());
-        }
-        $this->get(route('staff.receipts.sample', 'return'))->assertNotFound();
-        $this->get(route('staff.receipts.sample', 'unknown'))->assertNotFound();
     }
 
     public function test_cash_sale_prints_saved_totals_discount_and_correct_change(): void
@@ -163,7 +150,7 @@ class ReceiptTemplatesTest extends AuthenticationTestCase
             ->assertSee('NOT A BIR TAX INVOICE')->assertDontSee('TXN-2026-00125');
         $this->document($order, 'invoice-preview')->assertOk()->assertSee('NOT VALID FOR ISSUANCE')
             ->assertSee(e($order->customer_name), false)->assertDontSee('<script>alert(1)</script>', false);
-        $this->get(route('staff.receipts.index', ['order' => $order->id]))->assertOk()->assertSee('Open Receipt');
+        $this->document($order, 'cash-sale')->assertSee('href="'.route('staff.orders.show', $order).'"', false);
         $this->assertDatabaseCount('order_payments', 1);
         $this->assertEquals(900, $order->fresh()->paid_amount);
     }
@@ -214,10 +201,10 @@ class ReceiptTemplatesTest extends AuthenticationTestCase
         }
     }
 
-    public function test_return_slip_cannot_be_opened_from_an_order_or_direct_url(): void
+    public function test_return_slip_is_unavailable_for_an_order(): void
     {
         $order = $this->order();
-        $this->get(route('staff.receipts.index', ['order' => $order->id]))->assertOk()
+        $this->get(route('staff.orders.show', $order))->assertOk()
             ->assertDontSee('Prepare Return Slip')->assertDontSee('Open blank return form');
         $this->document($order, 'return')->assertNotFound();
         $this->document($order, 'return', ['quantities' => [$order->items->first()->id => 2], 'reason' => 'Damaged bags'])->assertNotFound();

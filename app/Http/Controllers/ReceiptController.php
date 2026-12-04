@@ -15,31 +15,6 @@ class ReceiptController extends Controller
         return $request->routeIs('sales.*') ? 'sales.receipts' : 'staff.receipts';
     }
 
-    public function index(Request $request)
-    {
-        $data = $request->validate(['order' => ['nullable', 'integer', 'min:1'], 'search' => ['nullable', 'string', 'max:255']]);
-        $order = isset($data['order']) ? Order::with('payments')->findOrFail($data['order']) : null;
-        $orders = Order::query()->when($data['search'] ?? null, function ($query, $search) {
-            $query->where(fn ($orders) => $orders->searchNumber($search)->orWhere('customer_name', 'like', '%'.$search.'%'));
-        })->latest('id')->paginate(15)->withQueryString();
-
-        return response()->view('receipts.index', [
-            'templates' => ReceiptTemplates::all(), 'order' => $order, 'orders' => $orders,
-            'available' => $order ? ReceiptTemplates::forOrder($order) : [],
-            'prefix' => $this->routePrefix($request),
-        ])->header('Cache-Control', 'private, no-store');
-    }
-
-    public function sample(string $template)
-    {
-        $definition = ReceiptTemplates::all()[$template] ?? null;
-        abort_unless($definition, 404);
-
-        return response()->file(resource_path('receipts/'.$definition['file']), [
-            'Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store',
-        ]);
-    }
-
     public function printOrder(Request $request, Order $order)
     {
         $order->load('payments');
@@ -74,7 +49,7 @@ class ReceiptController extends Controller
         return response()->view('receipts.document', [
             'order' => $order, 'template' => $template, 'definition' => ReceiptTemplates::all()[$template],
             'payment' => null, 'autoPrint' => true,
-            'legacy' => true, 'prefix' => $this->routePrefix($request),
+            'legacy' => true,
             'backUrl' => $request->routeIs('sales.*') ? route('sales') : route('staff.receipt', ['receipt' => $data['receipt']]),
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -100,7 +75,9 @@ class ReceiptController extends Controller
         return response()->view('receipts.document', [
             'order' => $order, 'template' => $template, 'definition' => $definition,
             'payment' => $payment, 'previousBalance' => $previousBalance, 'remainingBalance' => $remainingBalance,
-            'prefix' => $this->routePrefix($request),
+            'backUrl' => $request->routeIs('sales.*')
+                ? route('sales', ['search' => $order->display_number])
+                : route('staff.orders.show', $order),
             'autoPrint' => $request->boolean('print'),
         ])->header('Cache-Control', 'private, no-store');
     }

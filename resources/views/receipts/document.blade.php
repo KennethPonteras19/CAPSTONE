@@ -9,7 +9,7 @@
 </head>
 <body class="receipt-preview">
     <nav class="print-toolbar no-print">
-        <x-back-link :fallback="$backUrl ?? route($prefix.'.index', ['order' => $order->id])" :label="isset($backUrl) ? 'Back' : 'Back to Receipt Templates'" />
+        <x-back-link :fallback="$backUrl" />
         <button type="button" id="print-receipt">Print / Save PDF</button>
     </nav>
     <article class="receipt-paper">

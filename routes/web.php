@@ -261,9 +261,7 @@ Route::middleware([
         Route::get('/sales', [SalesController::class, 'index'])
             ->name('sales');
 
-        Route::get('/sales/receipts', [ReceiptController::class, 'index'])->name('sales.receipts.index');
         Route::get('/sales/receipts/legacy/print', [ReceiptController::class, 'printLegacy'])->name('sales.receipts.legacy');
-        Route::get('/sales/receipts/samples/{template}', [ReceiptController::class, 'sample'])->name('sales.receipts.sample');
         Route::get('/sales/receipts/orders/{order}/print', [ReceiptController::class, 'printOrder'])->name('sales.receipts.print');
         Route::get('/sales/receipts/orders/{order}/{template}', [ReceiptController::class, 'show'])->name('sales.receipts.show');
 
@@ -590,9 +588,7 @@ Route::middleware([
     Route::get('/staff/receipt', [StaffWorkspaceController::class, 'legacyReceipt'])
         ->name('staff.receipt');
 
-    Route::get('/staff/receipts', [ReceiptController::class, 'index'])->name('staff.receipts.index');
     Route::get('/staff/receipts/legacy/print', [ReceiptController::class, 'printLegacy'])->name('staff.receipts.legacy');
-    Route::get('/staff/receipts/samples/{template}', [ReceiptController::class, 'sample'])->name('staff.receipts.sample');
     Route::get('/staff/receipts/orders/{order}/print', [ReceiptController::class, 'printOrder'])->name('staff.receipts.print');
     Route::get('/staff/receipts/orders/{order}/{template}', [ReceiptController::class, 'show'])->name('staff.receipts.show');
 

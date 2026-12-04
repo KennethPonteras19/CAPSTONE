@@ -1043,7 +1043,7 @@ a.inventory-alert-product:hover {
     align-content: start;
     gap: 10px;
     margin: 0;
-    font-size: 0.5rem;
+    font-size: 1rem;
     line-height: 1.4;
 }
 
@@ -1059,11 +1059,11 @@ a.inventory-alert-product:hover {
 .order-summary .grand-total {
     grid-column: 1 / -1;
     padding-top: 9px;
-    font-size: 0.625rem;
+    font-size: 1.25rem;
 }
 
 .order-summary .order-balance-due {
-    font-size: 0.53125rem;
+    font-size: 1.125rem;
 }
 
 .order-notes {

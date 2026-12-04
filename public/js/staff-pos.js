@@ -6,7 +6,7 @@
     let cart = (data.draft?.items || []).map(item => ({
         item_type: item.consumable_id ? 'consumable' : 'product',
         item_id: item.consumable_id || item.product_id,
-        quantity: Number(item.quantity), discount_percent: Number(item.discount_percent), name: item.name,
+        quantity: Number(item.quantity), discount_amount: Number(item.discount_amount ?? 0), name: item.name,
     }));
     let saving = false;
     let changed = false;
@@ -91,7 +91,7 @@
         app.querySelectorAll('[aria-invalid]').forEach(clearFieldError);
         const fields = {customer_id: customerInput().id, customer_name: 'customerName', customer_phone: 'customerPhone', address: 'deliveryAddress', delivery_landmark: 'deliveryLandmark', notes: 'orderNotes', type: 'orderType', payment_method: 'paymentMethod', amount_tendered: 'amountTendered', reference: 'paymentReference'};
         Object.entries(errors).forEach(([key, messages]) => {
-            const itemField = key.match(/^items\.(\d+)\.(quantity|discount_percent)$/);
+            const itemField = key.match(/^items\.(\d+)\.(quantity|discount_amount)$/);
             const input = itemField ? byId(`cart-${itemKey(cart[Number(itemField[1])] || {})}-${itemField[2]}`) : byId(fields[key]);
             if (!input) return;
             markFieldError(input, [].concat(messages).join(' '));
@@ -242,7 +242,7 @@
                 const addition = Math.min(1, product.stock - (existing?.quantity || 0));
                 if (existing && addition <= 0) { showError(`Only ${product.stock} ${unit} of ${product.name} available.`); return; }
                 if (existing) existing.quantity = Math.round((existing.quantity + addition) * 1000) / 1000;
-                else cart.push({item_type: product.item_type, item_id: product.id, quantity: Math.min(1, product.stock), discount_percent: 0, name: product.name});
+                else cart.push({item_type: product.item_type, item_id: product.id, quantity: Math.min(1, product.stock), discount_amount: 0, name: product.name});
                 changed = true;
                 showError('');
                 renderCart();
@@ -266,7 +266,7 @@
             remove.addEventListener('click', () => { cart = cart.filter(other => other !== item); changed = true; renderCart(); });
             header.append(element('strong', product?.name || `${item.name} (unavailable)`), remove);
             const fields = element('div', undefined, 'cart-row-fields');
-            [['Quantity', 'quantity', '1', '1000000', '1'], ['Discount %', 'discount_percent', '0', '100', '0.01']].forEach(([label, key, min, max, step]) => {
+            [['Quantity', 'quantity', '1', '1000000', '1'], ['Discount (₱)', 'discount_amount', '0', '', '0.01']].forEach(([label, key, min, max, step]) => {
                 const wrapper = element('label', label);
                 const input = document.createElement('input');
                 Object.assign(input, {type: 'number', min, max, step, value: item[key], required: true});
@@ -280,7 +280,8 @@
                         const limit = Math.min(Number(input.max), productFor(item)?.stock ?? Infinity);
                         if (input.valueAsNumber > limit) input.value = String(limit);
                     }
-                    if (!input.checkValidity()) return;
+                    const exceedsDiscountLimit = key === 'discount_amount' && input.validity.rangeOverflow && !input.validity.stepMismatch;
+                    if (!input.validity.valid && !exceedsDiscountLimit) return;
                     item[key] = input.valueAsNumber;
                     changed = true;
                     updateTotals();
@@ -304,6 +305,7 @@
                     plus.addEventListener('click', () => adjust(1));
                     controls.append(minus, input, plus); wrapper.append(controls); fields.append(wrapper);
                 } else {
+                    input.inputMode = 'decimal';
                     wrapper.append(input);
                     const details = element('details', undefined, 'item-discount');
                     details.append(element('summary', 'Discount'), wrapper); fields.append(details);
@@ -319,9 +321,19 @@
         updateTotals();
     }
 
+    function lineAmounts(item) {
+        const gross = Math.round(cents(productFor(item)?.price) * item.quantity);
+        const discount = cents(item.discount_amount);
+        return {gross, discount: discount <= gross ? discount : 0};
+    }
+
     function totals() {
         let subtotal = 0, discount = 0;
-        cart.forEach(item => { const gross = Math.round(cents(productFor(item)?.price) * item.quantity); subtotal += gross; discount += Math.round(gross * item.discount_percent / 100); });
+        cart.forEach(item => {
+            const line = lineAmounts(item);
+            subtotal += line.gross;
+            discount += line.discount;
+        });
         const fee = byId('orderType').value === 'Delivery' ? cents(byId('deliveryFee').value) : 0;
         return {subtotal, discount, total: subtotal - discount + fee};
     }
@@ -329,9 +341,11 @@
     function updateTotals() {
         const values = totals();
         cart.forEach(item => {
-            const gross = Math.round(cents(productFor(item)?.price) * item.quantity);
+            const {gross, discount} = lineAmounts(item);
+            const discountInput = byId(`cart-${itemKey(item)}-discount_amount`);
+            discountInput.max = (gross / 100).toFixed(2);
             const line = app.querySelector(`[data-product-total="${itemKey(item)}"]`);
-            if (line) line.textContent = `Item subtotal: ${money(gross - Math.round(gross * item.discount_percent / 100))}`;
+            if (line) line.textContent = `Item subtotal: ${money(gross - discount)}`;
         });
         const isCash = byId('paymentMethod').value === 'Cash';
         const isCharge = byId('paymentMethod').value === 'Charge';
@@ -415,7 +429,7 @@
             amount_tendered: byId('paymentMethod').value === 'Charge' ? 0 : (byId('amountTendered').value || 0),
             reference: byId('paymentReference').value || null,
             items: cart.map(item => ({item_type: item.item_type || 'product', item_id: item.item_id ?? item.product_id,
-                quantity: item.quantity, discount_percent: item.discount_percent, expected_price: productFor(item).price})),
+                quantity: item.quantity, discount_amount: item.discount_amount, expected_price: productFor(item).price})),
         };
         saving = true;
         app.setAttribute('aria-busy', 'true');

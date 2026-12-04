@@ -745,9 +745,11 @@ function customizationDefinition(type) {
         .map(([key, label, fallback]) => [key, label, defaults[key] ?? fallback]);
 }
 
-function customCalculatedQuantity(values) {
-    const valuesWithDefaults = {...(selectedProduct?.calculation_defaults || {}), ...(values || {})};
-    switch (selectedProduct?.calculation_type) {
+function customCalculatedQuantity(values, product = selectedProduct) {
+    const defaults = Object.fromEntries(legacyCustomizationDefinition(product?.calculation_type)
+        .map(([key, , value]) => [key, value]));
+    const valuesWithDefaults = {...defaults, ...product?.calculation_defaults, ...values};
+    switch (product?.calculation_type) {
         case 'wood_board_feet': return valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.thickness / 12;
         case 'volume': return valuesWithDefaults.length * valuesWithDefaults.width * valuesWithDefaults.depth;
         case 'area': return valuesWithDefaults.length * valuesWithDefaults.width;
@@ -1134,13 +1136,18 @@ function guestCartItems(selections) {
         const saleUnit = item?.sale_unit ?? 'unit';
         if (!product || !sellingUnit(product, saleUnit)) return [];
 
+        const measurements = item.custom_measurements || null;
+        const customQuantity = product.is_customizable && measurements
+            ? Number(customCalculatedQuantity(measurements, product).toFixed(3)) : null;
+        if (product.is_customizable && !(customQuantity > 0)) return [];
+
         const stock = remainingStock.get(product) ?? Number(product.stock);
-        const quantity = Math.min(Number(item.quantity), quantityFromStock(product, saleUnit, stock));
+        const available = customQuantity === null
+            ? quantityFromStock(product, saleUnit, stock) : Math.floor((stock + 0.0000001) / customQuantity * 1000) / 1000;
+        const quantity = Math.min(Number(item.quantity), available);
         if (!(quantity > 0)) return [];
 
-        remainingStock.set(product, stock - quantity * stockPerSaleUnit(product, saleUnit));
-        const measurements = item.custom_measurements || null;
-        const customQuantity = product.is_customizable && measurements ? customCalculatedQuantity(measurements) : null;
+        remainingStock.set(product, stock - quantity * (customQuantity ?? stockPerSaleUnit(product, saleUnit)));
         return [{...product, sale_unit: saleUnit, price: customQuantity === null ? salePrice(product, saleUnit) : customQuantity * Number(product.price), quantity, custom_measurements: measurements}];
     });
 }
@@ -1181,7 +1188,7 @@ async function addSelectedToCart() {
         const existing = items.find(item => item.item_type === product.item_type
             && item.item_id === product.id && item.sale_unit === saleUnit
             && JSON.stringify(item.custom_measurements || null) === JSON.stringify(customMeasurements || null));
-        if (existing) existing.quantity += quantity;
+        if (existing) existing.quantity = Number((existing.quantity + quantity).toFixed(3));
         else items.push({item_type: product.item_type, item_id: product.id, quantity, sale_unit: saleUnit,
             custom_measurements: customMeasurements || null});
     });

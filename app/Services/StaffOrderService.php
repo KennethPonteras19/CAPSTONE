@@ -148,7 +148,7 @@ class StaffOrderService
             }
 
             $normalizedItems = [];
-            foreach ($data['items'] as $item) {
+            foreach ($data['items'] as $index => $item) {
                 $type = $item['item_type'] ?? 'product';
                 $id = (int) ($item['item_id'] ?? $item['product_id'] ?? 0);
                 if (! in_array($type, ['product', 'consumable'], true) || $id < 1) {
@@ -160,6 +160,7 @@ class StaffOrderService
                 }
                 $item['item_type'] = $type;
                 $item['item_id'] = $id;
+                $item['index'] = $index;
                 $normalizedItems[$key] = $item;
             }
 
@@ -228,10 +229,17 @@ class StaffOrderService
                 // Use integer cents to avoid rounding drift.
                 $gross = (int) round($price * $quantity);
                 $percent = $item['discount_percent'] ?? 0;
+                $lineDiscount = (int) round($gross * (float) $percent / 100);
+                if (isset($item['discount_amount'])) {
+                    $lineDiscount = self::cents($item['discount_amount']);
+                    if ($lineDiscount > $gross) {
+                        throw ValidationException::withMessages([
+                            "items.{$item['index']}.discount_amount" => "The discount for {$stockItem->name} cannot exceed its line subtotal.",
+                        ]);
+                    }
 
-                $lineDiscount = (int) round(
-                    $gross * (float) $percent / 100
-                );
+                    $percent = $gross > 0 ? round($lineDiscount * 100 / $gross, 2) : 0;
+                }
 
                 $subtotal += $gross;
                 $discount += $lineDiscount;

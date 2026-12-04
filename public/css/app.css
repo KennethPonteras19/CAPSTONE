@@ -128,8 +128,7 @@ body :is(.modal-content, .modal-box, .notification-dropdown, details[open] > :no
         color: #10213d;
     }
 
-    .receipt-preview .print-toolbar button,
-    .dashboard-theme.receipt-library :is(button, .button) {
+    .receipt-preview .print-toolbar button {
         background: #1683f5;
         color: #fff;
     }

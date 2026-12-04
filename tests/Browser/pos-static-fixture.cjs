@@ -21,5 +21,5 @@ module.exports = read => {
         '</ul><div class="admin-sidebar-logout"><button>Logout</button></div></aside>';
     return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="fixture">' + styles +
         '</head><body class="admin-workspace dashboard-theme"><div class="dashboard-layout">' + sidebar +
-        '<main class="workspace-main"><header class="workspace-topbar">Clock</header><div class="workspace-heading"><div><h1>Point of Sale</h1><p>Select products and create an order.</p></div><div class="no-print"><a class="button secondary">Receipt Templates</a><a class="button secondary">Held Orders</a></div></div>' + pos + '</main></div></body></html>';
+        '<main class="workspace-main"><header class="workspace-topbar">Clock</header><div class="workspace-heading"><div><h1>Point of Sale</h1><p>Select products and create an order.</p></div><div class="no-print"><a class="button secondary">Held Orders</a></div></div>' + pos + '</main></div></body></html>';
 };

@@ -286,13 +286,14 @@ class CustomerOrderService
                 })
                 ->sum(fn (array $other): float => $this->stockUsage($other, $stockItem));
             $remainingStock = max(0, $summary['stock'] - $otherUsage);
-            $price = $stockItem ? $this->linePrice($item, $stockItem, $saleUnit) : 0;
+            $customQuantity = $stockItem ? $this->customQuantity($stockItem, $item['custom_measurements'] ?? null) : null;
+            $price = $stockItem ? $this->linePrice($stockItem, $saleUnit, $customQuantity) : 0;
             $unit = $this->saleUnitLabel($stockItem, $saleUnit);
 
             return array_merge($summary, [
                 'price' => $price,
                 'unit' => $unit,
-                'stock' => $this->saleQuantity($stockItem, $saleUnit, $remainingStock),
+                'stock' => $this->saleQuantity($stockItem, $saleUnit, $remainingStock, $customQuantity),
                 'sale_unit' => $saleUnit,
                 'quantity' => (float) $item['quantity'],
                 'custom_measurements' => $item['custom_measurements'] ?? null,
@@ -410,8 +411,12 @@ class CustomerOrderService
             $inCart = [];
             foreach ($items as $item) {
                 ['type' => $type, 'id' => $id] = $this->reference($item);
+                $stockItem = $inventory[$type]->get($id);
+                if (! $stockItem) {
+                    continue;
+                }
                 $key = $type.':'.$id;
-                $inCart[$key] = ($inCart[$key] ?? 0) + $this->stockUsage($item, $inventory[$type]->get($id));
+                $inCart[$key] = ($inCart[$key] ?? 0) + $this->stockUsage($item, $stockItem);
             }
 
             $adjusted = false;
@@ -427,13 +432,26 @@ class CustomerOrderService
                     $adjusted = true;
                     continue;
                 }
+                try {
+                    $customQuantity = $this->customQuantity($stockItem, $selection['custom_measurements'] ?? null);
+                } catch (ValidationException) {
+                    $adjusted = true;
+                    continue;
+                }
+                if ($customQuantity !== null && $saleUnit !== 'unit') {
+                    $adjusted = true;
+                    continue;
+                }
 
                 $key = $type.':'.$id;
                 $priorStock = $inCart[$key] ?? 0;
                 $remaining = max(0, $stockItem->availableStock() - $priorStock);
-                $currentQuantity = (float) ($items->get($itemKey)['quantity'] ?? 0);
+                $current = $items->get($itemKey, []);
+                $currentQuantity = (float) ($current['quantity'] ?? 0);
+                $currentStock = $current ? $this->stockUsage($current, $stockItem) : 0;
+                $available = $this->saleQuantity($stockItem, $saleUnit, $remaining + $currentStock, $customQuantity);
                 $requested = (float) $selection['quantity'];
-                $added = min($requested, $this->saleQuantity($stockItem, $saleUnit, $remaining), max(0, 1000000 - $currentQuantity));
+                $added = min($requested, max(0, round(min($available, 1000000) - $currentQuantity, 3)));
                 if ($type === 'product') {
                     $added = floor($added);
                 }
@@ -442,8 +460,9 @@ class CustomerOrderService
                     continue;
                 }
 
-                $inCart[$key] = $priorStock + $this->stockUsage(['quantity' => $added, 'sale_unit' => $saleUnit], $stockItem);
-                $items->put($itemKey, array_replace($selection, ['quantity' => round($currentQuantity + $added, 3)]));
+                $updated = array_replace($selection, ['quantity' => round($currentQuantity + $added, 3)]);
+                $inCart[$key] = $priorStock - $currentStock + $this->stockUsage($updated, $stockItem);
+                $items->put($itemKey, $updated);
                 $changed = true;
             }
 
@@ -500,7 +519,7 @@ class CustomerOrderService
                     $this->fail('Selling unit details changed. Return to your cart, update it, and review the current order.');
                 }
                 $customQuantity = $this->customQuantity($stockItem, $item['custom_measurements'] ?? null);
-                $price = StaffOrderService::cents($this->linePrice($item, $stockItem, $saleUnit));
+                $price = StaffOrderService::cents($this->linePrice($stockItem, $saleUnit, $customQuantity));
                 if (round((float) $expectedItem['quantity'], 3) !== round((float) $item['quantity'], 3)
                     || ($expectedItem['sale_unit'] ?? 'unit') !== $saleUnit
                     || StaffOrderService::cents($expectedItem['expected_price']) !== $price) {
@@ -587,10 +606,8 @@ class CustomerOrderService
         return (float) ($this->saleUnitDefinition($stockItem, $saleUnit)['price'] ?? $stockItem->price);
     }
 
-    private function linePrice(array $item, Product|Consumable $stockItem, string $saleUnit): float
+    private function linePrice(Product|Consumable $stockItem, string $saleUnit, ?float $customQuantity): float
     {
-        $customQuantity = $this->customQuantity($stockItem, $item['custom_measurements'] ?? null);
-
         return $customQuantity === null ? $this->salePrice($stockItem, $saleUnit) : $customQuantity * (float) $stockItem->price;
     }
 
@@ -682,14 +699,15 @@ class CustomerOrderService
             ?? ($stockItem instanceof Consumable ? ($stockItem->unit ?: 'pcs') : ($stockItem?->stock_unit ?: 'piece'));
     }
 
-    private function saleQuantity(Product|Consumable|null $stockItem, string $saleUnit, float $stock): int|float
+    private function saleQuantity(Product|Consumable|null $stockItem, string $saleUnit, float $stock, ?float $customQuantity = null): int|float
     {
         if (! $stockItem) {
             return 0;
         }
-        $multiplier = (float) ($this->saleUnitDefinition($stockItem, $saleUnit)['stock_multiplier'] ?? 1);
+        $multiplier = $customQuantity ?? (float) ($this->saleUnitDefinition($stockItem, $saleUnit)['stock_multiplier'] ?? 1);
         $available = $multiplier > 0 ? ($stock + 0.0000001) / $multiplier : 0;
-        return $stockItem instanceof Product || $multiplier > 1 ? (int) floor($available) : floor($available * 1000) / 1000;
+        return $stockItem instanceof Product || ($customQuantity === null && $multiplier > 1)
+            ? (int) floor($available) : floor($available * 1000) / 1000;
     }
 
     private function stockUsage(array $item, Product|Consumable|null $stockItem, bool $useSavedUnitMultiplier = false): float

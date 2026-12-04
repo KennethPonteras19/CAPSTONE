@@ -2,7 +2,6 @@
 @section('title', 'Order Fulfillment')
 @section('subtitle', 'Manage saved orders, quotations, pickups, and deliveries.')
 @section('actions')@moduleRoute('staff', 'pos')<a class="button" href="{{ route('pos') }}">New Order</a>@endmoduleRoute
-@moduleRoute('staff', 'staff.receipts.index')<a class="button secondary" href="{{ route('staff.receipts.index') }}">Receipt Templates</a>@endmoduleRoute
 @endsection
 @section('content')
 <div data-auto-refresh>

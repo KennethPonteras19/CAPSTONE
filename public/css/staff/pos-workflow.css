@@ -97,9 +97,9 @@ body:has(.pos-mobile-dialog[open]) { overflow: hidden; }
 #posApp .quantity-controls input::-webkit-inner-spin-button { appearance: none; }
 #posApp .quantity-controls button { padding: 0; width: 44px; min-width: 0; background: #fff; color: #10213d; border: 0; border-radius: 0; flex: 0 0 44px; }
 #posApp .line-subtotal { grid-column: 2; font-size: 12px; font-weight: 600; margin: 0; line-height: 1.5; }
-#posApp .item-discount summary { font-size: 11px; color: #52657d; padding-top: 10px; }
-#posApp .item-discount label { font-size: 11px; }
-#posApp .item-discount input { width: 100%; }
+#posApp .item-discount summary { font-size: 0.875rem; color: #52657d; padding-top: 10px; }
+#posApp .item-discount label { font-size: 0.875rem; }
+#posApp .item-discount input { width: 100%; font-size: 1rem; }
 #posApp #cartItems { height: clamp(310px, 42vh, 500px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-gutter: stable; overscroll-behavior-y: auto; }
 #posApp .summary-list strong { text-align: right; font-variant-numeric: tabular-nums; }
 #posApp #summaryPayment { margin: 16px 0; line-height: 1.6; }

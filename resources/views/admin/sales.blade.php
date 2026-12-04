@@ -65,7 +65,6 @@
         <div class="table-heading">
             <div>
                 <h2>Sales Transactions</h2>
-                @moduleRoute('admin', 'sales.receipts.index')<a href="{{ route('sales.receipts.index') }}">Receipt Templates</a>@endmoduleRoute
                 @if($selectedSaleId !== null)
                     <p><a href="{{ route('sales').'#sales-transactions' }}">Show all transactions</a></p>
                 @else
@@ -313,13 +312,8 @@
             @csrf
 
             <label for="productCount">Number of Products</label>
-            <select id="productCount">
-                <option value="1">1 product</option>
-                <option value="2">2 products</option>
-                <option value="3">3 products</option>
-                <option value="4">4 products</option>
-                <option value="5">5 products</option>
-            </select>
+            <input type="number" id="productCount" inputmode="numeric"
+                   min="1" max="{{ max(1, $products->count()) }}" step="1" value="1" required>
 
             <div id="saleProductRows">
                 <div class="sale-product-row">
@@ -374,7 +368,7 @@
 <script nonce="{{ Vite::cspNonce() }}">
     function openSaleModal() {
         document.getElementById('saleModal').style.display = 'flex';
-        updateSaleTotal();
+        syncProductRows();
     }
 
     function closeSaleModal() {
@@ -471,75 +465,28 @@
         document.getElementById('paymentModal').style.display = 'none';
     }
 
-    // Build the requested number of product rows.
     const productCount = document.getElementById('productCount');
     const productRows = document.getElementById('saleProductRows');
+    const saleRows = [productRows.firstElementChild];
+    const emptyProductRow = saleRows[0].cloneNode(true);
 
-    const productOptions = {{ Illuminate\Support\Js::from(
-    $products->map(function ($product) {
-        return [
-            'id' => $product->id,
-            'name' => $product->name,
-            'price' => (float) $product->price,
-            'stock' => $product->availableStock(),
-        ];
-    })->values()
-) }};
+    function syncProductRows() {
+        if (!productCount.validity.valid) return;
 
-    function buildProductRow() {
-        const row = document.createElement('div');
-        row.className = 'sale-product-row';
-
-        const labelProduct = document.createElement('label');
-        labelProduct.textContent = 'Product';
-
-        const select = document.createElement('select');
-        select.name = 'product_id[]';
-        select.className = 'product-select';
-        select.required = true;
-
-        const placeholder = document.createElement('option');
-        placeholder.value = '';
-        placeholder.textContent = 'Select product';
-        select.appendChild(placeholder);
-
-        productOptions.forEach(function (product) {
-            const option = document.createElement('option');
-            option.value = product.id;
-            option.dataset.price = product.price;
-            option.dataset.stock = product.stock;
-            option.textContent =
-                product.name + ' — ₱' + formatMoney(product.price) +
-                ' (Stock: ' + product.stock + ')';
-
-            select.appendChild(option);
-        });
-
-        const labelQty = document.createElement('label');
-        labelQty.textContent = 'Quantity';
-
-        const qty = document.createElement('input');
-        qty.type = 'number';
-        qty.name = 'qty[]';
-        qty.className = 'qty-input';
-        qty.min = '1';
-        qty.value = '1';
-        qty.required = true;
-
-        row.append(labelProduct, select, labelQty, qty);
-        return row;
-    }
-
-    productCount.addEventListener('change', function () {
-        const count = Number(this.value);
-        productRows.innerHTML = '';
-
-        for (let i = 0; i < count; i++) {
-            productRows.appendChild(buildProductRow());
+        const count = productCount.valueAsNumber;
+        while (productRows.childElementCount > count) {
+            productRows.lastElementChild.remove();
+        }
+        for (let index = productRows.childElementCount; index < count; index++) {
+            // Reuse rows when editing the count so earlier selections are preserved.
+            saleRows[index] ??= emptyProductRow.cloneNode(true);
+            productRows.appendChild(saleRows[index]);
         }
 
         updateSaleTotal();
-    });
+    }
+
+    productCount.addEventListener('input', syncProductRows);
 
     function updateSaleTotal() {
         let total = 0;
