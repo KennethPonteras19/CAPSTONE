@@ -85,9 +85,6 @@
         .unit-calculation-panel { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid #d7e8dc; }
         .unit-calculation-panel header { display:grid; gap:4px; }
         .unit-calculation-panel small { color:#536458; }
-        .board-dimensions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr)); gap:10px; }
-        .board-dimensions label { display:grid; gap:5px; font-size:13px; font-weight:600; }
-        .board-dimensions input { box-sizing:border-box; min-width:0; width:100%; padding:9px; border:1px solid #bdcabe; border-radius:7px; font:inherit; font-weight:400; }
         .board-length-permission { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer; }
         .board-length-permission input { width:16px; height:16px; margin:0; flex:none; accent-color:#21733a; }
         .unit-calculation-panel output { padding:10px 12px; border-radius:6px; background:#eef6f0; color:#204c30; font-weight:600; }
@@ -337,7 +334,7 @@
                         <td><strong>{{ $consumable->name }}</strong></td>
                         <td>{{ $consumable->category ?: '-' }}</td>
                         <td><strong class="{{ $consumableClass }}">{{ $consumable->stock === null ? 'Not counted' : number_format((float)$consumable->stock, 3) }}</strong></td>
-                        <td>{{ $consumable->unit }}</td>
+                        <td>{{ $consumable::unitLabel($consumable->unit ?? '') }}</td>
                         <td>
                             @if($consumable->is_active)
                                 <span class="consumable-status-active">Active</span>
@@ -551,7 +548,7 @@
                         <option value="bag">Bags</option>
                         <option value="box">Boxes</option>
                         <option value="pack">Packs</option>
-                        <option value="truckload">Truckload</option>
+                        <option value="truckload" data-unit-symbol="Elf (Truckload)">Elf (Truckload)</option>
                         <option value="roll">Rolls</option>
                         <option value="sheet">Sheets</option>
                         <option value="board_feet">Board feet (bf)</option>
@@ -824,7 +821,7 @@ function renderUnitCalculationPanel(row, index, entry = {}) {
     panel.className = 'unit-calculation-panel';
     panel.innerHTML = '<header><strong>Board feet calculation</strong><small>Width × thickness × length ÷ 12</small></header>';
     const dimensions = document.createElement('div');
-    dimensions.className = 'board-dimensions';
+    dimensions.className = 'unit-entry-grid';
     fields.forEach(field => {
         const label = document.createElement('label');
         label.textContent = labels[field];
@@ -913,7 +910,7 @@ function syncLegacyUnitFields() {
     document.querySelectorAll('#unitEntriesRows .unit-entry-card').forEach(row => {
         const saleUnit = row.querySelector('select').value;
         const factor = row.querySelector('[name$="[stock_multiplier]"]');
-        if (factor) factor.parentElement.firstChild.textContent = unit + ' per ' + (saleUnit === 'board_feet' ? 'board foot' : saleUnit) + ' ';
+        if (factor) factor.parentElement.firstChild.textContent = (unit === 'truckload' ? 'Elf (Truckload)' : unit) + ' per ' + (saleUnit === 'truckload' ? 'Elf (Truckload)' : saleUnit === 'board_feet' ? 'board foot' : saleUnit) + ' ';
         const output = row.querySelector('.unit-calculation-panel output');
         if (!output) return;
         const dims = [...row.querySelectorAll('[data-board-dimension]')].map(input => input.valueAsNumber);

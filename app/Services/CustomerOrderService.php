@@ -56,7 +56,7 @@ class CustomerOrderService
             'id' => (int) $consumable->id, 'item_type' => 'consumable',
             'name' => $consumable->name, 'category' => $consumable->category ?: 'Consumables',
             'price' => (float) $consumable->price, 'stock' => $consumable->availableStock(),
-            'unit' => $consumable->unit ?: 'pcs',
+            'unit' => Consumable::unitLabel($consumable->unit ?: 'pcs'),
             'is_customizable' => (bool) $consumable->is_customizable,
             'calculation_type' => $consumable->calculation_type ?: 'manual',
             'calculation_output_unit' => $consumable->calculation_output_unit,
@@ -610,7 +610,7 @@ class CustomerOrderService
     private function sellingUnits(Consumable $consumable): array
     {
         $baseUnit = [
-            'code' => 'unit', 'label' => $consumable->unit ?: 'unit',
+            'code' => 'unit', 'label' => Consumable::unitLabel($consumable->unit ?: 'unit'),
             'price' => (float) $consumable->price, 'stock_multiplier' => 1, 'is_bulk' => false,
             'calculation_type' => $consumable->unit === 'board_feet' ? 'board_feet' : ($consumable->is_customizable ? ($consumable->calculation_type ?: 'manual') : 'manual'),
             'calculation_fields' => $consumable->unit === 'board_feet'
@@ -635,7 +635,7 @@ class CustomerOrderService
 
             return [
                 'code' => $isBase ? 'unit' : $unit->code,
-                'label' => $unit->label,
+                'label' => Consumable::unitLabel($unit->label),
                 'price' => (float) $unit->price,
                 'stock_multiplier' => (float) $unit->stock_multiplier,
                 'is_bulk' => (bool) $unit->is_bulk,
@@ -648,7 +648,7 @@ class CustomerOrderService
         if ($stockItem instanceof Consumable) {
             return collect($this->sellingUnits($stockItem))->firstWhere('code', $saleUnit)
                 ?: ($saleUnit === 'unit'
-                    ? ['code' => 'unit', 'label' => $stockItem->unit ?: 'unit', 'price' => (float) $stockItem->price, 'stock_multiplier' => 1, 'calculation_type' => 'manual']
+                    ? ['code' => 'unit', 'label' => Consumable::unitLabel($stockItem->unit ?: 'unit'), 'price' => (float) $stockItem->price, 'stock_multiplier' => 1, 'calculation_type' => 'manual']
                     : null);
         }
 
@@ -711,7 +711,7 @@ class CustomerOrderService
     private function saleUnitLabel(Product|Consumable|null $stockItem, string $saleUnit): string
     {
         return $this->saleUnitDefinition($stockItem, $saleUnit)['label']
-            ?? ($stockItem instanceof Consumable ? ($stockItem->unit ?: 'pcs') : ($stockItem?->stock_unit ?: 'piece'));
+            ?? ($stockItem instanceof Consumable ? Consumable::unitLabel($stockItem->unit ?: 'pcs') : ($stockItem?->stock_unit ?: 'piece'));
     }
 
     private function saleQuantity(Product|Consumable|null $stockItem, string $saleUnit, float $stock, ?float $customQuantity = null): int|float

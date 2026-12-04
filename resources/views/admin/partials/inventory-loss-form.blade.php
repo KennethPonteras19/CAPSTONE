@@ -29,7 +29,7 @@
                         <optgroup label="Consumables">
                             @foreach($lossConsumables as $consumable)
                                 @php($value = 'consumable:'.$consumable->id)
-                                <option value="{{ $value }}" @selected(old('item') === $value)>{{ $consumable->name }} — {{ round($consumable->stock - $consumable->reserved_stock, 3) }} {{ $consumable->unit }} available</option>
+                                <option value="{{ $value }}" @selected(old('item') === $value)>{{ $consumable->name }} — {{ round($consumable->stock - $consumable->reserved_stock, 3) }} {{ $consumable::unitLabel($consumable->unit ?? '') }} available</option>
                             @endforeach
                         </optgroup>
                     </select>

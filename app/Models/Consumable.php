@@ -35,6 +35,14 @@ class Consumable extends Model
         'is_customizable' => 'boolean',
     ];
 
+    public static function unitLabel(string $unit): string
+    {
+        return match (strtolower(trim($unit))) {
+            'truckload', 'truck_load', 'truck load' => 'Elf (Truckload)',
+            default => $unit,
+        };
+    }
+
     public function availableStock(): ?float
     {
         return $this->stock === null ? null : max(0, (float) $this->stock);
