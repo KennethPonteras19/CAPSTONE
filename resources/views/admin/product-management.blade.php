@@ -545,14 +545,14 @@
                 </div>
 
                 <div class="group" id="truckLoadPriceGroup" hidden>
-                    <label for="truck_load_price">Truck Load Price (optional)</label>
+                    <label for="truck_load_price">Elf (Truckload) Price (optional)</label>
                     <input
                         type="number"
                         name="truck_load_price"
                         id="truck_load_price"
                         step="0.01"
                         min="0"
-                        placeholder="Price for one truckload"
+                        placeholder="Price for one Elf (Truckload)"
                         disabled>
                     <small>Customers can choose this price when a units-per-truck-load conversion is set.</small>
                 </div>
@@ -561,7 +561,7 @@
 
             <div class="row" id="truckLoadQuantityGroup" hidden>
                 <div class="group">
-                    <label for="truck_load_quantity" id="truckLoadQuantityLabel">Units per Truck Load</label>
+                    <label for="truck_load_quantity" id="truckLoadQuantityLabel">Units per Elf (Truckload)</label>
                     <input
                         type="number"
                         name="truck_load_quantity"
@@ -571,7 +571,7 @@
                         max="1000000"
                         placeholder="Example: 100"
                         disabled>
-                    <small id="truckLoadQuantityHelp">Set how many units of the selected measure fit in one truckload.</small>
+                    <small id="truckLoadQuantityHelp">Set how many units of the selected measure fit in one Elf (Truckload).</small>
                 </div>
             </div>
 
@@ -887,9 +887,9 @@ function updateUnitLabels() {
         document.getElementById('stockQuantityLabel').textContent = `Current Stock (${symbol}, optional — blank for visual checks)`;
         document.getElementById('minimumStockLabel').textContent = `Minimum Stock (${symbol})`;
         document.getElementById('priceLabel').textContent = `Price per ${priceUnit}`;
-        document.getElementById('truckLoadQuantityLabel').textContent = `Units per Truck Load (${symbol})`;
+        document.getElementById('truckLoadQuantityLabel').textContent = `Units per Elf (Truckload) (${symbol})`;
         document.getElementById('truckLoadQuantityHelp').textContent =
-            `Enter how many ${priceUnit} fit in one truckload. Required when a truckload price is set.`;
+            `Enter how many ${priceUnit} fit in one Elf (Truckload). Required when an Elf (Truckload) price is set.`;
     }
     updatePricePreview();
 }

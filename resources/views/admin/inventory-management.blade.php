@@ -334,7 +334,7 @@
                         <td><strong>{{ $consumable->name }}</strong></td>
                         <td>{{ $consumable->category ?: '-' }}</td>
                         <td><strong class="{{ $consumableClass }}">{{ $consumable->stock === null ? 'Not counted' : number_format((float)$consumable->stock, 3) }}</strong></td>
-                        <td>{{ $consumable->unit }}</td>
+                        <td>{{ $consumable::unitLabel($consumable->unit ?? '') }}</td>
                         <td>
                             @if($consumable->is_active)
                                 <span class="consumable-status-active">Active</span>
@@ -548,7 +548,7 @@
                         <option value="bag">Bags</option>
                         <option value="box">Boxes</option>
                         <option value="pack">Packs</option>
-                        <option value="truckload">Truckload</option>
+                        <option value="truckload" data-unit-symbol="Elf (Truckload)">Elf (Truckload)</option>
                         <option value="roll">Rolls</option>
                         <option value="sheet">Sheets</option>
                         <option value="board_feet">Board feet (bf)</option>
@@ -910,7 +910,7 @@ function syncLegacyUnitFields() {
     document.querySelectorAll('#unitEntriesRows .unit-entry-card').forEach(row => {
         const saleUnit = row.querySelector('select').value;
         const factor = row.querySelector('[name$="[stock_multiplier]"]');
-        if (factor) factor.parentElement.firstChild.textContent = unit + ' per ' + (saleUnit === 'board_feet' ? 'board foot' : saleUnit) + ' ';
+        if (factor) factor.parentElement.firstChild.textContent = (unit === 'truckload' ? 'Elf (Truckload)' : unit) + ' per ' + (saleUnit === 'truckload' ? 'Elf (Truckload)' : saleUnit === 'board_feet' ? 'board foot' : saleUnit) + ' ';
         const output = row.querySelector('.unit-calculation-panel output');
         if (!output) return;
         const dims = [...row.querySelectorAll('[data-board-dimension]')].map(input => input.valueAsNumber);

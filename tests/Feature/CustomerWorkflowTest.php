@@ -348,13 +348,13 @@ class CustomerWorkflowTest extends AuthenticationTestCase
             'item_type' => 'consumable', 'item_id' => $sand->id, 'sale_unit' => 'truck_load', 'quantity' => 2,
         ]]])->assertOk()->json();
         $this->assertEquals(8500, $cart['items'][0]['price']);
-        $this->assertSame('truck load', $cart['items'][0]['unit']);
+        $this->assertSame('Elf (Truckload)', $cart['items'][0]['unit']);
         $this->assertEquals(2, $cart['items'][0]['stock']);
 
         $this->postJson('/customer/checkout', $this->checkoutData($cart))->assertOk()
             ->assertJsonPath('total', '17000.00');
         $order = Order::with('items')->firstOrFail();
-        $this->assertSame('truck load', $order->items[0]->unit);
+        $this->assertSame('Elf (Truckload)', $order->items[0]->unit);
         $this->assertEquals(2, $order->items[0]->quantity);
         $this->assertEquals(200, $order->items[0]->stock_quantity);
         $this->assertSame(250.0, (float) $sand->fresh()->stock);

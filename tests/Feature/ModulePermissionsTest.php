@@ -534,8 +534,8 @@ class ModulePermissionsTest extends AuthenticationTestCase
             ->assertSee('data-add-consumable', false)
             ->assertSee('Cubic Feet (ft³)')
             ->assertSee('Feet (ft)')
-            ->assertSee('Truck Load Price (optional)')
-            ->assertSee('Units per Truck Load')
+            ->assertSee('Elf (Truckload) Price (optional)')
+            ->assertSee('Units per Elf (Truckload)')
             ->assertSee("document.getElementById('consumable_unit').addEventListener('input', updateConsumableUnitLabels)", false);
         $this->postJson(route('inventory.warehouse.transfer'), [])->assertUnprocessable();
         $data = ['name' => 'Permission Test Consumable', 'category' => 'Supplies', 'unit' => 'ft3',
