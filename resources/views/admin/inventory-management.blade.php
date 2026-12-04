@@ -82,9 +82,15 @@
         .unit-entry-bulk { display:flex !important; align-items:center; gap:7px; margin-top:9px; }
         .unit-entry-bulk input { width:auto; }
         .legacy-unit-fields { display:none !important; }
-        .unit-calculation-panel { display:grid; gap:10px; margin-top:14px; }
-        .unit-calculation-row { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); align-items:center; }
-        .unit-calculation-row input[type=checkbox] { width:auto; }
+        .unit-calculation-panel { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid #d7e8dc; }
+        .unit-calculation-panel header { display:grid; gap:4px; }
+        .unit-calculation-panel small { color:#536458; }
+        .board-dimensions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr)); gap:10px; }
+        .board-dimensions label { display:grid; gap:5px; font-size:13px; font-weight:600; }
+        .board-dimensions input { box-sizing:border-box; min-width:0; width:100%; padding:9px; border:1px solid #bdcabe; border-radius:7px; font:inherit; font-weight:400; }
+        .board-length-permission { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer; }
+        .board-length-permission input { width:16px; height:16px; margin:0; flex:none; accent-color:#21733a; }
+        .unit-calculation-panel output { padding:10px 12px; border-radius:6px; background:#eef6f0; color:#204c30; font-weight:600; }
         .legacy-calculation-method { display:none !important; }
         .legacy-calculation-fields { display:none !important; }
         .selling-units-heading { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-bottom:12px; }
@@ -156,6 +162,7 @@
         .alert-success { background:#d4edda; color:#155724; }
         .alert-error { background:#f8d7da; color:#721c24; }
         @media(max-width:700px) {
+            .measurement-units-card .selling-units-heading { flex-wrap:wrap; }
             .consumable-form-row { grid-template-columns:1fr; }
             .selling-unit-row { grid-template-columns:1fr 1fr; }
             .unit-entry-grid { grid-template-columns:1fr; }
@@ -515,7 +522,7 @@
                 <div class="selling-units-heading">
                     <div>
                         <label>Units of measurement</label>
-                        <small>Define what is sold, the stock for that unit, and its price. Add another unit when customers can buy the same item differently.</small>
+                        <small>Additional selling units draw from the main inventory.</small>
                     </div>
                     <button type="button" class="add-selling-unit-btn" id="addMeasurementUnit"><i class="fa-solid fa-plus"></i> Add a unit of measurement</button>
                 </div>
@@ -815,14 +822,26 @@ function renderUnitCalculationPanel(row, index, entry = {}) {
     const labels = { width: 'Width (inches)', depth: 'Thickness (inches)', length: 'Length (feet)' };
     const panel = document.createElement('div');
     panel.className = 'unit-calculation-panel';
-    panel.innerHTML = '<strong>Board feet calculation</strong><small>Width (inches) × thickness (inches) × length (feet) ÷ 12</small>';
+    panel.innerHTML = '<header><strong>Board feet calculation</strong><small>Width × thickness × length ÷ 12</small></header>';
+    const dimensions = document.createElement('div');
+    dimensions.className = 'board-dimensions';
     fields.forEach(field => {
-        const row = document.createElement('div');
-        row.className = 'unit-calculation-row';
-        row.innerHTML = '<span>' + labels[field] + '</span><input data-board-dimension name="unit_entries[' + index + '][calculation_defaults][' + field + ']" type="number" min="0.001" max="1000000" step="0.001" required value="' + (defaults[field] ?? 1) + '" aria-label="Default ' + labels[field] + '">'
-            + (field === 'length' ? '<label><input type="checkbox" name="unit_entries[' + index + '][editable_fields][]" value="length" ' + (editable.includes('length') ? 'checked' : '') + '> Allow customer to change length (feet)</label>' : '');
-        panel.appendChild(row);
+        const label = document.createElement('label');
+        label.textContent = labels[field];
+        const input = document.createElement('input');
+        Object.assign(input, {type:'number', min:'0.001', max:'1000000', step:'0.001', required:true,
+            name:'unit_entries[' + index + '][calculation_defaults][' + field + ']', value:defaults[field] ?? 1});
+        input.dataset.boardDimension = '';
+        label.appendChild(input);
+        dimensions.appendChild(label);
     });
+    panel.appendChild(dimensions);
+    const permission = document.createElement('label');
+    permission.className = 'board-length-permission';
+    const checkbox = document.createElement('input');
+    Object.assign(checkbox, {type:'checkbox', name:'unit_entries[' + index + '][editable_fields][]', value:'length', checked:editable.includes('length')});
+    permission.append(checkbox, 'Allow customer to change length (feet)');
+    panel.appendChild(permission);
     const type = document.createElement('input');
     type.type = 'hidden'; type.name = 'unit_entries[' + index + '][calculation_type]'; type.value = 'board_feet';
     panel.appendChild(type);
@@ -900,8 +919,8 @@ function syncLegacyUnitFields() {
         const dims = [...row.querySelectorAll('[data-board-dimension]')].map(input => input.valueAsNumber);
         const feet = Math.round(dims.reduce((a, b) => a * b, 1) / 12 * 1000) / 1000;
         const rate = row.querySelector('[name$="[price]"]').valueAsNumber;
-        output.textContent = Number.isFinite(feet * rate)
-            ? feet + ' bf per board · ₱' + (feet * rate).toFixed(2) + ' · uses ' + Number((feet * (factor?.valueAsNumber ?? 1)).toFixed(3)) + ' ' + unit
+        output.textContent = dims.every(value => value > 0) && rate >= 0 && Number.isFinite(feet * rate)
+            ? feet + ' bf per board · ₱' + (feet * rate).toFixed(2) + ' per board'
             : 'Enter all dimensions and a price to see the result.';
     });
     updateConsumableUnitLabels();
