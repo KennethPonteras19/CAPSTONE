@@ -79,8 +79,6 @@
         .unit-entry-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
         .unit-entry-grid label { display:grid; gap:5px; font-size:12px; font-weight:600; }
         .unit-entry-grid input, .unit-entry-grid select { width:100%; box-sizing:border-box; padding:9px; border:1px solid #cbd8ce; border-radius:7px; }
-        .unit-entry-bulk { display:flex !important; align-items:center; gap:7px; margin-top:9px; }
-        .unit-entry-bulk input { width:auto; }
         .legacy-unit-fields { display:none !important; }
         .unit-calculation-panel { display:grid; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid #d7e8dc; }
         .unit-calculation-panel header { display:grid; gap:4px; }
@@ -776,21 +774,12 @@ function unitEntryRow(entry = {}, index = unitEntryIndex++) {
                 + '<label>Price per unit <input name="unit_entries[' + index + '][price]" type="number" min="0" step="0.01" value="' + (entry.price ?? 0) + '" required></label>'
             : '<label>Price per unit <input name="unit_entries[' + index + '][price]" type="number" min="0" step="0.01" value="' + (entry.price ?? 0) + '" required></label>'
                 + '<label>Reduces main stock by <input name="unit_entries[' + index + '][stock_multiplier]" type="number" min="0.000001" step="0.000001" value="' + (entry.stock_multiplier ?? 1) + '" required></label>') + '</div>'
-        + (isMain ? '' : '<label class="unit-entry-bulk"><input name="unit_entries[' + index + '][is_bulk]" type="checkbox" value="1" ' + (entry.is_bulk ? 'checked' : '') + '> Offer this unit as a bulk-buy option</label>');
+        + (!isMain && entry.is_bulk ? '<input type="hidden" name="unit_entries[' + index + '][is_bulk]" value="1">' : '');
     row.querySelector('.unit-entry-grid label').appendChild(unitSelect);
-    if (!isMain) {
-        const bulk = row.querySelector('.unit-entry-bulk input');
-        const price = row.querySelector('[name$="[price]"]').parentElement;
-        const size = row.querySelector('[name$="[stock_multiplier]"]').parentElement;
-        const updateBulkLabels = () => {
-            price.firstChild.textContent = bulk.checked ? 'Price per bulk pack ' : 'Price per unit ';
-            size.firstChild.textContent = bulk.checked ? 'Bulk size (main inventory units per pack) ' : 'Reduces main stock by ';
-        };
-        bulk.addEventListener('change', updateBulkLabels);
-        updateBulkLabels();
-    }
     renderUnitCalculationPanel(row, index, entry);
     unitSelect.addEventListener('change', () => {
+        const existingBulkFlag = row.querySelector('[name$="[is_bulk]"]');
+        if (existingBulkFlag) existingBulkFlag.disabled = unitSelect.value !== entry.unit;
         renderUnitCalculationPanel(row, index, {});
         syncLegacyUnitFields();
     });
@@ -809,7 +798,7 @@ function renderUnitCalculationPanel(row, index, entry = {}) {
     const unit = row.querySelector('select')?.value;
     const priceLabel = row.querySelector('[name$="[price]"]').parentElement;
     if (index !== 0 || unit !== 'board_feet') {
-        priceLabel.firstChild.textContent = row.querySelector('.unit-entry-bulk input')?.checked ? 'Price per bulk pack ' : 'Price per unit ';
+        priceLabel.firstChild.textContent = 'Price per unit ';
         return;
     }
     priceLabel.firstChild.textContent = 'Price per board foot ';
@@ -932,7 +921,7 @@ function sellingUnitRow(unit = {}, index = sellingUnitIndex++) {
         <input name="selling_units[${index}][label]" value="${escapeHtml(unit.label || '')}" placeholder="Customer label" required>
         <input name="selling_units[${index}][price]" type="number" min="0" step="0.01" value="${unit.price ?? ''}" placeholder="Price" required>
         <input name="selling_units[${index}][stock_multiplier]" type="number" min="0.000001" step="0.000001" value="${unit.stock_multiplier ?? 1}" placeholder="Base units used" required>
-        <label title="Show this unit as an optional bulk-buy choice"><input name="selling_units[${index}][is_bulk]" type="checkbox" value="1" ${unit.is_bulk ? 'checked' : ''}> Bulk</label>
+        ${unit.is_bulk ? `<input type="hidden" name="selling_units[${index}][is_bulk]" value="1">` : ''}
         <button type="button" class="remove-selling-unit-btn" title="Remove unit" aria-label="Remove unit">&times;</button>`;
     row.querySelector('.remove-selling-unit-btn').addEventListener('click', () => {
         if (document.querySelectorAll('.selling-unit-row').length > 1) row.remove();
